@@ -114,6 +114,9 @@ class SolveLocation:
             directory=cls.directory,
         )
 
+        # A number below 1 would be a negative index: another solve.
+        if solve_id < 1:
+            abort(404, 'Invalid solve ID')
         index = solve_id - 1
         try:
             solve = solves[index]
@@ -161,6 +164,9 @@ class SolveDetailView(SolveLocation, View):
             directory=self.directory,
         )
 
+        # A number below 1 would be a negative index: another solve.
+        if solve_id < 1:
+            abort(404, 'Invalid solve ID')
         self.solve_id = solve_id
         self.solve_index = solve_id - 1
         try:
