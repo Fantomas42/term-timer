@@ -48,10 +48,12 @@ class WSGIClient:
     def request(
             self, method: str, path: str, form: dict[str, str] | None = None,
             *, remote: str = '127.0.0.1',
+            headers: dict[str, str] | None = None,
     ) -> tuple[int, dict[str, str], str]:
         """
         Issue a request, with a url-encoded form body for a POST, sent
-        from the remote address given, this computer by default.
+        from the remote address given, this computer by default, with
+        the extra headers given, a Host of 127.0.0.1 by default.
 
         Returns:
             Status code, headers and decoded body.
@@ -69,16 +71,19 @@ class WSGIClient:
             'wsgi.input': BytesIO(body),
             'REMOTE_ADDR': remote,
         }
+        for name, value in (headers or {}).items():
+            key = name.upper().replace('-', '_')
+            environ[f'HTTP_{ key }'] = value
         setup_testing_defaults(environ)
 
         result: dict[str, Any] = {}
 
         def start_response(
-                status: str, headers: list[tuple[str, str]],
+                status: str, response_headers: list[tuple[str, str]],
                 _exc_info: object = None,
         ) -> None:
             result['status'] = int(status.split(maxsplit=1)[0])
-            result['headers'] = dict(headers)
+            result['headers'] = dict(response_headers)
 
         content = b''.join(self.app(environ, start_response))
 
@@ -97,6 +102,7 @@ class WSGIClient:
     def post(
             self, path: str, form: dict[str, str] | None = None,
             *, remote: str = '127.0.0.1',
+            headers: dict[str, str] | None = None,
     ) -> tuple[int, dict[str, str], str]:
         """
         Issue a POST request.
@@ -105,7 +111,9 @@ class WSGIClient:
             Status code, headers and decoded body.
 
         """
-        return self.request('POST', path, form, remote=remote)
+        return self.request(
+            'POST', path, form, remote=remote, headers=headers,
+        )
 
 
 class DailyServerTestCase(unittest.TestCase):
