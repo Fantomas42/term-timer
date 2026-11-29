@@ -58,6 +58,7 @@ from term_timer.formatter import format_score
 from term_timer.formatter import format_summary_row
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.formatter import format_time
+from term_timer.formatter import sanitize_markup_text
 from term_timer.interface.console import console
 from term_timer.interface.series import SeriesReporter
 from term_timer.printer import print_cube_scrambled
@@ -1333,7 +1334,8 @@ class SolveStatisticsReporter(Statistics):
                 header,
                 f'[{ time_klass }]{ format_time(solve.time) }[/{ time_klass }]',
                 f'[date]{ date }[/date]',
-                f'[consign]{ solve.scramble }[/consign]',
+                f'[consign]{ sanitize_markup_text(str(solve.scramble)) }'
+                '[/consign]',
                 footer,
             )
 
@@ -1404,7 +1406,8 @@ class SolveStatisticsReporter(Statistics):
         )
         console.print(
             '[stats]Session    :[/stats] '
-            f'[session]{ solve.session.title() }[/session]',
+            f'[session]{ sanitize_markup_text(solve.session.title()) }'
+            '[/session]',
         )
         if solve.device:
             console.print(
@@ -1566,12 +1569,14 @@ class SolveStatisticsReporter(Statistics):
         if solve.comment:
             console.print(
                 '[stats]Comment    :[/stats] '
-                f'[comment]{ solve.comment }[/comment]',
+                f'[comment]{ sanitize_markup_text(solve.comment) }'
+                '[/comment]',
             )
 
         console.print(
             '[stats]Scramble   :[/stats] '
-            f'[consign]{ solve.scramble }[/consign]',
+            f'[consign]{ sanitize_markup_text(str(solve.scramble)) }'
+            '[/consign]',
         )
         if show_cube:
             cube = VCube(size=self.cube_size)

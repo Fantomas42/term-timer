@@ -1,5 +1,6 @@
 """Tests for stats."""
 # ruff: noqa: ANN401, ERA001
+import io
 import random
 import re
 import unittest
@@ -16,6 +17,8 @@ from unittest.mock import patch
 from cubing_algs.cases import get_case
 from fsrs import Card
 from fsrs import State
+from rich.console import Console as RichConsole
+from rich.theme import Theme
 
 from term_timer.annotations import ListingFilters
 from term_timer.constants import DNF
@@ -26,6 +29,7 @@ from term_timer.constants import TREND_MIN_TIMINGS
 from term_timer.constants import WEEK_DAYS
 from term_timer.constants import SolveFlag
 from term_timer.fsrs.storage import CaseTraining
+from term_timer.interface.console import theme as console_theme
 from term_timer.solve import Solve
 from term_timer.stats import TARGET_ALWAYS
 from term_timer.stats import TARGET_NEVER
@@ -3482,3 +3486,87 @@ class TestStatisticsFromMilliseconds(unittest.TestCase):
 
         self.assertEqual(stats.stack_time, [])
         self.assertEqual(stats.best, 0)
+
+
+class TestSolveStatisticsReporterStoredMarkup(unittest.TestCase):
+    """Stored texts are shown, never interpreted, by the reports."""
+
+    HOSTILE = 'a\x1b]52;c;SGk=\x1b\\ [/bold] [link=x]y[/link]'
+
+    @staticmethod
+    def render(solve: Solve, *, detail: bool) -> tuple[str, str]:
+        """
+        Render the detail or the listing of a single solve.
+
+        Returns:
+            The raw terminal output and its plain text.
+
+        """
+        output = io.StringIO()
+        recorder = RichConsole(
+            file=output, record=True, force_terminal=True, width=200,
+            highlighter=None, theme=Theme(console_theme),
+        )
+        reporter = SolveStatisticsReporter(3, [solve])
+
+        with patch('term_timer.stats.console', recorder):
+            if detail:
+                reporter.detail(
+                    1, 'CFOP', 'DF',
+                    disable_rotations=False,
+                    show_highlights=False,
+                    show_doctor=False,
+                    show_cube=False,
+                    show_reconstruction=False,
+                    show_tps_graph=False,
+                    show_time_graph=False,
+                    show_fluency_graph=False,
+                    show_recognition_graph=False,
+                )
+            else:
+                reporter.listing(0, 'index')
+
+        return output.getvalue(), recorder.export_text()
+
+    def test_detail_comment(self) -> None:
+        """A comment carries no terminal sequence, link or tag."""
+        solve = Solve(1700000000, 10 * SECOND, 'R U', '', comment=self.HOSTILE)
+
+        raw, text = self.render(solve, detail=True)
+
+        self.assertNotIn('\x1b]52', raw)
+        self.assertNotIn('\x1b]8', raw)
+        self.assertIn('[link=x]', text)
+        self.assertIn('[/bold]', text)
+
+    def test_detail_session(self) -> None:
+        """A session name is shown literally."""
+        solve = Solve(
+            1700000000, 10 * SECOND, 'R U', '', session='x[/bold]\x1bc',
+        )
+
+        raw, text = self.render(solve, detail=True)
+
+        self.assertNotIn('\x1bc', raw)
+        self.assertIn('X[/Bold]', text)
+
+    def test_listing_session_link(self) -> None:
+        """A session name cannot break out of the link of a solve."""
+        solve = Solve(
+            1700000000, 10 * SECOND, 'R U', '', session='x] [/bold]\x1bc',
+        )
+
+        raw, text = self.render(solve, detail=False)
+
+        self.assertNotIn('\x1bc', raw)
+        self.assertNotIn('[/bold]', text)
+
+    def test_detail_and_listing_scramble(self) -> None:
+        """A scramble keeps no control character the parser let through."""
+        solve = Solve(1700000000, 10 * SECOND, 'R U \x1b]52;c;SGk=', '')
+
+        for detail in (True, False):
+            with self.subTest(detail=detail):
+                raw, _text = self.render(solve, detail=detail)
+
+                self.assertNotIn('\x1b]52', raw)

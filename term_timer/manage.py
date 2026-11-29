@@ -17,6 +17,7 @@ from term_timer.formatter import format_float
 from term_timer.formatter import format_session_name
 from term_timer.formatter import format_term_timer_session_url
 from term_timer.formatter import format_time
+from term_timer.formatter import sanitize_markup_text
 from term_timer.in_out import load_all_solves
 from term_timer.in_out import load_solves
 from term_timer.in_out import save_solves
@@ -169,7 +170,8 @@ class SolveManager:
             return
 
         if yes or self.confirm(
-                f'Are you sure to update the comment to "{ comment }" ?',
+                'Are you sure to update the comment to '
+                f'"{ sanitize_markup_text(comment) }" ?',
         ):
             self.stack[self.solve_index].comment = comment
             self.save()
@@ -266,7 +268,8 @@ class SessionManager:
                 connected_percent = format_float(stats.advanced_solves * 100)
 
                 table.add_row(
-                    f'[localhost][link={ url }]{ format_session_name(name) }'
+                    f'[localhost][link={ url }]'
+                    f'{ sanitize_markup_text(format_session_name(name)) }'
                     '[/link][/localhost]',
                     f'[result]{ total }[/result]',
                     f'[bluetooth]{ connected_percent }%[/bluetooth]',

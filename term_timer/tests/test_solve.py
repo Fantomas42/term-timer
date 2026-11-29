@@ -870,6 +870,15 @@ class TestSolveURLGeneration(unittest.TestCase):
 
         self.assertIn('/daily/3/2026-09-24/2/', solve.link_term_timer)
 
+    def test_link_term_timer_quotes_the_session(self) -> None:
+        """A session name cannot close the link tag carrying the url."""
+        solve = Solve(
+            1000000000, 1012345678, "R U R'",
+            session='a] [/bold]\x1b', solve_id=2, cube_size=3,
+        )
+
+        self.assertIn('/3/a%5D%20%5B%2Fbold%5D%1B/2/', solve.link_term_timer)
+
 
 class TestSolveReportLines(unittest.TestCase):
     """Tests for report line generation."""

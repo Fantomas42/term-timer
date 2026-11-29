@@ -5,6 +5,7 @@ from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
 from typing import TYPE_CHECKING
+from urllib.parse import quote
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases.case import Case
@@ -14,6 +15,7 @@ from cubing_algs.constants import OUTER_WIDE_MOVES
 from cubing_algs.constants import PAUSE_CHAR
 from cubing_algs.constants import ROTATIONS
 from fsrs import State
+from rich.markup import escape
 
 from term_timer.config import SERVER_CONFIG
 from term_timer.constants import DNF
@@ -454,6 +456,28 @@ def format_metric(metric_name: str, value: float) -> str:
     return f'{ value:g}{ suffixes.get(metric_name, "") }'
 
 
+CONTROL_CHARACTERS_REGEX = re.compile(r'[\x00-\x09\x0b-\x1f\x7f-\x9f]')
+
+
+def sanitize_markup_text(text: str) -> str:
+    """
+    Make a stored text safe to insert into Rich markup.
+
+    The control characters (C0, DEL and C1) but the newline are removed,
+    so that no escape sequence reaches the terminal, and the markup is
+    escaped, so that a tag is shown instead of being interpreted.
+
+    Args:
+        text: A text read from the storage or an import (a comment,
+            a scramble, a session name).
+
+    Returns:
+        The text ready to be inserted between two tags.
+
+    """
+    return escape(CONTROL_CHARACTERS_REGEX.sub('', text))
+
+
 def format_session_name(session_name: str) -> str:
     """
     Format session name to a prettier version.
@@ -540,6 +564,9 @@ def format_term_timer_session_url(cube_size: int, session_name: str) -> str:
     """
     Generate URL for local Term Timer web interface session.
 
+    The session name is percent-encoded: the URL goes into the parameter
+    of a Rich link tag, which a ``]`` of the name would close.
+
     Args:
         cube_size: Cube size of the session.
         session_name: Name of the session.
@@ -553,7 +580,7 @@ def format_term_timer_session_url(cube_size: int, session_name: str) -> str:
 
     return (
         f'http://{ domain }:{ port }'
-        f'/{ cube_size }/{ session_name }/'
+        f'/{ cube_size }/{ quote(session_name, safe="") }/'
     )
 
 
