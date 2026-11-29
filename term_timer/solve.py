@@ -8,6 +8,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from typing import TypedDict
+from urllib.parse import quote
 
 import plotext as plt
 from cubing_algs.algorithm import Algorithm
@@ -1569,7 +1570,9 @@ class Solve:  # noqa: PLR0904
         Generate URL for local Term Timer web interface.
 
         Returns:
-            Local HTTP URL to view this solve in the web interface
+            Local HTTP URL to view this solve in the web interface,
+            the session percent-encoded: the URL goes into the parameter
+            of a Rich link tag, which a ``]`` of the name would close
 
         """
         domain = SERVER_CONFIG.get('domain', 'localhost')
@@ -1578,7 +1581,8 @@ class Solve:  # noqa: PLR0904
 
         return (
             f'http://{ domain }:{ port }{ prefix }'
-            f'/{ self.cube_size }/{ self.session }/{ self.solve_id }/'
+            f'/{ self.cube_size }/{ quote(self.session, safe="") }'
+            f'/{ self.solve_id }/'
         )
 
     @cached_property

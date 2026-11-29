@@ -11,6 +11,7 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.parsing import parse_moves
 from fsrs import Card
 from fsrs import State
+from rich.text import Text
 
 from term_timer.constants import DNF
 from term_timer.constants import MS_TO_NS_FACTOR
@@ -41,6 +42,7 @@ from term_timer.formatter import format_summary_row
 from term_timer.formatter import format_term_timer_session_url
 from term_timer.formatter import format_time
 from term_timer.formatter import fsrs_state_label
+from term_timer.formatter import sanitize_markup_text
 
 if TYPE_CHECKING:
     from term_timer.methods.annotations import StepSummary
@@ -706,6 +708,48 @@ class TestFormatMetric(unittest.TestCase):
         self.assertEqual(result, '1.5')
 
 
+class TestSanitizeMarkupText(unittest.TestCase):
+    """Tests for sanitize_markup_text function."""
+
+    @staticmethod
+    def render(text: str) -> str:
+        """
+        Render a sanitized text through the Rich markup parser.
+
+        Returns:
+            The plain text the terminal would show.
+
+        """
+        return Text.from_markup(
+            f'[comment]{ sanitize_markup_text(text) }[/comment]',
+        ).plain
+
+    def test_plain_text_untouched(self) -> None:
+        """A comment or a scramble without markup is kept as it is."""
+        self.assertEqual(sanitize_markup_text('Nice PB!'), 'Nice PB!')
+        self.assertEqual(sanitize_markup_text("R U R' U'"), "R U R' U'")
+
+    def test_markup_is_shown_literally(self) -> None:
+        """A tag never closes, opens or links anything."""
+        text = '[/bold] [link=https://evil.example]y[/link]'
+
+        self.assertEqual(self.render(text), text)
+
+    def test_trailing_backslash_does_not_escape_the_closing_tag(self) -> None:
+        """A backslash at the end cannot swallow the tag closing it."""
+        self.assertEqual(self.render('a\\'), 'a\\')
+
+    def test_control_characters_are_removed(self) -> None:
+        """C0, DEL and C1 controls are dropped, the newline is kept."""
+        text = 'a\x1b]52;c;SGk=\x07b\x1bc\tc\x7fd\x9be\nf\x00'
+
+        self.assertEqual(sanitize_markup_text(text), 'a]52;c;SGk=bccde\nf')
+
+    def test_unicode_is_kept(self) -> None:
+        """Accents and emoji are not control characters."""
+        self.assertEqual(sanitize_markup_text('Très bien 🎉'), 'Très bien 🎉')
+
+
 class TestFormatSessionName(unittest.TestCase):
     """Tests for format_session_name function."""
 
@@ -877,6 +921,11 @@ class TestFormatTermTimerSessionUrl(unittest.TestCase):
         """Test format term timer session url empty session."""
         result = format_term_timer_session_url(3, '')
         self.assertIn('/3//', result)
+
+    def test_format_term_timer_session_url_quotes_the_name(self) -> None:
+        """A session name cannot close the link tag carrying the url."""
+        result = format_term_timer_session_url(3, 'a]\x1b b/c')
+        self.assertIn('/3/a%5D%1B%20b%2Fc/', result)
 
 
 class TestFormatAlgDiff(unittest.TestCase):

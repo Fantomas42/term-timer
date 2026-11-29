@@ -8,6 +8,7 @@ from typing import NamedTuple
 from term_timer.constants import GHOST_EMOJI
 from term_timer.constants import GHOSTS_DIRECTORY
 from term_timer.formatter import format_time
+from term_timer.formatter import sanitize_markup_text
 from term_timer.in_out import load_all_solves
 from term_timer.in_out import load_solves
 from term_timer.in_out import scramble_to_key
@@ -419,7 +420,7 @@ def ghost_summary(options: Namespace) -> int:
             f'[comment]{ key[:KEY_SHORT] }[/comment] '
             f'[time]{ format_time(best) }[/time] '
             f'[stats]{ attempts:>3} attempts[/stats] '
-            f'[consign]{ scramble }[/consign]',
+            f'[consign]{ sanitize_markup_text(scramble) }[/consign]',
         )
     return 0
 

@@ -609,6 +609,20 @@ class TestGhostLibrary(unittest.TestCase):
 
         self.assertIn('#2', output)
 
+    def test_summary_scramble_has_no_control_character(self) -> None:
+        """A stored scramble cannot send a sequence to the terminal."""
+        hostile = 'R U \x1b]52;c;SGk='
+        save_solves(
+            3, scramble_to_key(SHORT_SCRAMBLE),
+            [make_solve(scramble=hostile, moves=None)],
+            directory=self.directory,
+        )
+
+        _code, output = self.summarize([])
+
+        self.assertNotIn('\x1b', output)
+        self.assertIn(']52;c;', output)
+
     def test_summary_shows_the_scramble_key(self) -> None:
         """Each row carries the permanent key of its scramble."""
         key = scramble_to_key(SHORT_SCRAMBLE)
