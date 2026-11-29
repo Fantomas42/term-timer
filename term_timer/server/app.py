@@ -4,6 +4,7 @@ import os
 import threading
 import webbrowser
 from typing import Any
+from urllib.parse import urlsplit
 from wsgiref.simple_server import WSGIRequestHandler
 
 from bottle import TEMPLATE_PATH
@@ -88,7 +89,7 @@ class Server:
         """
         TEMPLATE_PATH.insert(0, TEMPLATES_DIRECTORY)
 
-        app = self.create_app(debug=debug)
+        app = self.create_app(debug=debug, host=host)
 
         if not os.getenv('BOTTLE_CHILD'):
             url = f'http://{ host }:{ port }/'
@@ -334,14 +335,104 @@ class Server:
         return address.is_loopback
 
     @staticmethod
-    def add_hooks(app: Bottle) -> None:
+    def is_served_host(host: str, served: str) -> bool:
+        """
+        Tell whether the Host header of a request names this server.
+
+        A page of another site can point its own name at this computer
+        (DNS rebinding) and read every page as its own: only localhost,
+        the host name given to the server and a written address are
+        answered to, an address being out of reach of any DNS.
+
+        Args:
+            host: Host header of the request, port included.
+            served: Host name the server was started with.
+
+        Returns:
+            True when the request is addressed to this server.
+
+        """
+        try:
+            hostname = urlsplit(f'//{ host }').hostname
+        except ValueError:
+            return False
+
+        if not hostname:
+            return False
+
+        if hostname in {'localhost', served.lower()}:
+            return True
+
+        try:
+            ipaddress.ip_address(hostname)
+        except ValueError:
+            return False
+
+        return True
+
+    @staticmethod
+    def is_same_origin(environ: dict[str, Any]) -> bool:
+        """
+        Tell whether a write was sent by a page of this server.
+
+        A browser posts a form from any site without asking (CSRF), but
+        says which one: Sec-Fetch-Site, then Origin, else the Referer.
+        A client sending none of them is no browser, hence no page of
+        another site.
+
+        Args:
+            environ: WSGI environment of the request.
+
+        Returns:
+            True unless the request says it comes from another origin.
+
+        """
+        fetch_site = environ.get('HTTP_SEC_FETCH_SITE', '')
+        if fetch_site and fetch_site not in {'same-origin', 'none'}:
+            return False
+
+        source = environ.get('HTTP_ORIGIN') or environ.get('HTTP_REFERER')
+        if not source:
+            return True
+
+        try:
+            parts = urlsplit(source)
+        except ValueError:
+            return False
+
+        scheme = environ.get('wsgi.url_scheme', 'http')
+        expected = f'{ scheme }://{ environ.get("HTTP_HOST", "") }'
+
+        return f'{ parts.scheme }://{ parts.netloc }'.lower() == (
+            expected.lower()
+        )
+
+    @staticmethod
+    def add_hooks(app: Bottle, served: str = 'localhost') -> None:
         """
         Register the hooks run around every request.
 
         Args:
             app: Bottle application to register the hooks on.
+            served: Host name the server was started with.
 
         """
+        @app.hook('before_request')  # type: ignore[untyped-decorator]
+        def refuse_foreign_pages() -> None:
+            """
+            Refuse a request addressed to a foreign name, and a write
+            sent by a page of another site.
+            """
+            host = request.environ.get('HTTP_HOST')
+            if host is not None and not Server.is_served_host(host, served):
+                abort(403, 'This server only answers to its own name.')
+
+            if (
+                    request.method not in {'GET', 'HEAD'}
+                    and not Server.is_same_origin(request.environ)
+            ):
+                abort(403, 'Solves are only edited from their own pages.')
+
         @app.hook('before_request')  # type: ignore[untyped-decorator]
         def add_trailing_slash() -> None:
             """Redirect URLs without trailing slash to version with slash."""
@@ -375,12 +466,15 @@ class Server:
                 response.set_header('Cache-Control', 'no-cache')
 
     @staticmethod
-    def create_app(*, debug: bool) -> Bottle:  # noqa: C901
+    def create_app(  # noqa: C901
+            *, debug: bool, host: str = 'localhost',
+    ) -> Bottle:
         """
         Create and configure Bottle application with all routes.
 
         Args:
             debug: Enable debug mode for detailed error pages.
+            host: Host name the server is started with, answered to.
 
         Returns:
             Configured Bottle application instance with all routes,
@@ -388,7 +482,7 @@ class Server:
 
         """
         app = Bottle()
-        Server.add_hooks(app)
+        Server.add_hooks(app, host)
 
         @app.route('/')  # type: ignore[untyped-decorator]
         def session_list() -> str:
