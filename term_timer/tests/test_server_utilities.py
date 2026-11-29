@@ -192,6 +192,38 @@ class TestCubeRender(UtilitiesTestCase):
         self.assertIn('value="R U R&#39; U&#39;"', body)
 
 
+class TestCubeBadParameters(UtilitiesTestCase):
+    """A parameter typed by hand is refused, never a server error."""
+
+    def setUp(self) -> None:
+        """Build the application."""
+        self.client = WSGIClient(Server.create_app(debug=False))
+
+    def test_cube_image(self) -> None:
+        """Every invalid parameter of the cube image answers 400."""
+        for query in (
+                'c=abc', 'c=1', 'c=99', 's=abc', 'o=XY',
+                'distance=abc', 'distance=1.5', 'arrows=zz', 'mask=nope',
+                'algo=R+QQ', 'case=R+QQ',
+        ):
+            with self.subTest(query=query):
+                status = self.client.get('/cube/', query)[0]
+                self.assertEqual(status, HTTPStatus.BAD_REQUEST)
+
+    def test_cube_image_valid(self) -> None:
+        """The largest cube the image draws still answers."""
+        status, headers, _body = self.client.get('/cube/', 'c=20&algo=R')
+
+        self.assertEqual(status, HTTPStatus.OK)
+        self.assertEqual(headers['Content-Type'], 'image/svg+xml')
+
+    def test_cube_render(self) -> None:
+        """A cube size that is not a number answers 400."""
+        status = self.client.get('/cube/render/', 'c=abc')[0]
+
+        self.assertEqual(status, HTTPStatus.BAD_REQUEST)
+
+
 class TestCaching(UtilitiesTestCase):
     """Pages and static files are revalidated, never served stale."""
 

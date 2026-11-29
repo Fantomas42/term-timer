@@ -2,6 +2,7 @@
 from operator import itemgetter
 from typing import TYPE_CHECKING
 
+from bottle import abort
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.cases import get_case
@@ -16,6 +17,7 @@ from cubing_algs.ergonomics import HandDominance
 from cubing_algs.ergonomics import compute_move_execution_time
 from cubing_algs.ergonomics import get_move_key
 from cubing_algs.ergonomics import get_transition_penalty
+from cubing_algs.exceptions import CubingAlgsError
 from cubing_algs.impacts import ImpactData
 from cubing_algs.masks import compute_algorithm_mask
 from cubing_algs.parsing import parse_moves
@@ -33,6 +35,7 @@ if TYPE_CHECKING:
     from cubing_algs.move import Move
 
 from term_timer.config import CUBE_ORIENTATION
+from term_timer.exceptions import InvalidOrientationError
 from term_timer.in_out import read_trainings
 from term_timer.methods.base import FaceletAnalyser
 from term_timer.methods.masks.encoders import oll_case_encoder
@@ -104,12 +107,24 @@ class AlgorithmDetailView(View):
         """
         Initialize algorithm detail view.
 
+        An algorithm that does not parse answers 404, an unknown
+        orientation 400.
+
         Args:
             algorithm: Algorithm string in standard cube notation.
             orientation: Cube orientation for display.
 
         """
-        self.algorithm = Algorithm.parse_moves(algorithm)
+        try:
+            self.algorithm = Algorithm.parse_moves(algorithm)
+        except CubingAlgsError as error:
+            abort(404, str(error))
+
+        if orientation:
+            try:
+                get_orientation_moves(orientation)
+            except InvalidOrientationError as error:
+                abort(400, str(error))
         self.orientation = orientation
         self.cube_size = max(3, self.algorithm.min_cube_size)
 
