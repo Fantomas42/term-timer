@@ -9,7 +9,9 @@ from bottle import HTTPError
 
 from term_timer.server.views.daily import DailyLocation
 from term_timer.server.views.daily import DailySolveDeleteView
+from term_timer.server.views.daily import DailySolveDetailView
 from term_timer.server.views.solves import SolveDeleteView
+from term_timer.server.views.solves import SolveDetailView
 from term_timer.server.views.solves import SolveLocation
 from term_timer.server.views.solves import SolveUpdateCommentView
 from term_timer.server.views.solves import SolveUpdateFlagView
@@ -171,3 +173,87 @@ class TestSolveDeleteLast(unittest.TestCase):
         DailySolveDeleteView(3, '2026-11-20', 1)
 
         self.redirect.assert_called_once_with('/daily/3/2026-11-20/')
+
+
+class TestSolveIdBounds(unittest.TestCase):
+    """A solve number below 1 is a 404, never a negative Python index."""
+
+    def setUp(self) -> None:
+        """Write a session and a daily day of three solves each."""
+        self.temp = tempfile.TemporaryDirectory()
+        self.solves = Path(self.temp.name) / 'solves'
+        self.daily = Path(self.temp.name) / 'daily'
+        self.solves.mkdir()
+        self.daily.mkdir()
+        self.content = json.dumps([
+            {'date': 1000, 'time': 10000000000, 'scramble': 'R U'},
+            {'date': 2000, 'time': 20000000000, 'scramble': 'F D'},
+            {'date': 3000, 'time': 30000000000, 'scramble': 'B L'},
+        ])
+        self.foo = self.solves / '3x3x3-foo.json'
+        self.foo.write_text(self.content)
+        self.day = self.daily / '3x3x3-2026-11-20.json'
+        self.day.write_text(self.content)
+        for location, folder in (
+                (SolveLocation, self.solves), (DailyLocation, self.daily),
+        ):
+            directory = patch.object(location, 'directory', folder)
+            directory.start()
+            self.addCleanup(directory.stop)
+        redirect = patch('term_timer.server.views.solves.redirect')
+        self.redirect = redirect.start()
+        self.addCleanup(redirect.stop)
+
+    def tearDown(self) -> None:
+        """Remove the temporary folder."""
+        self.temp.cleanup()
+
+    def assert_not_found(self, error: HTTPError) -> None:
+        """Check a 404 that wrote nothing and redirected nowhere."""
+        self.assertEqual(error.status_code, 404)
+        self.assertEqual(self.foo.read_text(), self.content)
+        self.assertEqual(self.day.read_text(), self.content)
+        self.redirect.assert_not_called()
+
+    def test_delete(self) -> None:
+        """Deleting the solve 0 or -1 is a 404 and keeps the file."""
+        for solve_id in (0, -1):
+            for session in ('foo', 'all'):
+                with self.subTest(solve_id=solve_id, session=session), \
+                        self.assertRaises(HTTPError) as error:
+                    SolveDeleteView(3, session, solve_id)
+                self.assert_not_found(error.exception)
+
+    def test_flag(self) -> None:
+        """Flagging the solve 0 or -1 is a 404 and keeps the file."""
+        for solve_id in (0, -1):
+            with self.subTest(solve_id=solve_id), \
+                    self.assertRaises(HTTPError) as error:
+                SolveUpdateFlagView(3, 'foo', solve_id, 'DNF')
+            self.assert_not_found(error.exception)
+
+    def test_comment(self) -> None:
+        """Commenting the solve 0 or -1 is a 404 and keeps the file."""
+        for solve_id in (0, -1):
+            with self.subTest(solve_id=solve_id), \
+                    self.assertRaises(HTTPError) as error:
+                SolveUpdateCommentView(3, 'foo', solve_id, 'x')
+            self.assert_not_found(error.exception)
+
+    def test_detail(self) -> None:
+        """The page of the solve 0 or -1 is a 404."""
+        for solve_id in (0, -1):
+            with self.subTest(solve_id=solve_id), \
+                    self.assertRaises(HTTPError) as error:
+                SolveDetailView(3, 'foo', solve_id, '', '')
+            self.assert_not_found(error.exception)
+
+    def test_daily(self) -> None:
+        """The daily views share the bound: 0 is a 404 there too."""
+        with self.assertRaises(HTTPError) as error:
+            DailySolveDeleteView(3, '2026-11-20', 0)
+        self.assert_not_found(error.exception)
+
+        with self.assertRaises(HTTPError) as error:
+            DailySolveDetailView(3, '2026-11-20', 0, '', '')
+        self.assert_not_found(error.exception)
