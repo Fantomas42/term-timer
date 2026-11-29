@@ -136,6 +136,11 @@ class Importer:
         CSV format. A field holding a ``;`` or a newline comes quoted,
         its inner quotes doubled, and may span several lines.
 
+        A session timed in phases has a ``P.k`` column per phase, the
+        first one holding the first phase only: the raw time is the sum
+        of the non empty ones. A solve of fewer phases than the session
+        leaves the last columns empty.
+
         Args:
             data: List of CSV lines from a csTimer export file, line
                 endings kept.
@@ -149,10 +154,15 @@ class Importer:
         for row in csv.reader(data[1:], delimiter=';'):
             flag: SolveFlag = ''
             (
-                _i, time_corrected, comment, scramble, date_str, time_str,
+                _i, time_corrected, comment, scramble, date_str,
+                first_phase, *other_phases,
             ) = row
             date = self.date_to_ts(date_str)
-            time = self.time_to_ns(time_str)
+            time = sum(
+                self.time_to_ns(phase)
+                for phase in (first_phase, *other_phases)
+                if phase
+            )
 
             if '+' in time_corrected:
                 flag = PLUS_TWO
@@ -216,7 +226,8 @@ class Importer:
             for solve in session_values:
                 flag_raw: int | str
                 time_raw: int
-                flag_raw, time_raw = solve[0]
+                # [penalty, total, ...ends of the phases]
+                flag_raw, time_raw = solve[0][:2]
                 scramble: str = solve[1]
                 comment: str = solve[2]
                 date: float = solve[3]

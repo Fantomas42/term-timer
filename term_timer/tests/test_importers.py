@@ -97,3 +97,62 @@ class TestImporterTimeToNs(unittest.TestCase):
             [solve['time'] for solve in json.loads(out.getvalue())],
             [12_340_000_000, 13_500_000_000],
         )
+
+
+class TestImporterCstimerPhases(unittest.TestCase):
+    """Tests for the csTimer solves timed in several phases."""
+
+    def test_cstimer_json_multi_phase(self) -> None:
+        """A solve of three phases keeps its total time."""
+        data = {
+            'session1': [[[0, 15230, 9100, 4000], 'R U F', '', 1732000000]],
+            'properties': {'sessionData': json.dumps({'1': {'opt': {}}})},
+        }
+
+        solves = Importer.cstimer_json(data)
+
+        self.assertEqual(len(solves), 1)
+        self.assertEqual(solves[0]['time'], 15_230_000_000)
+        self.assertNotIn('flag', solves[0])
+
+    def test_cstimer_json_multi_phase_penalty(self) -> None:
+        """The penalty of a solve of several phases is kept."""
+        data = {
+            'session1': [[[2000, 15230, 9100], 'R U F', '', 1732000000]],
+            'properties': {'sessionData': json.dumps({'1': {'opt': {}}})},
+        }
+
+        solves = Importer.cstimer_json(data)
+
+        self.assertEqual(solves[0]['time'], 15_230_000_000)
+        self.assertEqual(solves[0]['flag'], '+2')
+
+    def test_cstimer_csv_multi_phase(self) -> None:
+        """The time is the sum of the phases, not the first one."""
+        data = [
+            'No.;Time;Comment;Scramble;Date;P.1;P.2;P.3',
+            '1;15.23;;R U F;2026-11-20 10:00:00;4.00;5.10;6.13',
+            '2;DNF(16.00);;R U F;2026-11-20 10:01:00;4.50;5.50;6.00',
+        ]
+
+        solves = Importer().cstimer_csv(data)
+
+        self.assertEqual(
+            [solve['time'] for solve in solves],
+            [15_230_000_000, 16_000_000_000],
+        )
+        self.assertEqual(
+            [solve.get('flag') for solve in solves], [None, 'DNF'],
+        )
+
+    def test_cstimer_csv_mixed_phases(self) -> None:
+        """A solve of one phase leaves the other columns empty."""
+        data = [
+            'No.;Time;Comment;Scramble;Date;P.1;P.2;P.3',
+            '1;12.34+;;R U F;2026-11-20 10:00:00;12.34;;',
+        ]
+
+        solves = Importer().cstimer_csv(data)
+
+        self.assertEqual(solves[0]['time'], 12_340_000_000)
+        self.assertEqual(solves[0]['flag'], '+2')
