@@ -1,6 +1,7 @@
 """Tests for the algorithm page of the web server."""
 import re
 import unittest
+from http import HTTPStatus
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_collection
@@ -348,6 +349,18 @@ class TestAlgorithmPage(AcademyPageTestCase):
         body = self.page(url("3Rw U 3Rw'"))
 
         self.assertIn('"puzzle": "4x4x4"', body)
+
+    def test_invalid_algorithm(self) -> None:
+        """An algorithm that does not parse is not found."""
+        status = self.client.get(url('R QQ'))[0]
+
+        self.assertEqual(status, HTTPStatus.NOT_FOUND)
+
+    def test_invalid_orientation(self) -> None:
+        """An unknown orientation is refused."""
+        status = self.client.get(f"{ url('R') }?o=QQ")[0]
+
+        self.assertEqual(status, HTTPStatus.BAD_REQUEST)
 
     def test_lab_in_debug(self) -> None:
         """The raw analysis is shown in debug only."""
