@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_case
+from cubing_algs.cases import get_collection
 from cubing_algs.cases.case import Case
 from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
@@ -511,6 +512,58 @@ class TestRandomTraining(unittest.TestCase):
             self.cases, Random(99),  # noqa: S311
         )
         self.assertEqual(case1.code, case2.code)
+
+
+def collection_training_cases(name: str) -> list[TrainingCase]:
+    """
+    Wrap every case of a collection that has setups.
+
+    Returns:
+        A TrainingCase per case of the collection with setups.
+
+    """
+    return [
+        TrainingCase(
+            case=case,
+            best_setups=list(case.setup_algorithms[:2]),
+            solution=case.main_algorithm,
+        )
+        for case in get_collection(name).cases.values()
+        if case.setup_algorithms
+    ]
+
+
+class TestRandomTrainingWeights(unittest.TestCase):
+    """random_training() draws by probability, uniformly when all are 0."""
+
+    def test_all_zero_collection_draws_a_case(self) -> None:
+        """AF2L cases have no probability: the draw is uniform."""
+        cases = collection_training_cases('CFOP/AF2L')
+        codes = {tc.case.code for tc in cases}
+        for seed in range(10):
+            case, _, _ = random_training(cases, Random(seed))  # noqa: S311
+            self.assertIn(case.code, codes)
+
+    def test_two_zero_weight_cases_draw_a_case(self) -> None:
+        """A subset of zero-weight cases draws one of them."""
+        cases = collection_training_cases('CFOP/AF2L')[:2]
+        codes = {tc.case.code for tc in cases}
+        drawn = {
+            random_training(cases, Random(seed))[0].code  # noqa: S311
+            for seed in range(20)
+        }
+        self.assertEqual(drawn, codes)
+
+    def test_weighted_draw_is_unchanged(self) -> None:
+        """F2L keeps its weighted draw: a fixed seed gives the same case."""
+        cases = collection_training_cases('CFOP/F2L')
+        codes = [
+            random_training(cases, Random(seed))[0].code  # noqa: S311
+            for seed in range(8)
+        ]
+        self.assertEqual(
+            codes, ['35', '06', '40', '10', '10', '26', '33', '14'],
+        )
 
 
 class TestScramblerEasyCrossOrientation(unittest.TestCase):

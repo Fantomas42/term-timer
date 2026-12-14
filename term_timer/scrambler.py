@@ -160,6 +160,26 @@ def forced_training(
     )
 
 
+def case_weights(probabilities: list[float]) -> list[float]:
+    """
+    Tell the weights to draw cases by, from their probabilities.
+
+    Probabilities default to 0 in cubing_algs (the cases of CFOP/AF2L
+    have none), and random.choices raises ValueError when every weight
+    is zero: an all-zero pool falls back to uniform weights. A
+    zero-weight case in a mixed pool keeps its real weight and stays
+    unselectable.
+
+    Returns:
+        The probabilities, or uniform weights when they are all zero.
+
+    """
+    if any(probabilities):
+        return probabilities
+
+    return [1.0] * len(probabilities)
+
+
 def random_training(
         cases: list['TrainingCase'],
         rng: Random,
@@ -175,7 +195,7 @@ def random_training(
     """
     selected_case = rng.choices(
         cases,
-        weights=[c.case.probability for c in cases],
+        weights=case_weights([c.case.probability for c in cases]),
         k=1,
     )[0]
 

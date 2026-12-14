@@ -12,6 +12,7 @@ from fsrs import State
 
 from term_timer.constants import STABILITY_LONG_TERM_DAYS
 from term_timer.formatter import fsrs_state_label
+from term_timer.scrambler import case_weights
 
 # Minimum FSRS stability (days) for a case to be considered mastered.
 # Stability represents how long the memory holds at 90% retention.
@@ -254,19 +255,15 @@ class FSRSScheduler:
         """
         Pick a case code at random, weighted by its probability.
 
-        Probabilities default to 0 in cubing_algs, and random.choices
-        raises ValueError when every weight is zero: an all-zero pool
-        falls back to a uniform draw. A zero-weight case in a mixed
+        An all-zero pool falls back to a uniform draw (``case_weights``,
+        shared with ``random_training``). A zero-weight case in a mixed
         pool keeps its real weight and stays unselectable.
 
         Returns:
             One case code from the candidates.
 
         """
-        weights = [probabilities[c] for c in candidates]
-
-        if not any(weights):
-            weights = [1.0] * len(candidates)
+        weights = case_weights([probabilities[c] for c in candidates])
 
         return choices(candidates, weights=weights, k=1)[0]  # noqa: S311
 
