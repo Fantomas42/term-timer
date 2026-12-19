@@ -6,9 +6,9 @@ from pathlib import Path
 from pprint import pformat
 
 from cubing_algs.annotations import CubeDisplayMask
-from cubing_algs.display.masks import F2L_MASK
-from cubing_algs.display.masks import OLL_MASK
-from cubing_algs.display.masks import PLL_MASK
+from cubing_algs.display.masks import F2L_DISPLAY_MASK
+from cubing_algs.display.masks import OLL_DISPLAY_MASK
+from cubing_algs.display.masks import PLL_DISPLAY_MASK
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.invert import invert_moves
 from cubing_algs.vcube import VCube
@@ -19,9 +19,9 @@ from term_timer.methods.annotations import SourceCaseInfo
 from term_timer.methods.cfop import CFOP_CASE_ENCODERS
 
 CFOP_CASE_MASKS: dict[str, CubeDisplayMask] = {
-    'OLL': OLL_MASK,
-    'PLL': PLL_MASK,
-    'F2L': F2L_MASK,
+    'OLL': OLL_DISPLAY_MASK,
+    'PLL': PLL_DISPLAY_MASK,
+    'F2L': F2L_DISPLAY_MASK,
 }
 
 
