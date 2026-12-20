@@ -3,11 +3,11 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.transform.degrip import degrip_full_moves
 from cubing_algs.transform.optimize import optimize_double_moves
 from cubing_algs.transform.rotation import compress_ending_rotations
-from cubing_algs.transform.slice import reslice_timed_moves
+from cubing_algs.transform.slice import reslice_timed_3x3x3_moves
 from cubing_algs.transform.timing import untime_moves
 from cubing_algs.transform.translate import translate_pov_moves
-from cubing_algs.transform.wide import rewide_moves
-from cubing_algs.transform.wide import rewide_timed_moves
+from cubing_algs.transform.wide import rewide_3x3x3_moves
+from cubing_algs.transform.wide import rewide_timed_3x3x3_moves
 
 from term_timer.constants import RESLICE_THRESHOLD
 from term_timer.constants import RESLICE_THRESHOLD_GYROSCOPE
@@ -26,9 +26,9 @@ def humanize_moves_without_rotation(
 
     """
     humanized = algorithm.transform(
-        reslice_timed_moves(RESLICE_THRESHOLD, (2,)),
+        reslice_timed_3x3x3_moves(RESLICE_THRESHOLD, (2,)),
         degrip_full_moves,
-        rewide_moves,
+        rewide_3x3x3_moves,
         compress_ending_rotations,
         to_fixpoint=True,
     )
@@ -53,8 +53,8 @@ def humanize_moves_with_rotation(algorithm: Algorithm) -> Algorithm:
     """
     return algorithm.transform(
         translate_pov_moves,
-        reslice_timed_moves(RESLICE_THRESHOLD_GYROSCOPE, (3,)),
-        rewide_timed_moves(REWIDE_THRESHOLD_GYROSCOPE),
+        reslice_timed_3x3x3_moves(RESLICE_THRESHOLD_GYROSCOPE, (3,)),
+        rewide_timed_3x3x3_moves(REWIDE_THRESHOLD_GYROSCOPE),
     )
 
 

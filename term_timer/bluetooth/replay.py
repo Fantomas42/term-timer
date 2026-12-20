@@ -35,7 +35,7 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.degrip import degrip_moves
-from cubing_algs.transform.wide import unwide_rotation_moves
+from cubing_algs.transform.wide import unwide_rotation_3x3x3_moves
 from cubing_algs.vcube import VCube
 
 from term_timer.bluetooth.interface import BluetoothInterface
@@ -978,7 +978,7 @@ class TrainerReplayInterface(BaseReplayInterface):
         """
         readings = [
             self.cube_frame(solution),
-            self.cube_frame(unwide_rotation_moves(solution)),
+            self.cube_frame(unwide_rotation_3x3x3_moves(solution)),
         ]
 
         if str(readings[0]) == str(readings[1]):
