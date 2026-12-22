@@ -1,0 +1,921 @@
+"""The daemon: its door, its commands, and its end."""
+import asyncio
+import hmac
+import logging
+import os
+import secrets
+import sys
+import time
+from collections.abc import Awaitable
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from http import HTTPStatus
+from pathlib import Path
+from typing import Any
+from typing import Final
+from uuid import uuid4
+
+from websockets.asyncio.server import Server
+from websockets.asyncio.server import ServerConnection
+from websockets.asyncio.server import serve
+from websockets.exceptions import ConnectionClosed
+from websockets.http11 import Request
+from websockets.http11 import Response
+
+from term_timer import __version__
+from term_timer.constants import SOLVES_DIRECTORY
+from term_timer.constants import TT_DIRECTORY
+from term_timer.daemon.clients import QUEUE_SIZE
+from term_timer.daemon.clients import Client
+from term_timer.daemon.options import read_request
+from term_timer.daemon.session import KIND
+from term_timer.daemon.session import PILOT_DELAY
+from term_timer.daemon.session import HostedSession
+from term_timer.daemon.session import Party
+from term_timer.daemon.settings import InvalidConfigError
+from term_timer.daemon.settings import SettingsReader
+from term_timer.engine.events import END_TOPIC
+from term_timer.engine.events import RESULT_TOPIC
+from term_timer.engine.events import End
+from term_timer.protocol.build import fingerprint
+from term_timer.protocol.discovery import DaemonAddress
+from term_timer.protocol.discovery import remove_address
+from term_timer.protocol.discovery import write_address
+from term_timer.protocol.frames import CUBE_TOPICS
+from term_timer.protocol.frames import DAEMON_SOURCE
+from term_timer.protocol.frames import MAX_FRAME
+from term_timer.protocol.frames import MERGED_TOPICS
+from term_timer.protocol.frames import RELOADED_TOPIC
+from term_timer.protocol.frames import STOPPING_TOPIC
+from term_timer.protocol.frames import VERSION
+from term_timer.protocol.frames import BadRequestError
+from term_timer.protocol.frames import CloseCode
+from term_timer.protocol.frames import ErrorCode
+from term_timer.protocol.frames import Fields
+from term_timer.protocol.frames import ProtocolError
+from term_timer.protocol.frames import decode
+from term_timer.protocol.frames import encode
+
+logger = logging.getLogger(__name__)
+
+HOST: Final = '127.0.0.1'
+
+# A connection saying nothing holds a place for nobody
+HELLO_DELAY: Final = 10.0
+
+PING_DELAY: Final = 10.0
+
+# What a client gets to read its last frames when the daemon stops
+FLUSH_DELAY: Final = 2.0
+
+# Python lets a thread work 5ms before giving its turn to another, the
+# whole budget between a move and its event
+SWITCH_INTERVAL: Final = 0.0005
+
+Handler = Callable[[Client, Fields], Awaitable[dict[str, Any]]]
+
+
+@dataclass(frozen=True)
+class DaemonOptions:
+    """
+    Where a daemon lives, and how patient it is.
+
+    Attributes:
+        home: Where it says where it listens.
+        solves: Where the session files are.
+        pilot_delay: Seconds a session waits for a pilot.
+        hello_delay: Seconds a connection has to say who it is.
+        queue_size: Frames a client may be late by.
+
+    """
+
+    home: Path = TT_DIRECTORY
+    solves: Path = SOLVES_DIRECTORY
+    pilot_delay: float = PILOT_DELAY
+    hello_delay: float = HELLO_DELAY
+    queue_size: int = QUEUE_SIZE
+
+
+class Daemon:  # noqa: PLR0904
+    """Server of the protocol, for the clients of one machine."""
+
+    def __init__(
+            self,
+            settings: SettingsReader,
+            options: DaemonOptions | None = None,
+    ) -> None:
+        """
+        Prepare a daemon, not listening yet.
+
+        Args:
+            settings: The configuration.
+            options: Where it lives.
+
+        """
+        self.settings = settings
+        self.options = options or DaemonOptions()
+        self.build = fingerprint()
+        self.token = secrets.token_urlsafe(24)
+        self.started = time.time()
+        self.server: Server | None = None
+        self.worker = ThreadPoolExecutor(1, 'daemon-worker')
+
+        self.clients: dict[str, Client] = {}
+        self.sessions: dict[str, HostedSession] = {}
+        self.connections = 0
+        self.sequence = 0
+
+        self.stopping = asyncio.Event()
+        self.restart = False
+
+        self.commands: dict[str, Handler] = {
+            'session.open': self.open_session,
+            'session.pilot': self.pilot_session,
+            'session.release': self.release_session,
+            'session.close': self.close_session,
+            'source.attach': self.attach_source,
+            'source.detach': self.detach_source,
+            'attempt.scrambled': self.scrambled,
+            'attempt.skip': self.skip,
+            'attempt.start': self.start_attempt,
+            'attempt.stop': self.stop_attempt,
+            'attempt.settle': self.settle_attempt,
+            'daemon.status': self.status,
+            'daemon.reload': self.reload,
+            'daemon.stop': self.stop,
+        }
+
+    # Life of the daemon
+
+    async def start(self) -> None:
+        """Open the door, then say where it is."""
+        sys.setswitchinterval(SWITCH_INTERVAL)
+
+        self.server = await serve(
+            self.welcome, HOST, 0,
+            process_request=self.check_origin,
+            # Nothing leaves the machine, there is no size to spare
+            compression=None,
+            max_size=MAX_FRAME,
+            ping_interval=PING_DELAY,
+            ping_timeout=PING_DELAY,
+            close_timeout=FLUSH_DELAY,
+            server_header=None,
+        )
+
+        write_address(self.address, self.options.home)
+        logger.info(
+            'Listening on port %d, version %s, build %s',
+            self.port, __version__, self.build,
+        )
+
+    @property
+    def port(self) -> int:
+        """Port given by the system."""
+        if self.server is None:
+            return 0
+
+        return int(next(iter(self.server.sockets)).getsockname()[1])
+
+    @property
+    def address(self) -> DaemonAddress:
+        """Where the daemon listens, for its clients to find it."""
+        return DaemonAddress(
+            os.getpid(), self.port, self.token, __version__, self.started,
+        )
+
+    def ask_to_stop(self, *, restart: bool = False) -> None:
+        """
+        Go for the end, whatever is under way.
+
+        Args:
+            restart: Whether another daemon follows.
+
+        """
+        self.restart = restart
+        self.stopping.set()
+
+    async def run(self) -> None:
+        """Serve until told to stop, then end properly."""
+        await self.start()
+        try:
+            await self.stopping.wait()
+        finally:
+            await self.shut()
+
+    async def shut(self) -> None:
+        """
+        Stop, without losing an attempt already stopped.
+
+        The address goes first, for no client to find a daemon about to
+        leave. The sessions end next, their files being written, and the
+        clients read all of it before the connection closes.
+        """
+        logger.info('Stopping, restart: %s', self.restart)
+        self.stopping.set()
+        remove_address(self.token, self.options.home)
+        if self.server is not None:
+            self.server.close(close_connections=False)
+
+        self.broadcast(STOPPING_TOPIC, {'restart': self.restart})
+        for session in list(self.sessions.values()):
+            await session.shut(End.STOPPED)
+
+        clients = list(self.clients.values())
+        await asyncio.gather(
+            *(client.flush(FLUSH_DELAY) for client in clients),
+        )
+        for client in clients:
+            client.dismiss(CloseCode.STOPPING)
+        await asyncio.gather(
+            *(client.closing for client in clients if client.closing),
+        )
+        if self.server is not None:
+            try:
+                async with asyncio.timeout(FLUSH_DELAY):
+                    await self.server.wait_closed()
+            except TimeoutError:
+                # Someone at the door, who never said a word
+                logger.info('A connection was still opening')
+
+        self.worker.shutdown()
+        logger.info('Stopped')
+
+    # The door
+
+    async def check_origin(
+            self, connection: ServerConnection, request: Request,
+    ) -> Response | None:
+        """
+        Refuse the web pages, except the ones of term-timer.
+
+        Any page open in a browser may try this address, and a browser
+        always says which page it speaks for.
+
+        Args:
+            connection: The connection opening.
+            request: What it asks for.
+
+        Returns:
+            The refusal, None to go on.
+
+        """
+        origins = request.headers.get_all('Origin')
+
+        if all(
+                origin in self.settings.current.origins
+                for origin in origins
+        ):
+            return None
+
+        logger.warning('Refused a page of %s', origins)
+
+        return connection.respond(HTTPStatus.FORBIDDEN, 'Forbidden\n')
+
+    async def greet(self, connection: ServerConnection) -> Client | None:
+        """
+        Read the first frame of a connection.
+
+        Args:
+            connection: The connection.
+
+        Returns:
+            The client, None when the connection is refused.
+
+        """
+        code = CloseCode.BAD_HELLO
+        reason = 'no hello'
+        try:
+            async with asyncio.timeout(self.options.hello_delay):
+                hello = Fields(decode(await connection.recv()))
+
+            if hello.data.get('type') != 'hello':
+                pass
+            elif hello.data.get('v') != VERSION:
+                code = CloseCode.BAD_VERSION
+                reason = 'another version'
+            elif not hmac.compare_digest(
+                    hello.text('token', '').encode(
+                        'utf-8', 'surrogatepass',
+                    ),
+                    self.token.encode(),
+            ):
+                code = CloseCode.REFUSED
+                reason = 'wrong token'
+            elif self.stopping.is_set():
+                code = CloseCode.STOPPING
+                reason = 'stopping'
+            else:
+                name = Fields(hello.data.get('client'), 'client').text(
+                    'name', '',
+                )
+                topics = tuple(hello.texts('topics'))
+                self.connections += 1
+                return Client(
+                    connection,
+                    Party(f'c{ self.connections }', name[:100]),
+                    topics, self.options.queue_size,
+                )
+        except TimeoutError:
+            reason = 'silent'
+        except BadRequestError as error:
+            reason = str(error)
+
+        logger.warning('Connection refused: %s', reason)
+        await connection.close(code, reason[:100])
+
+        return None
+
+    async def welcome(self, connection: ServerConnection) -> None:
+        """
+        Serve a connection, from its first frame to its last.
+
+        Args:
+            connection: The connection.
+
+        """
+        try:
+            client = await self.greet(connection)
+        except ConnectionClosed:
+            return
+        if client is None:
+            return
+
+        cid = client.party.cid
+        logger.info('Client %s connected, follows %s', client.party,
+                    client.topics)
+
+        # No event can come in between: nothing is awaited from here to
+        # the registration
+        client.tell(encode({
+            'type': 'welcome',
+            'v': VERSION,
+            'server': {
+                'role': DAEMON_SOURCE,
+                'version': __version__,
+                'build': self.build,
+            },
+            'cid': cid,
+            'ts': time.time(),
+            'seq': self.sequence,
+            'sessions': [
+                session.summary for session in self.sessions.values()
+            ],
+        }))
+        self.clients[cid] = client
+
+        try:
+            async for text in connection:
+                if client.gone:
+                    break
+                await self.handle(client, text)
+        except ConnectionClosed:
+            pass
+        finally:
+            del self.clients[cid]
+            client.forget()
+            logger.info('Client %s gone, code %s', client.party,
+                        connection.close_code)
+            for session in list(self.sessions.values()):
+                await session.leave(cid)
+
+    async def handle(self, client: Client, text: str | bytes) -> None:
+        """
+        Handle a frame, and answer it.
+
+        Args:
+            client: The client sending it.
+            text: The frame.
+
+        """
+        number: object = None
+        try:
+            frame = decode(text)
+            if frame.get('type') == 'request':
+                number = frame.get('id')
+            answer = await self.dispatch(client, frame)
+        except ProtocolError as error:
+            logger.info('Client %s refused: %s', client.party, error)
+            client.tell(encode({
+                'type': 'response', 'id': number, 'error': error.as_error,
+            }))
+        else:
+            if answer is not None:
+                client.tell(encode(
+                    {'type': 'response', 'id': number, 'ok': answer},
+                ))
+
+    async def dispatch(
+            self, client: Client, frame: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """
+        Give a frame to whoever it is for.
+
+        Args:
+            client: The client sending it.
+            frame: The frame.
+
+        Returns:
+            What answers it, None for what needs no answer.
+
+        Raises:
+            BadRequestError: It is neither a request nor an input.
+
+        """
+        kind = frame.get('type')
+
+        if kind == 'request':
+            return await self.execute(client, Fields(frame))
+        if kind == 'input':
+            await self.take_input(client, Fields(frame))
+            return None
+
+        msg = f'Unexpected frame { str(kind)[:20]!r }'
+        raise BadRequestError(msg)
+
+    async def execute(
+            self, client: Client, request: Fields,
+    ) -> dict[str, Any]:
+        """
+        Run a command.
+
+        Args:
+            client: The client asking.
+            request: The frame.
+
+        Returns:
+            What answers it.
+
+        Raises:
+            ProtocolError: The command is refused, or failed.
+
+        """
+        name = request.text('command')
+        handler = self.commands.get(name)
+        if handler is None:
+            msg = f'Unknown command { name[:40]!r }'
+            raise ProtocolError(ErrorCode.UNKNOWN_COMMAND, msg)
+
+        try:
+            return await handler(client, Fields(request.data.get('args')))
+        except ProtocolError:
+            raise
+        except Exception as error:
+            logger.exception('Bug in %s', name)
+            raise ProtocolError(
+                ErrorCode.INTERNAL, type(error).__name__,
+            ) from error
+
+    async def take_input(self, client: Client, frame: Fields) -> None:
+        """
+        Take what a client sees of its cube.
+
+        Args:
+            client: The client.
+            frame: The frame.
+
+        Raises:
+            BadRequestError: The topic is not one of a cube.
+
+        """
+        topic = frame.text('topic')
+        if topic not in CUBE_TOPICS:
+            msg = f'Unexpected input { topic[:40]!r }'
+            raise BadRequestError(msg)
+
+        session = self.find(client, frame)
+        await session.feed(
+            client.party.cid, topic, Fields(frame.data.get('data'), 'data'),
+        )
+
+    # What happens, told to whoever listens
+
+    def publish(
+            self,
+            session: HostedSession,
+            topic: str,
+            data: dict[str, Any],
+            origin: str,
+    ) -> None:
+        """
+        Tell an event of a session.
+
+        Args:
+            session: The session.
+            topic: The topic.
+            data: What happened.
+            origin: The client it comes from, not told again.
+
+        """
+        text = self.envelop(topic, data, KIND, session.sid)
+        merge = (topic, session.sid) if topic in MERGED_TOPICS else None
+        pilot = session.pilot.cid if session.pilot else ''
+
+        for cid, client in list(self.clients.items()):
+            if cid != origin and (cid == pilot or client.follows(topic)):
+                client.tell(text, merge)
+
+        if topic == END_TOPIC:
+            self.sessions.pop(session.sid, None)
+            if session.abandon is not None:
+                session.abandon.cancel()
+            logger.info('Session %s ended: %s', session.sid, data)
+
+    def broadcast(self, topic: str, data: dict[str, Any]) -> None:
+        """
+        Tell an event of the daemon to every client.
+
+        Args:
+            topic: The topic.
+            data: What happened.
+
+        """
+        text = self.envelop(topic, data, DAEMON_SOURCE, '')
+        for client in list(self.clients.values()):
+            client.tell(text)
+
+    def envelop(
+            self, topic: str, data: dict[str, Any], source: str, sid: str,
+    ) -> str:
+        """
+        Spell an event.
+
+        Args:
+            topic: The topic.
+            data: What happened.
+            source: Kind of the session, or the daemon.
+            sid: The session, empty for the daemon.
+
+        Returns:
+            The frame, the same for every client.
+
+        """
+        self.sequence += 1
+
+        return encode({
+            'type': 'event',
+            'v': VERSION,
+            'seq': self.sequence,
+            'ts': time.time(),
+            'src': source,
+            'sid': sid,
+            'topic': topic,
+            'data': data,
+        })
+
+    # Commands on sessions
+
+    def find(self, client: Client, args: Fields) -> HostedSession:
+        """
+        Find the session a frame is about.
+
+        Args:
+            client: The client.
+            args: What it says, with the ``sid`` or not.
+
+        Returns:
+            The session named, or the only one the client is part of.
+
+        Raises:
+            ProtocolError: There is none.
+            BadRequestError: There are several.
+
+        """
+        sid = args.text('sid', '')
+        if sid:
+            session = self.sessions.get(sid)
+            if session is None:
+                msg = f'No session { sid[:20]!r }'
+                raise ProtocolError(ErrorCode.UNKNOWN_SESSION, msg)
+            return session
+
+        cid = client.party.cid
+        own = [
+            session for session in self.sessions.values()
+            if cid in {
+                party.cid for party in (session.pilot, session.source)
+                if party is not None
+            }
+        ]
+        if not own:
+            msg = 'The client has no part in any session'
+            raise ProtocolError(ErrorCode.UNKNOWN_SESSION, msg)
+        if len(own) > 1:
+            msg = 'The client is part of several sessions, sid is needed'
+            raise BadRequestError(msg)
+
+        return own[0]
+
+    def piloted(self, client: Client, args: Fields) -> HostedSession:
+        """
+        Find a session its pilot commands.
+
+        Args:
+            client: The client.
+            args: What it says.
+
+        Returns:
+            The session.
+
+        Raises:
+            ProtocolError: The client is not its pilot.
+
+        """
+        session = self.find(client, args)
+        if session.pilot is None or session.pilot.cid != client.party.cid:
+            msg = 'The client is not the pilot of the session'
+            raise ProtocolError(ErrorCode.NOT_PILOT, msg)
+
+        return session
+
+    async def open_session(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Open a session, its client becoming the pilot.
+
+        Returns:
+            The identifier of the session.
+
+        Raises:
+            ProtocolError: The daemon stops, or cannot read the solves.
+            BadRequestError: The kind or an option means nothing.
+
+        """
+        if self.stopping.is_set():
+            msg = 'The daemon stops'
+            raise ProtocolError(ErrorCode.BUSY, msg)
+
+        kind = args.text('kind', KIND)
+        if kind != KIND:
+            msg = f'Unknown kind of session { kind[:20]!r }'
+            raise BadRequestError(msg)
+
+        session = HostedSession(
+            uuid4().hex[:8],
+            read_request(
+                Fields(args.data.get('options'), 'options'),
+                self.settings.current,
+            ),
+            worker=self.worker,
+            publish=self.publish,
+            directory=self.options.solves,
+            pilot_delay=self.options.pilot_delay,
+        )
+        self.sessions[session.sid] = session
+        try:
+            await session.open(client.party)
+        except ProtocolError:
+            self.sessions.pop(session.sid, None)
+            raise
+
+        return {'sid': session.sid}
+
+    async def pilot_session(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Take a session nobody pilots.
+
+        Returns:
+            Where the session stands: a client asking for no topic heard
+            nothing of it since it was welcomed.
+
+        """
+        args.text('sid')
+        session = self.find(client, args)
+        await session.take(client.party)
+
+        return session.summary
+
+    async def release_session(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Let a session go without ending it.
+
+        Returns:
+            Nothing.
+
+        """
+        await self.piloted(client, args).release()
+
+        return {}
+
+    async def close_session(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        End a session.
+
+        Returns:
+            Nothing.
+
+        """
+        await self.piloted(client, args).close()
+
+        return {}
+
+    async def attach_source(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Feed a session with a cube.
+
+        Returns:
+            Nothing.
+
+        """
+        session = self.find(client, args)
+        await session.attach(
+            client.party,
+            Fields(args.data.get('device'), 'device').data,
+            args.text('facelets'),
+        )
+
+        return {}
+
+    async def detach_source(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Stop feeding a session, by decision.
+
+        Returns:
+            Nothing.
+
+        """
+        session = self.find(client, args)
+        if session.source is None or (
+                session.source.cid != client.party.cid
+        ):
+            session = self.piloted(client, args)
+        await session.detach()
+
+        return {}
+
+    async def scrambled(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Take the word of the solver that the cube is scrambled.
+
+        Returns:
+            Nothing.
+
+        """
+        session = self.piloted(client, args)
+        clock = args.integer('clock', minimum=0)
+        await session.act(lambda: session.engine.scrambled(clock))
+
+        return {}
+
+    async def skip(self, client: Client, args: Fields) -> dict[str, Any]:
+        """
+        Give a scramble up.
+
+        Returns:
+            Nothing.
+
+        """
+        session = self.piloted(client, args)
+        await session.act(session.engine.skip)
+
+        return {}
+
+    async def start_attempt(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Start the time on a key, or at the end of the inspection.
+
+        Returns:
+            Nothing.
+
+        """
+        session = self.piloted(client, args)
+        clock = args.integer('clock', minimum=0)
+        await session.act(
+            lambda: session.engine.start(client.party.cid, clock),
+        )
+
+        return {}
+
+    async def stop_attempt(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Stop the time on a key.
+
+        Returns:
+            The time and the flag, nothing for a cancelled attempt.
+
+        """
+        session = self.piloted(client, args)
+        clock = args.integer('clock', minimum=0)
+        events = await session.act(
+            lambda: session.engine.stop(client.party.cid, clock),
+        )
+
+        return next(
+            (
+                {'time': data['time'], 'flag': data['flag']}
+                for topic, data in events if topic == RESULT_TOPIC
+            ),
+            {},
+        )
+
+    async def settle_attempt(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Decide of the attempt that just stopped.
+
+        Returns:
+            Rank of the next attempt.
+
+        """
+        session = self.piloted(client, args)
+        verdict = args.text('verdict')
+        then = args.text('then', 'next')
+        await session.act(lambda: session.engine.settle(verdict, then))
+
+        return {'counter': session.engine.counter}
+
+    # Commands on the daemon
+
+    async def status(self, _client: Client, _args: Fields) -> dict[str, Any]:
+        """
+        Tell how the daemon is.
+
+        Returns:
+            Its version, its age, and who is there.
+
+        """
+        return {
+            'version': __version__,
+            'build': self.build,
+            'pid': os.getpid(),
+            'started': self.started,
+            'sessions': [
+                {
+                    'sid': session.sid,
+                    'kind': KIND,
+                    'name': session.request.name or 'default',
+                    'state': str(session.engine.state),
+                }
+                for session in self.sessions.values()
+            ],
+            'clients': [
+                client.party._asdict() for client in self.clients.values()
+                if not client.gone
+            ],
+        }
+
+    async def reload(self, _client: Client, _args: Fields) -> dict[str, Any]:
+        """
+        Read the configuration again.
+
+        Returns:
+            The settings that changed.
+
+        Raises:
+            ProtocolError: It cannot be read, the former one is kept.
+
+        """
+        try:
+            # With the writes and the draws, that read the settings
+            changed = await asyncio.get_running_loop().run_in_executor(
+                self.worker, self.settings.reload,
+            )
+        except InvalidConfigError as error:
+            logger.warning('Configuration refused: %s', error)
+            raise ProtocolError(
+                ErrorCode.INVALID_CONFIG, str(error),
+            ) from error
+
+        self.broadcast(RELOADED_TOPIC, {'changed': changed})
+
+        return {'changed': changed}
+
+    async def stop(self, client: Client, args: Fields) -> dict[str, Any]:
+        """
+        Stop the daemon, unless a session is open.
+
+        Returns:
+            Nothing.
+
+        Raises:
+            ProtocolError: A session is open.
+
+        """
+        restart = args.flag('restart')
+        if self.sessions and not args.flag('force'):
+            msg = f'{ len(self.sessions) } session(s) open'
+            raise ProtocolError(ErrorCode.BUSY, msg)
+
+        logger.info('Client %s stops the daemon', client.party)
+        self.ask_to_stop(restart=restart)
+
+        return {}

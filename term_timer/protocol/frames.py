@@ -166,10 +166,12 @@ def encode(frame: dict[str, Any]) -> str:
         frame: What to send.
 
     Returns:
-        The text of the frame, without useless spaces.
+        The text of the frame, in ASCII and without useless spaces: half
+        a character sent by a client is escaped to the others, where it
+        could not be written in UTF-8.
 
     """
-    return json.dumps(frame, ensure_ascii=False, separators=(',', ':'))
+    return json.dumps(frame, separators=(',', ':'))
 
 
 def decode(text: str | bytes) -> dict[str, Any]:
