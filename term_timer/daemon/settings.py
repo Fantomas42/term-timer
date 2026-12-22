@@ -208,17 +208,40 @@ def apply_module(candidate: ModuleType) -> None:
         candidate: The configuration to use from now on.
 
     """
-    former = {
+    replace_constants({
+        name: getattr(candidate, name) for name in constants()
+    })
+
+
+def constants() -> dict[str, Any]:
+    """
+    Gather the constants of the configuration in use.
+
+    Returns:
+        Their values, by name.
+
+    """
+    return {
         name: value for name, value in vars(config).items()
         if name.isupper() and name not in UNTOUCHED
     }
+
+
+def replace_constants(values: dict[str, Any]) -> None:
+    """
+    Replace constants of the configuration wherever they are copied.
+
+    Args:
+        values: The new values, by name.
+
+    """
     loaded = [
         module for name, module in sys.modules.copy().items()
         if name.startswith(PACKAGE) and module is not None
     ]
 
-    for name, value in former.items():
-        replacement = getattr(candidate, name)
+    for name, replacement in values.items():
+        value = getattr(config, name)
         if replacement == value:
             continue
 
@@ -227,9 +250,9 @@ def apply_module(candidate: ModuleType) -> None:
                 setattr(module, name, replacement)
 
     # The two values computed from a constant when it is imported
-    faces = {'U': 3, 'R' if candidate.CUBE_RIGHT_HANDED else 'L': 2}
+    hand = 'R' if config.CUBE_RIGHT_HANDED else 'L'
     orientation.PREFERRED_FACES.clear()
-    orientation.PREFERRED_FACES.update({**faces, 'F': 1, 'M': 1})
+    orientation.PREFERRED_FACES.update({'U': 3, hand: 2, 'F': 1, 'M': 1})
     orientation.get_orientation_moves.cache_clear()
 
 

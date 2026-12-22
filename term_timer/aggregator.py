@@ -31,6 +31,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Processes sharing an analysis: the daemon takes less of them
+PROCESSES = max(1, cpu_count() - 1)
+
 
 def analyse_solve_worker(solve: Solve, method_name: str) -> SolveAnalysis:
     """
@@ -128,8 +131,7 @@ class SolvesMethodAggregator:
         if len(self.stack) < MULTIPROCESSING_MIN_SOLVES:
             analyses = [worker_func(solve) for solve in self.stack]
         else:
-            num_processes = max(1, cpu_count() - 1)
-            with Pool(processes=num_processes) as pool:
+            with Pool(processes=PROCESSES) as pool:
                 analyses = pool.map(worker_func, self.stack)
 
         if self.full:
@@ -280,8 +282,7 @@ class SolvesDoctorAggregator:
         if len(self.stack) < MULTIPROCESSING_MIN_SOLVES:
             return [worker_func(solve) for solve in self.stack]
 
-        num_processes = max(1, cpu_count() - 1)
-        with Pool(processes=num_processes) as pool:
+        with Pool(processes=PROCESSES) as pool:
             return pool.map(worker_func, self.stack)
 
     def aggregate(self) -> DoctorReport:

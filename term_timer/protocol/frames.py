@@ -88,6 +88,7 @@ class ErrorCode(StrEnum):
     PILOT_TAKEN = 'pilot_taken'
     SOURCE_TAKEN = 'source_taken'
     UNKNOWN_SESSION = 'unknown_session'
+    TOO_LARGE = 'too_large'
     BUSY = 'busy'
     INVALID_CONFIG = 'invalid_config'
     STORAGE_FAILED = 'storage_failed'

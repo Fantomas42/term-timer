@@ -20,16 +20,22 @@ process reads the same monotonic clock, that Linux shares.
 
     python -m benchmarks.daemon_session
     python -m benchmarks.daemon_session --observers 3
+    python -m benchmarks.daemon_session --queries --solves DIRECTORY
 
 ``--observers`` adds clients drawing the cube, following its gyroscope
 like the measured one, and makes it talk during the rush as well.
+``--queries`` adds two clients asking for statistics and diagnostics
+without a pause, on the sessions of ``--solves`` when it is given: they
+are copied next to the one of the benchmark.
 
-It lasts about half a minute, and exits with 1 when a proof fails.
+It lasts about half a minute, twice that with the questions, and exits
+with 1 when a proof fails.
 """
 import argparse
 import asyncio
 import json
 import os
+import shutil
 import signal
 import statistics
 import subprocess  # noqa: S404
@@ -68,6 +74,12 @@ GYRO_PERIOD = 0.02
 LATENCY_LIMIT = 5.0
 
 # First events the engine may make of a move
+# Asked without a pause, each line by a connection of its own
+QUESTIONS: tuple[tuple[tuple[str, dict[str, Any]], ...], ...] = (
+    (('doctor.get', {'window': 300, 'trend': True}),),
+    (('stats.get', {}), ('cfop.get', {}), ('solves.find', {})),
+)
+
 DECISIONS = frozenset({
     'session.progress', 'session.state', 'session.step',
 })
@@ -78,9 +90,13 @@ RECORDED_TIME = SOLUTION[-1][1] * MS
 UNIT = 'term-timer-benchmark.service'
 
 
-def build_home(root: Path) -> Path:
+def build_home(root: Path, solves_directory: Path | None = None) -> Path:
     """
     Make a home with a configuration and a large session.
+
+    Args:
+        root: Where the home is made.
+        solves_directory: Sessions to copy next to that one.
 
     Returns:
         The home.
@@ -90,6 +106,11 @@ def build_home(root: Path) -> Path:
     (home / 'config.toml').write_text(DEFAULT_CONFIG, 'utf-8')
     solves = home / 'solves'
     solves.mkdir()
+    for source in (
+            solves_directory.glob('3x3x3*.json') if solves_directory else ()
+    ):
+        name = source.stem.removeprefix('3x3x3').strip('-') or 'main'
+        shutil.copyfile(source, solves / f'3x3x3-{ name }.json')
     (solves / '3x3x3.json').write_text(json.dumps([
         {
             'date': 1_700_000_000 + index * 60,
@@ -254,6 +275,23 @@ async def attend(home: Path) -> None:
         await client.wait_for('session.end')
 
 
+async def ask(home: Path) -> None:
+    """Ask questions until killed, one line per answer (child process)."""
+    async def repeat(questions: tuple[tuple[str, dict[str, Any]], ...]) -> None:
+        async with DaemonClient('curious', home=home) as client:
+            while True:
+                for command, args in questions:
+                    started = time.monotonic()
+                    await client.request(command, **args)
+                    print(  # noqa: T201
+                        command, (time.monotonic() - started) * 1000,
+                        flush=True,
+                    )
+
+    print('ready', flush=True)  # noqa: T201
+    await asyncio.gather(*(repeat(questions) for questions in QUESTIONS))
+
+
 async def watch(option: str, home: Path) -> asyncio.subprocess.Process:
     """
     Start an observer, connected once this returns.
@@ -274,7 +312,8 @@ async def watch(option: str, home: Path) -> asyncio.subprocess.Process:
 
 
 async def measure(
-        root: Path, speed: float, solves: int, observers: int, *, gyro: bool,
+        home: Path, speed: float, solves: int, options: argparse.Namespace,
+        *, gyro: bool,
 ) -> dict[str, Any]:
     """
     Play solves against a daemon, watched by an observer.
@@ -283,26 +322,33 @@ async def measure(
         The latencies in milliseconds, and the solves saved.
 
     """
-    home = build_home(root)
     launcher = DaemonLauncher(home, UNIT)
     started = time.monotonic()
     await launcher.start()
     startup = (time.monotonic() - started) * 1000
 
     observer = await watch('--observe', home)
-    crowd = [await watch('--attend', home) for _ in range(observers)]
+    crowd = [
+        await watch('--attend', home) for _ in range(options.observers)
+    ]
+    curious = await watch('--ask', home) if options.queries else None
 
-    await play(home, speed, solves, gyro=gyro or observers > 0)
+    await play(home, speed, solves, gyro=gyro or options.observers > 0)
     output, _ = await observer.communicate()
     for process in crowd:
         await process.wait()
     memory = resident_memory(home)
+    answers = ''
+    if curious is not None:
+        curious.kill()
+        answers = (await curious.communicate())[0].decode()
     await launcher.stop()
 
     return {
         **json.loads(output),
         'startup': startup,
         'memory': memory,
+        'answers': [line.split() for line in answers.splitlines()],
         'solves': saved_solves(home),
     }
 
@@ -404,12 +450,12 @@ def show(name: str, values: list[float]) -> None:
     )
 
 
-async def run(observers: int) -> bool:
+async def run(options: argparse.Namespace) -> bool:
     """
     Run everything at once, and print what comes out.
 
     Args:
-        observers: Clients watching each solve, the measured one aside.
+        options: Who watches the solves, and who asks questions.
 
     Returns:
         True when every proof holds.
@@ -419,13 +465,21 @@ async def run(observers: int) -> bool:
 
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        pace, rush, losses = await asyncio.gather(
-            measure(root, 1, 1, observers, gyro=True),
-            measure(
-                root, RUSH_SPEED, RUSH_SOLVES, observers, gyro=False,
-            ),
-            lose(root),
+        paced = measure(
+            build_home(root, options.solves), 1, 1, options, gyro=True,
         )
+        rushed = measure(
+            build_home(root, options.solves), RUSH_SPEED, RUSH_SOLVES,
+            options, gyro=False,
+        )
+        if options.queries:
+            # One daemon computing at a time, as on a real machine
+            pace, rush = await paced, await rushed
+            losses = await lose(root)
+        else:
+            pace, rush, losses = await asyncio.gather(
+                paced, rushed, lose(root),
+            )
 
     expected = {
         'time': RECORDED_TIME,
@@ -442,6 +496,11 @@ async def run(observers: int) -> bool:
         show('move to its event', result['moves'])
         show('move to its decision', result['decisions'])
         show('last move to the stop', result['stops'])
+        for command in sorted({name for name, _ in result['answers']}):
+            show(command, [
+                float(delay) for name, delay in result['answers']
+                if name == command
+            ])
 
         proofs[f'{ name }: { count } solve(s) as recorded'] = (
             len(result['solves']) == count and all(
@@ -474,6 +533,15 @@ def main() -> int:
         '-o', '--observers', type=int, default=0,
         help='Clients watching each solve, the measured one aside.',
     )
+    parser.add_argument(
+        '-q', '--queries', action='store_true',
+        help='Ask for statistics and diagnostics without a pause.',
+    )
+    parser.add_argument(
+        '-s', '--solves', type=Path,
+        help='Directory of sessions the questions are about.',
+    )
+    parser.add_argument('--ask', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--attend', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--observe', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--victim', type=Path, help=argparse.SUPPRESS)
@@ -482,6 +550,9 @@ def main() -> int:
     if options.observe:
         asyncio.run(observe(options.observe))
         return 0
+    if options.ask:
+        asyncio.run(ask(options.ask))
+        return 0
     if options.attend:
         asyncio.run(attend(options.attend))
         return 0
@@ -489,7 +560,7 @@ def main() -> int:
         asyncio.run(wait_in_front(options.victim))
         return 0
 
-    return 0 if asyncio.run(run(options.observers)) else 1
+    return 0 if asyncio.run(run(options)) else 1
 
 
 if __name__ == '__main__':

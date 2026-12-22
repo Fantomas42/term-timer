@@ -89,6 +89,10 @@ def load_solves(
     Returns:
         List of Solve objects loaded from the JSON file.
 
+    Raises:
+        ValueError: The file is no JSON, its name being in the notes.
+        TypeError: The file holds something else than solves, likewise.
+
     """
     if session == 'default':
         session = ''
@@ -98,19 +102,24 @@ def load_solves(
     source = directory / f'{ cube }x{ cube }x{ cube }{ suffix }.json'
 
     if source.exists():
-        with source.open('r', encoding='utf-8') as fd:
-            datas: list[SolveData] = json.load(fd)
+        try:
+            with source.open('r', encoding='utf-8') as fd:
+                datas: list[SolveData] = json.load(fd)
 
-        return [
-            Solve(
-                **data,
-                session=session,
-                cube_size=cube,
-                solve_id=i + 1,
-                directory=directory,
-            )
-            for i, data in enumerate(datas)
-        ]
+            return [
+                Solve(
+                    **data,
+                    session=session,
+                    cube_size=cube,
+                    solve_id=i + 1,
+                    directory=directory,
+                )
+                for i, data in enumerate(datas)
+            ]
+        except (ValueError, TypeError) as error:
+            # Several files are read at once: which one is broken
+            error.add_note(source.name)
+            raise
 
     return []
 

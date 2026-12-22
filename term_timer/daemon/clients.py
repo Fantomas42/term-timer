@@ -2,7 +2,9 @@
 import asyncio
 import logging
 from collections import OrderedDict
+from collections.abc import Coroutine
 from collections.abc import Hashable
+from typing import Any
 from typing import Final
 
 from websockets.asyncio.server import ServerConnection
@@ -69,6 +71,7 @@ class Client:
         self.empty.set()
         self.sender = spawn(self.send(), f'send-{ party.cid }')
         self.closing: asyncio.Task[None] | None = None
+        self.questions: set[asyncio.Task[None]] = set()
 
     def follows(self, topic: str) -> bool:
         """
@@ -174,9 +177,30 @@ class Client:
         except TimeoutError:
             logger.warning('Client %s does not read', self.party)
 
+    def waits_for(
+            self, answer: Coroutine[Any, Any, None], name: str,
+    ) -> None:
+        """
+        Answer the client later, as long as it is there.
+
+        Args:
+            answer: What computes the answer, and sends it.
+            name: Name of the question.
+
+        """
+        task = spawn(answer, f'{ name }-{ self.party.cid }')
+        self.questions.add(task)
+        task.add_done_callback(self.questions.discard)
+
+    def give_up(self) -> None:
+        """Stop computing for the client."""
+        for task in self.questions:
+            task.cancel()
+
     def forget(self) -> None:
         """Stop sending, the connection being over."""
         self.gone = True
+        self.give_up()
         self.queue.clear()
         self.sender.cancel()
         self.empty.set()

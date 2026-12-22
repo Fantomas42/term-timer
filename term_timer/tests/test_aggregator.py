@@ -152,9 +152,8 @@ class TestSolvesMethodAggregator(unittest.TestCase):
 
     @patch('term_timer.aggregator.get_method_analyser')
     @patch('term_timer.aggregator.Pool')
-    @patch('term_timer.aggregator.cpu_count', return_value=4)
-    def test_collect_analyses(self, _mock_cpu_count: Mock,
-                              mock_pool_class: Mock,
+    @patch('term_timer.aggregator.PROCESSES', 3)
+    def test_collect_analyses(self, mock_pool_class: Mock,
                               _mock_get_analyser: Mock) -> None:
         """Test that collect_analyses processes solves using multiprocessing."""
         stack = self.stack + [
@@ -415,9 +414,8 @@ class TestSolvesDoctorAggregator(unittest.TestCase):
         mock_aggregate.assert_called_once()
 
     @patch('term_timer.aggregator.Pool')
-    @patch('term_timer.aggregator.cpu_count', return_value=4)
-    def test_collect_diagnostics(self, _mock_cpu_count: Mock,
-                                 mock_pool_class: Mock) -> None:
+    @patch('term_timer.aggregator.PROCESSES', 3)
+    def test_collect_diagnostics(self, mock_pool_class: Mock) -> None:
         """Test that collect_diagnostics maps solves on a process pool."""
         mock_pool = MagicMock()
         mock_pool_class.return_value.__enter__.return_value = mock_pool

@@ -1,6 +1,7 @@
 """The daemon: its door, its commands, and its end."""
 import asyncio
 import hmac
+import json
 import logging
 import os
 import secrets
@@ -16,7 +17,6 @@ from typing import Any
 from typing import Final
 from uuid import uuid4
 
-from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from websockets.asyncio.server import Server
 from websockets.asyncio.server import ServerConnection
 from websockets.asyncio.server import serve
@@ -27,19 +27,19 @@ from websockets.http11 import Response
 from term_timer import __version__
 from term_timer.constants import SOLVES_DIRECTORY
 from term_timer.constants import TT_DIRECTORY
+from term_timer.daemon.calculator import Calculator
 from term_timer.daemon.clients import QUEUE_SIZE
 from term_timer.daemon.clients import Client
-from term_timer.daemon.options import CUBE_SIZES
 from term_timer.daemon.options import read_request
-from term_timer.daemon.options import session_name
+from term_timer.daemon.queries import QUERIES
+from term_timer.daemon.queries import Query
+from term_timer.daemon.queries import read_query
 from term_timer.daemon.session import KIND
 from term_timer.daemon.session import PILOT_DELAY
 from term_timer.daemon.session import HostedSession
 from term_timer.daemon.session import Party
 from term_timer.daemon.settings import InvalidConfigError
 from term_timer.daemon.settings import SettingsReader
-from term_timer.daemon.storage import SolveStore
-from term_timer.daemon.storage import StorageError
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import RESULT_TOPIC
 from term_timer.engine.events import End
@@ -77,10 +77,6 @@ FLUSH_DELAY: Final = 2.0
 # Python lets a thread work 5ms before giving its turn to another, the
 # whole budget between a move and its event
 SWITCH_INTERVAL: Final = 0.0005
-
-# Solves of one answer: spelling them holds the loop, and a solve may be
-# running
-MAX_PAGE: Final = 1000
 
 Handler = Callable[[Client, Fields], Awaitable[dict[str, Any]]]
 
@@ -129,6 +125,7 @@ class Daemon:  # noqa: PLR0904
         self.started = time.time()
         self.server: Server | None = None
         self.worker = ThreadPoolExecutor(1, 'daemon-worker')
+        self.calculator = Calculator(self.options.solves)
 
         self.clients: dict[str, Client] = {}
         self.sessions: dict[str, HostedSession] = {}
@@ -150,7 +147,6 @@ class Daemon:  # noqa: PLR0904
             'attempt.start': self.start_attempt,
             'attempt.stop': self.stop_attempt,
             'attempt.settle': self.settle_attempt,
-            'solves.list': self.list_solves,
             'daemon.status': self.status,
             'daemon.reload': self.reload,
             'daemon.stop': self.stop,
@@ -161,6 +157,7 @@ class Daemon:  # noqa: PLR0904
     async def start(self) -> None:
         """Open the door, then say where it is."""
         sys.setswitchinterval(SWITCH_INTERVAL)
+        self.calculator.warm_up()
 
         self.server = await serve(
             self.welcome, HOST, 0,
@@ -229,6 +226,8 @@ class Daemon:  # noqa: PLR0904
             self.server.close(close_connections=False)
 
         self.broadcast(STOPPING_TOPIC, {'restart': self.restart})
+        for client in self.clients.values():
+            client.give_up()
         for session in list(self.sessions.values()):
             await session.shut(End.STOPPED)
 
@@ -250,6 +249,7 @@ class Daemon:  # noqa: PLR0904
                 logger.info('A connection was still opening')
 
         self.worker.shutdown()
+        self.calculator.close()
         logger.info('Stopped')
 
     # The door
@@ -435,6 +435,9 @@ class Daemon:  # noqa: PLR0904
         """
         kind = frame.get('type')
 
+        if kind == 'request' and frame.get('command') in QUERIES:
+            self.ask(client, frame['command'], frame)
+            return None
         if kind == 'request':
             return await self.execute(client, Fields(frame))
         if kind == 'input':
@@ -476,6 +479,70 @@ class Daemon:  # noqa: PLR0904
             raise ProtocolError(
                 ErrorCode.INTERNAL, type(error).__name__,
             ) from error
+
+    def ask(
+            self, client: Client, command: str, frame: dict[str, Any],
+    ) -> None:
+        """
+        Take a question, answered once it is computed.
+
+        The frames that follow are not held meanwhile: a move may be
+        among them.
+
+        Args:
+            client: The client asking.
+            command: Name of the question.
+            frame: The frame.
+
+        Raises:
+            ProtocolError: The daemon stops.
+
+        """
+        if self.stopping.is_set():
+            msg = 'The daemon stops'
+            raise ProtocolError(ErrorCode.BUSY, msg)
+
+        query = read_query(
+            command, Fields(frame.get('args')), self.settings.current,
+        )
+        client.waits_for(
+            self.reply(client, frame.get('id'), query), command,
+        )
+
+    async def reply(
+            self, client: Client, number: object, query: Query,
+    ) -> None:
+        """
+        Compute an answer, and send it.
+
+        Args:
+            client: The client asking.
+            number: Its number for the question.
+            query: The question.
+
+        """
+        started = time.monotonic()
+        try:
+            text = await self.calculator.answer(
+                query, sparing=bool(self.sessions),
+            )
+        except ProtocolError as error:
+            logger.info('No %s for %s: %s', query.command, client.party,
+                        error)
+            client.tell(encode({
+                'type': 'response', 'id': number, 'error': error.as_error,
+            }))
+        else:
+            # Spelled where it was computed, and never read again here
+            client.tell(
+                f'{{"type":"response","id":{ json.dumps(number) },'
+                f'"ok":{ text }}}',
+            )
+            logger.info(
+                '%s for %s: %d bytes in %.0fms', query.command,
+                client.party, len(text),
+                (time.monotonic() - started) * 1000,
+            )
 
     async def take_input(self, client: Client, frame: Fields) -> None:
         """
@@ -852,43 +919,6 @@ class Daemon:  # noqa: PLR0904
         await session.act(lambda: session.engine.settle(verdict, then))
 
         return {'counter': session.engine.counter}
-
-    # Queries
-
-    async def list_solves(
-            self, _client: Client, args: Fields,
-    ) -> dict[str, Any]:
-        """
-        Read a page of the solves of a session, oldest first.
-
-        Returns:
-            The solves as they are stored, and how many there are.
-
-        Raises:
-            ProtocolError: The file cannot be read.
-
-        """
-        store = SolveStore(
-            args.integer('cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES),
-            session_name(args.text('session', '')),
-            directory=self.options.solves,
-        )
-        offset = args.integer('offset', 0, 0)
-        limit = args.integer('limit', MAX_PAGE, 1, MAX_PAGE)
-
-        try:
-            await asyncio.get_running_loop().run_in_executor(
-                self.worker, store.load,
-            )
-        except StorageError as error:
-            raise ProtocolError(
-                ErrorCode.STORAGE_FAILED, str(error),
-            ) from error
-
-        return {
-            'total': len(store.known),
-            'solves': store.known[offset:offset + limit],
-        }
 
     # Commands on the daemon
 
