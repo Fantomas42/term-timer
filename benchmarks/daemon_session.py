@@ -19,6 +19,10 @@ of that move: progress of the scramble, start, step or stop. Every
 process reads the same monotonic clock, that Linux shares.
 
     python -m benchmarks.daemon_session
+    python -m benchmarks.daemon_session --observers 3
+
+``--observers`` adds clients drawing the cube, following its gyroscope
+like the measured one, and makes it talk during the rush as well.
 
 It lasts about half a minute, and exits with 1 when a proof fails.
 """
@@ -241,8 +245,36 @@ async def observe(home: Path) -> None:
     }))
 
 
+async def attend(home: Path) -> None:
+    """Follow the whole session, and nothing else (child process)."""
+    async with DaemonClient(
+            'crowd', ('cube.', 'session.'), home=home,
+    ) as client:
+        print('ready', flush=True)  # noqa: T201
+        await client.wait_for('session.end')
+
+
+async def watch(option: str, home: Path) -> asyncio.subprocess.Process:
+    """
+    Start an observer, connected once this returns.
+
+    Returns:
+        Its process.
+
+    """
+    process = await asyncio.create_subprocess_exec(
+        sys.executable, '-m', 'benchmarks.daemon_session',
+        option, str(home),
+        stdout=subprocess.PIPE,
+    )
+    assert process.stdout is not None  # noqa: S101
+    await process.stdout.readline()
+
+    return process
+
+
 async def measure(
-        root: Path, speed: float, solves: int, *, gyro: bool,
+        root: Path, speed: float, solves: int, observers: int, *, gyro: bool,
 ) -> dict[str, Any]:
     """
     Play solves against a daemon, watched by an observer.
@@ -257,16 +289,13 @@ async def measure(
     await launcher.start()
     startup = (time.monotonic() - started) * 1000
 
-    observer = await asyncio.create_subprocess_exec(
-        sys.executable, '-m', 'benchmarks.daemon_session',
-        '--observe', str(home),
-        stdout=subprocess.PIPE,
-    )
-    assert observer.stdout is not None  # noqa: S101
-    await observer.stdout.readline()
+    observer = await watch('--observe', home)
+    crowd = [await watch('--attend', home) for _ in range(observers)]
 
-    await play(home, speed, solves, gyro=gyro)
+    await play(home, speed, solves, gyro=gyro or observers > 0)
     output, _ = await observer.communicate()
+    for process in crowd:
+        await process.wait()
     memory = resident_memory(home)
     await launcher.stop()
 
@@ -375,9 +404,12 @@ def show(name: str, values: list[float]) -> None:
     )
 
 
-async def run() -> bool:
+async def run(observers: int) -> bool:
     """
     Run everything at once, and print what comes out.
+
+    Args:
+        observers: Clients watching each solve, the measured one aside.
 
     Returns:
         True when every proof holds.
@@ -388,8 +420,10 @@ async def run() -> bool:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         pace, rush, losses = await asyncio.gather(
-            measure(root, 1, 1, gyro=True),
-            measure(root, RUSH_SPEED, RUSH_SOLVES, gyro=False),
+            measure(root, 1, 1, observers, gyro=True),
+            measure(
+                root, RUSH_SPEED, RUSH_SOLVES, observers, gyro=False,
+            ),
             lose(root),
         )
 
@@ -436,6 +470,11 @@ def main() -> int:
 
     """
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[1])
+    parser.add_argument(
+        '-o', '--observers', type=int, default=0,
+        help='Clients watching each solve, the measured one aside.',
+    )
+    parser.add_argument('--attend', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--observe', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--victim', type=Path, help=argparse.SUPPRESS)
     options = parser.parse_args()
@@ -443,11 +482,14 @@ def main() -> int:
     if options.observe:
         asyncio.run(observe(options.observe))
         return 0
+    if options.attend:
+        asyncio.run(attend(options.attend))
+        return 0
     if options.victim:
         asyncio.run(wait_in_front(options.victim))
         return 0
 
-    return 0 if asyncio.run(run()) else 1
+    return 0 if asyncio.run(run(options.observers)) else 1
 
 
 if __name__ == '__main__':
