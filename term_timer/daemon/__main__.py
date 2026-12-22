@@ -8,6 +8,7 @@ import asyncio
 import logging
 import signal
 import sys
+import time
 from typing import Final
 
 from term_timer.config import ASYNCIO_DEBUG
@@ -27,6 +28,10 @@ HOUSEKEEPING_DELAY: Final = 30
 ALREADY_RUNNING: Final = 3
 
 BAD_CONFIG: Final = 4
+
+LOCK_ATTEMPTS: Final = 10
+
+LOCK_DELAY: Final = 0.03
 
 
 async def keep_house(log: DaemonLog) -> None:
@@ -64,6 +69,28 @@ async def serve(settings: SettingsReader, log: DaemonLog) -> None:
         keeper.cancel()
 
 
+def take(lock: DaemonLock) -> bool:
+    """
+    Take the directory, insisting a little.
+
+    A client looking whether the lock is free holds it for an instant,
+    and must not pass for a daemon.
+
+    Args:
+        lock: The lock of the directory.
+
+    Returns:
+        False when a daemon is there.
+
+    """
+    for _ in range(LOCK_ATTEMPTS):
+        if lock.acquire():
+            return True
+        time.sleep(LOCK_DELAY)
+
+    return False
+
+
 def main() -> int:
     """
     Run the daemon.
@@ -73,7 +100,7 @@ def main() -> int:
 
     """
     lock = DaemonLock()
-    if not lock.acquire():
+    if not take(lock):
         print('A daemon is running already', file=sys.stderr)  # noqa: T201
         return ALREADY_RUNNING
 

@@ -27,7 +27,8 @@ FORMAT: Final = (
     '%(name)-32s %(funcName)s:%(lineno)d %(message)s'
 )
 
-# At DEBUG, this library writes every frame down, tokens included
+# At DEBUG, this library writes every frame down, tokens included. At
+# INFO, it repeats what the daemon says of its connections
 QUIET_LOGGERS: Final = ('websockets',)
 
 
@@ -127,7 +128,7 @@ class DaemonLog:
         root.setLevel(level)
         root.addHandler(self.handler)
         for name in QUIET_LOGGERS:
-            logging.getLogger(name).setLevel(logging.INFO)
+            logging.getLogger(name).setLevel(logging.WARNING)
 
         self.listener = logging.handlers.QueueListener(records, handler)
         self.listener.start()

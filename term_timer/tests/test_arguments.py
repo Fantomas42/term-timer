@@ -74,7 +74,7 @@ class TestCommandAliases(unittest.TestCase):
             'ghost', 'daily', 'solve', 'list', 'stats', 'graph', 'cfop',
             'detail', 'doctor', 'import', 'serve', 'train', 'edit', 'delete',
             'index', 'scramble', 'browse', 'merge', 'config', 'routine',
-            'drill', 'reset',
+            'drill', 'reset', 'daemon',
         }
         self.assertEqual(set(COMMAND_ALIASES.keys()), expected_commands)
 

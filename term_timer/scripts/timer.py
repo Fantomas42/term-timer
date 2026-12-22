@@ -137,6 +137,10 @@ def run_command(  # noqa: C901, PLR0911, PLR0912
 
         asyncio.run(run_config_edit(), debug=ASYNCIO_DEBUG)
         return 0
+    if command == 'daemon':
+        from term_timer.scripts.commands.daemon import daemon  # noqa: PLC0415
+
+        return daemon(options)
     if command == 'import':
         return Importer().import_file(options.source)
     if command == 'serve':
