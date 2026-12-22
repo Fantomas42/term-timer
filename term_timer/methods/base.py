@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import ClassVar
 from typing import Final
+from typing import Self
 from typing import cast
 
 from cubing_algs.algorithm import Algorithm
@@ -283,6 +284,29 @@ class Analyser(FaceletAnalyser):
 
         self.steps = self.split_steps()
         self.summary = self.summarize()
+
+    @classmethod
+    def told(cls, summary: list[StepSummary], score: float) -> Self:
+        """
+        Make an analyser of what another one found.
+
+        It knows the steps and the score, not the moves they come from:
+        nothing is analysed again.
+
+        Args:
+            summary: The steps.
+            score: The score of the method.
+
+        Returns:
+            The analyser.
+
+        """
+        analyser = cls.__new__(cls)
+        analyser.summary = summary
+        # Where the cached property looks first
+        vars(analyser)['score'] = score
+
+        return analyser
 
     def get_solution_move_time(self, index: int) -> int:
         """

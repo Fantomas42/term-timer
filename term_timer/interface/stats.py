@@ -493,10 +493,9 @@ class StatisticsPrinter:
                 f'[{ exec_klass }]',
             )
 
-            metrics_dict = solve.reconstruction.metrics._asdict()
             metric_string = '[stats]Metrics    :[/stats] '
             for metric in STATS_SOLVE_METRICS:
-                value = metrics_dict[metric]
+                value = solve.metrics[metric]
                 metric_string += (
                     f'[{ metric }]{ value } { metric.upper() }[/{ metric }] '
                 )

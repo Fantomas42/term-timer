@@ -892,7 +892,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
         mock_solve.reconstruction = Mock()
         mock_solve.recognition_percent = 25
         mock_solve.execution_percent = 75
-        mock_solve.reconstruction.metrics._asdict.return_value = {
+        mock_solve.metrics = {
             'qtm': 50,
             'htm': 45,
         }
@@ -987,7 +987,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
                 mock_solve.recognition_percent = 25
                 mock_solve.execution_percent = 75
                 mock_solve.reconstruction = Mock()
-                mock_solve.reconstruction.metrics._asdict.return_value = {
+                mock_solve.metrics = {
                     'qtm': 50,
                 }
                 mock_solve.tps = 2.5
@@ -1065,7 +1065,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
         mock_solve.recognition_percent = 25
         mock_solve.execution_percent = 75
         mock_solve.reconstruction = Mock()
-        mock_solve.reconstruction.metrics._asdict.return_value = {'qtm': 50}
+        mock_solve.metrics = {'qtm': 50}
         mock_solve.tps = 2.5
         mock_solve.fluency = 75
         mock_solve.all_missed_moves = 0
@@ -1146,7 +1146,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
         mock_solve.recognition_percent = 25
         mock_solve.execution_percent = 75
         mock_solve.reconstruction = Mock()
-        mock_solve.reconstruction.metrics._asdict.return_value = {'qtm': 50}
+        mock_solve.metrics = {'qtm': 50}
         mock_solve.tps = 2.5
         mock_solve.fluency = 75
         mock_solve.all_missed_moves = 0
@@ -1873,6 +1873,28 @@ class TestTargetToBeatBestAo(unittest.TestCase):
                 stats.target_to_beat_best_ao(limit),
                 brute_target(times, limit, cap),
             )
+
+
+class TestStatisticsPrinterIndex(unittest.TestCase):
+    """The table of the sessions."""
+
+    def test_stored_markup(self) -> None:
+        """A session name carries no terminal sequence nor tag."""
+        hostile = 'a\x1b]52;c;SGk=\x1b\\ [/bold] [link=x]y[/link]'
+        output = io.StringIO()
+        recorder = RichConsole(
+            file=output, record=True, force_terminal=True, width=200,
+            highlighter=None, theme=Theme(console_theme),
+        )
+
+        with patch('term_timer.interface.stats.console', recorder):
+            StatisticsPrinter.index([{
+                'cube_size': 3, 'name': hostile, 'total': 1, 'advanced': 0,
+                'last': 1700000000, 'best': 10 * SECOND,
+            }])
+
+        self.assertNotIn('\x1b]52', output.getvalue())
+        self.assertIn('[/Bold]', recorder.export_text())
 
 
 class TestListingFilters(unittest.TestCase):
