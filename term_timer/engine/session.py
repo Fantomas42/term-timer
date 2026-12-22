@@ -365,7 +365,7 @@ class SessionEngine:  # noqa: PLR0904
         if self.state is State.SOLVING:
             self.record_move(move, clock, serial, arrival)
             events = self.watch_steps()
-            if self.cube.is_solved:
+            if self.at_goal:
                 events.append(self.finish(clock))
             return events
         if self.state is State.SAVING:
@@ -499,13 +499,16 @@ class SessionEngine:  # noqa: PLR0904
 
         return [self.finish(clock)]
 
-    def settle(self, verdict: str, then: str = 'next') -> list[Event]:
+    def settle(
+            self, verdict: str, then: str = 'next', rating: int = 0,
+    ) -> list[Event]:
         """
         Decide of the pending attempt, and of what follows.
 
         Args:
             verdict: The decision.
             then: ``next`` or ``close``.
+            rating: Rating given to the attempt, 0 without one.
 
         Returns:
             Nothing yet: the decision is effective once written.
@@ -524,8 +527,15 @@ class SessionEngine:  # noqa: PLR0904
         if verdict not in self.verdicts:
             msg = f'{ verdict } is not offered on this attempt'
             raise NotAllowedError(msg)
+        if rating and (
+                verdict != Verdict.SAVE or rating not in self.ratings
+        ):
+            msg = f'No rating { rating } on this decision'
+            raise NotAllowedError(msg)
 
-        self.demand_settlement(Verdict(verdict), closing=then == 'close')
+        self.demand_settlement(
+            Verdict(verdict), closing=then == 'close', rating=rating,
+        )
 
         return []
 
@@ -562,6 +572,7 @@ class SessionEngine:  # noqa: PLR0904
             *,
             saved: bool,
             solve: 'SolveData | None' = None,
+            details: dict[str, Any] | None = None,
     ) -> list[Event]:
         """
         Answer ``Keep``.
@@ -572,6 +583,7 @@ class SessionEngine:  # noqa: PLR0904
             saved: Whether the attempt is written.
             solve: The attempt as it is stored, when the clients may
                 see its moves.
+            details: What else the host has to say in the result.
 
         Returns:
             The result, then the wait for a decision, or the next
@@ -588,11 +600,12 @@ class SessionEngine:  # noqa: PLR0904
                 'flag': result.flag,
                 'saved': saved,
                 **({} if solve is None else {'solve': solve}),
+                **(details or {}),
             }),
             *extras,
         ]
 
-        if self.options.free_play:
+        if not self.deciding:
             self.counter += 1
             self.attempts += 1
             return [*events, *self.next_attempt()]
@@ -676,6 +689,21 @@ class SessionEngine:  # noqa: PLR0904
             raise RuntimeError(msg)
 
         return self.current.result
+
+    @property
+    def at_goal(self) -> bool:
+        """Tell whether the cube is where the attempt has to lead it."""
+        return self.cube is not None and self.cube.is_solved
+
+    @property
+    def deciding(self) -> bool:
+        """Tell whether the attempt that stopped waits for a decision."""
+        return not self.options.free_play
+
+    @property
+    def ratings(self) -> list[int]:
+        """Ratings the pending attempt may be given."""
+        return []
 
     @property
     def verdicts(self) -> list[str]:
@@ -762,6 +790,8 @@ class SessionEngine:  # noqa: PLR0904
             data['at'] = at
         if state is State.INSPECTING:
             data['countdown'] = self.options.countdown
+        if state is State.SAVING and self.ratings:
+            data['ratings'] = self.ratings
 
         return Event(STATE_TOPIC, data)
 
@@ -826,8 +856,8 @@ class SessionEngine:  # noqa: PLR0904
         """
         Show a scramble, and wait for it to be applied.
 
-        A cube that is not solved is led to the scrambled state from the
-        one it is in. The scramble recorded stays the one drawn.
+        A cube that is not at its goal is led to the scrambled state from
+        the one it is in. The scramble recorded stays the one drawn.
 
         Args:
             scramble: The scramble of the attempt.
@@ -840,12 +870,12 @@ class SessionEngine:  # noqa: PLR0904
         attempt = Attempt(scramble, cubed=self.cube is not None)
         self.attempt = attempt
 
-        target = VCube(size=self.options.cube_size)
+        target = self.starting_cube()
         target.rotate(scramble)
         attempt.facelets = target.state
 
         path = scramble
-        if self.cube is not None and not self.cube.is_solved:
+        if self.cube is not None and not self.at_goal:
             path = facelets_to_facelets_algorithm(
                 self.cube.facelets, target.state,
             )
@@ -860,7 +890,7 @@ class SessionEngine:  # noqa: PLR0904
                 'cube_size': self.options.cube_size,
                 'index': self.counter,
                 'total': self.options.total,
-                **({'splits': self.splits} if self.splits else {}),
+                **self.scramble_details(oriented),
             }),
             self.enter(State.SCRAMBLING),
         ]
@@ -877,6 +907,29 @@ class SessionEngine:  # noqa: PLR0904
             events.extend(self.ready())
 
         return events
+
+    def starting_cube(self) -> VCube:
+        """
+        Build the cube the scramble is applied on.
+
+        Returns:
+            A solved cube.
+
+        """
+        return VCube(size=self.options.cube_size)
+
+    def scramble_details(self, oriented: Algorithm) -> dict[str, Any]:  # noqa: ARG002
+        """
+        Tell what goes with a scramble.
+
+        Args:
+            oriented: The scramble to apply, as the solver sees it.
+
+        Returns:
+            The times to beat, when there are some.
+
+        """
+        return {'splits': self.splits} if self.splits else {}
 
     def follow_scramble(self, move: str, clock: int) -> list[Event]:
         """
@@ -1018,7 +1071,6 @@ class SessionEngine:  # noqa: PLR0904
         """
         attempt = self.current
 
-        solved = self.cube is not None and self.cube.is_solved
         start = clock if attempt.start_clock is None else attempt.start_clock
 
         attempt.result = Result(
@@ -1026,7 +1078,7 @@ class SessionEngine:  # noqa: PLR0904
             # A clock going backwards is a check of its own, never a
             # negative time in a session file
             time=max(clock - start, 0),
-            flag=DNF if attempt.cubed and not solved else '',
+            flag=DNF if attempt.cubed and not self.at_goal else '',
             scramble=str(attempt.scramble),
             moves=tuple(attempt.moves),
             device=self.device if attempt.cubed else '',
@@ -1089,13 +1141,16 @@ class SessionEngine:  # noqa: PLR0904
                 decision.verdict, closing=decision.closing,
             )
 
-    def demand_settlement(self, verdict: Verdict, *, closing: bool) -> None:
+    def demand_settlement(
+            self, verdict: Verdict, *, closing: bool, rating: int = 0,
+    ) -> None:
         """
         Ask for a decision to be written.
 
         Args:
             verdict: The decision.
             closing: Whether the session ends on it.
+            rating: Rating given to the attempt, 0 without one.
 
         """
         flag = FLAGS.get(verdict)
@@ -1105,7 +1160,7 @@ class SessionEngine:  # noqa: PLR0904
         )
 
         self.demand = Settle(
-            result, verdict, End.CLOSED if closing else '',
+            result, verdict, End.CLOSED if closing else '', rating,
         )
 
     @staticmethod

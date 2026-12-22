@@ -229,12 +229,14 @@ class Settle:
         result: The attempt decided of, already carrying its new flag.
         verdict: The decision.
         ending: Reason the session ends on, empty when it goes on.
+        rating: Rating given to the attempt, 0 without one.
 
     """
 
     result: Result
     verdict: Verdict
     ending: str = ''
+    rating: int = 0
 
     @property
     def withdrawn(self) -> bool:

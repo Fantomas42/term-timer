@@ -43,6 +43,7 @@ from term_timer.daemon.session import HostedSession
 from term_timer.daemon.session import Party
 from term_timer.daemon.settings import InvalidConfigError
 from term_timer.daemon.settings import SettingsReader
+from term_timer.daemon.solving import SolvingSession
 from term_timer.daemon.storage import kind_directory
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import RESULT_TOPIC
@@ -749,7 +750,7 @@ class Daemon:  # noqa: PLR0904
         # Finding a race takes a while
         self.refuse_to_stay()
 
-        session = HostedSession(
+        session = SolvingSession(
             uuid4().hex[:8],
             request,
             worker=self.worker,

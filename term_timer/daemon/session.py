@@ -1,27 +1,15 @@
 """A session of the daemon: the engine, the clock, the file, the clients."""
 import asyncio
-import json
 import logging
 import time
 from collections.abc import Callable
 from concurrent.futures import Executor
-from dataclasses import dataclass
-from pathlib import Path
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import NamedTuple
 
-from term_timer.constants import SOLVES_DIRECTORY
-from term_timer.daemon.options import ScrambleDrawer
 from term_timer.daemon.options import SessionRequest
-from term_timer.daemon.report import broken_records
-from term_timer.daemon.report import solve_report
-from term_timer.daemon.report import stats_report
-from term_timer.daemon.storage import RaceStore
-from term_timer.daemon.storage import SolveStore
 from term_timer.daemon.storage import StorageError
-from term_timer.daemon.storage import kind_directory
 from term_timer.engine.cube import FollowedCube
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import PROGRESS_TOPIC
@@ -35,10 +23,7 @@ from term_timer.engine.events import Keep
 from term_timer.engine.events import Result
 from term_timer.engine.events import Settle
 from term_timer.engine.events import State
-from term_timer.engine.race import elect_ghost
 from term_timer.engine.session import SessionEngine
-from term_timer.engine.steps import GhostSplits
-from term_timer.engine.steps import tracked_groups
 from term_timer.logger import spawn
 from term_timer.protocol.frames import CUBE_ROTATION_RE
 from term_timer.protocol.frames import CUBE_TOPICS
@@ -48,19 +33,12 @@ from term_timer.protocol.frames import HISTORY_TOPIC
 from term_timer.protocol.frames import INFO_TOPIC
 from term_timer.protocol.frames import LINK_TOPIC
 from term_timer.protocol.frames import MOVE_TOPIC
-from term_timer.protocol.frames import RECORD_TOPIC
 from term_timer.protocol.frames import ROTATION_TOPIC
-from term_timer.protocol.frames import SOLVE_TOPIC
 from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.protocol.frames import STICKY_TOPICS
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Fields
-from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
-
-if TYPE_CHECKING:
-    from term_timer.solve import Solve
-    from term_timer.solve import SolveData
 
 logger = logging.getLogger(__name__)
 
@@ -77,19 +55,20 @@ class Party(NamedTuple):
     name: str
 
 
-@dataclass
-class WrittenSolve:
+class Kept(NamedTuple):
     """
-    What became of the attempt waiting for a decision.
+    What became of an attempt that just stopped.
 
     Attributes:
-        data: The solve, as it is stored.
-        saved: Whether the file has it.
+        extras: What there is to tell of it, besides its result.
+        saved: Whether its file has it.
+        details: What its result has to say of this kind only.
 
     """
 
-    data: 'SolveData'
-    saved: bool
+    extras: list[Event]
+    saved: bool = False
+    details: dict[str, Any] | None = None
 
 
 Publisher = Callable[['HostedSession', str, dict[str, Any], str], None]
@@ -100,19 +79,18 @@ class HostedSession:  # noqa: PLR0904
     A session, whoever comes and goes around it.
 
     The engine decides. What it may not do is done here: drawing the
-    scrambles, writing the solves, reading the clock, and telling what
+    scrambles, writing the attempts, reading the clock, and telling what
     happens. One input at a time goes through the engine, until all it
     demands is done: the lock keeps the others waiting.
     """
 
-    def __init__(  # noqa: PLR0913
+    def __init__(
             self,
             sid: str,
             request: SessionRequest,
             *,
             worker: Executor,
             publish: Publisher,
-            directory: Path = SOLVES_DIRECTORY,
             pilot_delay: float = PILOT_DELAY,
     ) -> None:
         """
@@ -120,12 +98,10 @@ class HostedSession:  # noqa: PLR0904
 
         Args:
             sid: Identifier of the session.
-            request: What the client asked for, a race being found.
+            request: What the client asked for.
             worker: The one thread touching the files.
             publish: How to tell an event to the clients, the last
                 argument being the client it comes from.
-            directory: Where the session files are, the ones of the
-                races being in there too.
             pilot_delay: Seconds the session waits for a pilot.
 
         """
@@ -135,21 +111,7 @@ class HostedSession:  # noqa: PLR0904
         self.publish = publish
         self.pilot_delay = pilot_delay
 
-        rules = request.rules
-        self.race = request.race
-        self.store = (SolveStore if self.race is None else RaceStore)(
-            rules.cube_size, request.name,
-            rules.method, rules.orientation,
-            free_play=rules.free_play,
-            directory=kind_directory(directory, request.kind),
-        )
-        if isinstance(self.store, RaceStore) and self.race is not None:
-            self.store.reference = self.race.reference
-        # The attempt to beat, and its times
-        self.ghost: Solve | None = None
-        self.splits: GhostSplits = ()
-        self.drawer = ScrambleDrawer(request)
-        self.engine = SessionEngine(rules)
+        self.engine = self.build_engine()
 
         self.pilot: Party | None = None
         self.source: Party | None = None
@@ -161,8 +123,8 @@ class HostedSession:  # noqa: PLR0904
         self.lock = asyncio.Lock()
         self.abandon: asyncio.Task[None] | None = None
 
+        # Epoch second of the attempt, the one of its scramble
         self.date = 0
-        self.written: WrittenSolve | None = None
 
     # Life of the session
 
@@ -174,25 +136,19 @@ class HostedSession:  # noqa: PLR0904
             pilot: The client opening it.
 
         Raises:
-            ProtocolError: The solves of the session cannot be read.
+            ProtocolError: What it was asked cannot be read, or done.
 
         """
         self.pilot = pilot
         try:
-            await self.work(self.store.load)
+            await self.work(self.load)
         except StorageError as error:
             raise ProtocolError(
                 ErrorCode.STORAGE_FAILED, str(error),
             ) from error
 
-        if self.race is not None:
-            await self.work(self.elect)
-        if not (self.request.routine and self.request.kind is Kind.SOLVE):
-            # A step of a routine counts its own solves
-            self.engine.counter = len(self.store.known) + 1
         logger.info(
-            'Session %s opened by %s: %s, %d solves',
-            self.sid, pilot, self.request, len(self.store.known),
+            'Session %s opened by %s: %s', self.sid, pilot, self.request,
         )
 
         self.tell_info()
@@ -287,7 +243,7 @@ class HostedSession:  # noqa: PLR0904
         """
         self.engine.demand = None
         self.engine.ended = reason
-        self.log_lost_solve()
+        self.log_lost()
         self.tell(Event(END_TOPIC, {'reason': reason}))
 
     # The source
@@ -560,17 +516,23 @@ class HostedSession:  # noqa: PLR0904
 
         """
         if isinstance(demand, Draw):
-            scramble = await self.work(self.drawer.draw)
-            if self.race is not None and await self.work(self.elect):
-                self.tell_info()
-            return self.engine.prepare(scramble, self.splits)
+            return await self.draw()
 
         if isinstance(demand, Keep):
-            extras = await self.work(lambda: self.keep(demand.result))
+            if demand.result.reasons:
+                # At home, they accuse the cube or this code, not the
+                # solver
+                logger.warning(
+                    'Session %s, attempt %d: %s',
+                    self.sid, demand.result.counter,
+                    ', '.join(demand.result.reasons),
+                )
+            kept = await self.work(lambda: self.keep(demand.result))
             return self.engine.kept(
-                extras,
-                saved=self.written is not None and self.written.saved,
+                kept.extras,
+                saved=kept.saved,
                 solve=demand.result.as_save(self.date),
+                details=kept.details,
             )
 
         try:
@@ -596,179 +558,47 @@ class HostedSession:  # noqa: PLR0904
             self.worker, job,
         )
 
-    # In the worker thread
+    # What each kind of session does, the first method excepted in the
+    # worker thread
 
-    def elect(self) -> bool:
+    def build_engine(self) -> SessionEngine:
         """
-        Look for the attempt to beat, the last one having changed it.
+        Build the rules of the session.
 
         Returns:
-            Whether it is another one.
+            The engine, not opened yet.
 
         """
-        former, ghost = self.ghost, elect_ghost(self.store.solves())
-        if ghost is not None and former is not None and (
-                ghost.as_save == former.as_save
-        ):
-            return False
+        return SessionEngine(self.request.rules)
 
-        self.ghost = ghost
-        self.splits = ()
-        if ghost is not None and self.request.rules.show_steps:
-            try:
-                self.splits = ghost.ghost_splits(
-                    tracked_groups(self.store.method),
-                )
-            except Exception:
-                # A race without its splits is still a race
-                logger.exception(
-                    'The ghost of %d cannot be analysed', ghost.date,
-                )
+    async def draw(self) -> list[Event]:
+        """Give the engine its next scramble, from the event loop."""
+        raise NotImplementedError
 
-        return ghost is not former
+    def load(self) -> None:
+        """Read what the session goes on with."""
+        raise NotImplementedError
 
-    def keep(self, result: Result) -> list[Event]:
-        """
-        Write an attempt that just stopped.
-
-        A disk refusing it does not stop the session: the result is told
-        as not saved, and the decision tries again.
-
-        Args:
-            result: What the attempt is worth.
-
-        Returns:
-            The records and the averages it makes, and the solve itself
-            when there is no decision to wait for.
-
-        """
-        if result.reasons:
-            # At home, they accuse the cube or this code, not the solver
-            logger.warning(
-                'Session %s, attempt %d: %s',
-                self.sid, result.counter, ', '.join(result.reasons),
-            )
-
-        data = result.as_save(self.date)
-        self.written = WrittenSolve(data, saved=False)
-        try:
-            self.store.add(data)
-            self.written.saved = not self.store.free_play
-        except StorageError:
-            logger.exception('Session %s cannot write', self.sid)
-            self.log_lost_solve()
-            self.store.known = [*self.store.known, data]
-
-        solves = self.store.solves()
-        size = self.store.cube_size
-        events = [
-            Event(RECORD_TOPIC, {
-                'kind': kind,
-                'scope': 'session',
-                'value': value,
-                'previous': previous,
-                'delta': value - previous,
-                'counter': result.counter,
-            })
-            for kind, value, previous in broken_records(
-                size, solves[:-1], solves,
-            )
-        ]
-        events.append(Event(STATS_TOPIC, stats_report(size, solves)))
-
-        if self.store.free_play:
-            events.append(self.settled_event(result))
-            self.written = None
-
-        return events
+    def keep(self, result: Result) -> Kept:
+        """Write an attempt that just stopped."""
+        raise NotImplementedError
 
     def settle(self, settlement: Settle) -> list[Event]:
-        """
-        Write a decision.
-
-        Args:
-            settlement: The decision, and what it is about.
-
-        Returns:
-            The averages when it changes them, and the settled solve.
-
-        Raises:
-            RuntimeError: Nothing was kept before.
-
-        """
-        written = self.written
-        if written is None:
-            msg = 'Nothing to decide of'
-            raise RuntimeError(msg)
-
-        result = settlement.result
-        data = result.as_save(written.data['date'])
-        changed = True
-
-        if settlement.withdrawn:
-            if written.saved:
-                self.store.withdraw(written.data)
-            else:
-                self.store.known = self.store.known[:-1]
-        elif not written.saved:
-            self.store.add(data)
-        elif data != written.data:
-            self.store.correct(written.data, result.flag)
-        else:
-            changed = False
-
-        self.written = None
-
-        events = []
-        if not settlement.withdrawn:
-            events.append(self.settled_event(result))
-        if changed:
-            events.append(Event(STATS_TOPIC, self.stats()))
-
-        return events
-
-    def settled_event(self, result: Result) -> Event:
-        """
-        Spell the solve nothing can change any more.
-
-        Args:
-            result: What the attempt is worth.
-
-        Returns:
-            The event, with the analysis of the solve.
-
-        """
-        store = SolveStore(
-            self.store.cube_size, self.store.session,
-            self.store.method, self.store.orientation,
-        )
-        store.known = [result.as_save(self.date)]
-
-        return Event(SOLVE_TOPIC, {
-            **solve_report(
-                store.solves()[0], result.counter,
-                free_play=self.store.free_play,
-            ),
-            **self.routine,
-        })
+        """Write a decision, and tell what it makes of the attempt."""
+        raise NotImplementedError
 
     def stats(self) -> dict[str, Any]:
-        """
-        Compute the averages of the session.
+        """Compute the payload of ``session.stats``."""
+        raise NotImplementedError
 
-        Returns:
-            The payload of ``session.stats``.
+    def log_lost(self) -> None:
+        """Write an attempt no file has in the log."""
+        raise NotImplementedError
 
-        """
-        return stats_report(self.store.cube_size, self.store.solves())
-
-    def log_lost_solve(self) -> None:
-        """Write a solve no file has in the log, moves included."""
-        if self.written is not None and not self.written.saved:
-            logger.error(
-                'Not saved in %s: %s',
-                self.store.path, json.dumps(self.written.data),
-            )
+    @property
+    def details(self) -> dict[str, Any]:
+        """What ``session.info`` has to say of this kind only."""
+        return {}
 
     # The clients
 
@@ -805,11 +635,7 @@ class HostedSession:  # noqa: PLR0904
             'cube_size': rules.cube_size,
             'free_play': rules.free_play,
             **self.routine,
-            **({} if self.race is None else {'race': {
-                'scramble': self.race.scramble,
-                'label': self.race.label,
-                'time': self.ghost and self.ghost.final_time,
-            }}),
+            **self.details,
             'options': self.request.as_options,
             'pilot': self.pilot and self.pilot._asdict(),
             'source': self.source and {

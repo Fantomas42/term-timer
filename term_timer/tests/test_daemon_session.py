@@ -13,9 +13,9 @@ from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 
 from term_timer.daemon.options import ScrambleDrawer
 from term_timer.daemon.options import read_request
-from term_timer.daemon.session import HostedSession
 from term_timer.daemon.session import Party
 from term_timer.daemon.settings import Settings
+from term_timer.daemon.solving import SolvingSession
 from term_timer.engine.events import End
 from term_timer.in_out import load_solves
 from term_timer.protocol.frames import BadRequestError
@@ -114,7 +114,7 @@ class TestOptions(unittest.TestCase):
             self.assertNotEqual(draw({name: True}, 1), ['None'])
 
 
-class TestHostedSession(unittest.TestCase):  # noqa: PLR0904
+class TestSolvingSession(unittest.TestCase):  # noqa: PLR0904
     """The engine, the file and the clients together."""
 
     def setUp(self) -> None:
@@ -127,7 +127,7 @@ class TestHostedSession(unittest.TestCase):  # noqa: PLR0904
         self.told: list[tuple[str, dict[str, Any], str]] = []
         self.clock = 0
 
-    def build(self, **options: Any) -> HostedSession:  # noqa: ANN401
+    def build(self, **options: Any) -> SolvingSession:  # noqa: ANN401
         """
         Prepare a session.
 
@@ -135,7 +135,7 @@ class TestHostedSession(unittest.TestCase):  # noqa: PLR0904
             The session, not opened yet.
 
         """
-        return HostedSession(
+        return SolvingSession(
             'a1',
             read_request(
                 Fields({'scramble': SCRAMBLE, **options}), SETTINGS,
@@ -198,7 +198,7 @@ class TestHostedSession(unittest.TestCase):  # noqa: PLR0904
             for solve in load_solves(3, session, self.directory)
         ]
 
-    async def turn(self, session: HostedSession, *moves: str) -> None:
+    async def turn(self, session: SolvingSession, *moves: str) -> None:
         """Turn the cube of the source."""
         for move in moves:
             self.clock += 100 * MS
@@ -206,7 +206,7 @@ class TestHostedSession(unittest.TestCase):  # noqa: PLR0904
                 'move': move, 'clock': self.clock, 'serial': None,
             }))
 
-    async def solve(self, session: HostedSession) -> None:
+    async def solve(self, session: SolvingSession) -> None:
         """Open a session, and solve a cube up to the decision."""
         await session.open(TERM)
         await session.attach(
