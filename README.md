@@ -212,9 +212,13 @@ that needs it — and it is why a solve survives a closed window or a killed
 terminal: run the same command again within a minute and you are back in front
 of its decision.
 
+`list`, `stats`, `graph`, `cfop`, `detail`, `doctor` and `index` ask it too: it
+computes away from the solve you may be doing in another window, and starts if
+it is not there.
+
 ```bash
 term-timer daemon status     # what it runs, and whether its code is current
-term-timer daemon restart    # after an update; solve tells you when to
+term-timer daemon restart    # after an update; the commands tell you when to
 term-timer daemon stop
 ```
 
