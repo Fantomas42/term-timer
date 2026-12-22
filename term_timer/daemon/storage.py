@@ -1,0 +1,222 @@
+"""
+Solves of a session on the disk.
+
+The file is read again before every write: version 1, the web server or
+another session may have written it in between, and nothing of theirs is
+to be lost. Everything here blocks, and runs in the worker thread.
+
+The solves are handled as they are stored, not as ``Solve`` objects:
+spelling them again parses every scramble of the file, four times the
+cost of the write itself on a thousand solves.
+"""
+import json
+import logging
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from term_timer.constants import SOLVES_DIRECTORY
+from term_timer.in_out import write_atomically
+from term_timer.solve import Solve
+
+if TYPE_CHECKING:
+    from cubing_algs.annotations import CubeOrientation
+
+    from term_timer.constants import SolveFlag
+    from term_timer.solve import SolveData
+
+logger = logging.getLogger(__name__)
+
+
+class StorageError(Exception):
+    """The file of a session cannot be read or written."""
+
+
+class SolveStore:
+    """
+    File of a session, or its memory in free play.
+
+    Nothing of a free play is written, and its averages only know the
+    solves made since it was opened, as in version 1.
+    """
+
+    def __init__(  # noqa: PLR0913
+            self,
+            cube_size: int,
+            session: str,
+            method: str = 'cf4op',
+            orientation: 'CubeOrientation' = 'DF',
+            *,
+            free_play: bool = False,
+            directory: Path = SOLVES_DIRECTORY,
+    ) -> None:
+        """
+        Aim at the file of a session, not read yet.
+
+        Args:
+            cube_size: Size of the cube.
+            session: Name of the session, empty for the default one.
+            method: Method the solves are analysed with.
+            orientation: How the cube is held.
+            free_play: Whether nothing is written.
+            directory: Where the session files are.
+
+        """
+        self.cube_size = cube_size
+        self.session = '' if session == 'default' else session
+        self.method = method
+        self.orientation = orientation
+        self.free_play = free_play
+        self.directory = directory
+        # Last known content, all there is in free play
+        self.known: list[SolveData] = []
+
+    @property
+    def path(self) -> Path:
+        """File of the session, the one version 1 reads."""
+        size = self.cube_size
+        suffix = f'-{ self.session }' if self.session else ''
+
+        return self.directory / f'{ size }x{ size }x{ size }{ suffix }.json'
+
+    def solves(self) -> list[Solve]:
+        """
+        Make objects of the last known content.
+
+        Returns:
+            The solves, oldest first.
+
+        """
+        solves = []
+        for index, data in enumerate(self.known):
+            solve = Solve(
+                **data,
+                session=self.session,
+                cube_size=self.cube_size,
+                solve_id=index + 1,
+                directory=self.directory,
+            )
+            solve.method_name = self.method
+            solve.orientation = self.orientation
+            solves.append(solve)
+
+        return solves
+
+    def load(self) -> None:
+        """
+        Read the file.
+
+        Raises:
+            StorageError: The file is there, and is not one of solves.
+
+        """
+        if self.free_play:
+            return
+
+        former = self.known
+        try:
+            self.known = json.loads(self.path.read_text(encoding='utf-8'))
+            self.solves()
+        except FileNotFoundError:
+            self.known = []
+        except (OSError, ValueError, TypeError) as error:
+            self.known = former
+            msg = f'{ self.path.name } cannot be read: { error }'
+            raise StorageError(msg) from error
+
+    def save(self, content: list['SolveData']) -> None:
+        """
+        Write the file.
+
+        Args:
+            content: The solves, oldest first.
+
+        Raises:
+            StorageError: Nothing could be written, the file is intact.
+
+        """
+        if not self.free_play:
+            try:
+                write_atomically(self.path, json.dumps(content, indent=1))
+            except OSError as error:
+                msg = f'{ self.path.name } cannot be written: { error }'
+                raise StorageError(msg) from error
+
+        self.known = content
+
+    def find(self, data: 'SolveData') -> int | None:
+        """
+        Look for a solve in what was just read.
+
+        Args:
+            data: The solve looked for.
+
+        Returns:
+            Its position, None when someone removed it.
+
+        """
+        for index in range(len(self.known) - 1, -1, -1):
+            other = self.known[index]
+            if (
+                    other['date'] == data['date']
+                    and other['time'] == data['time']
+                    and other['scramble'] == data['scramble']
+            ):
+                return index
+
+        logger.warning(
+            'Solve of %d is gone from %s', data['date'], self.path.name,
+        )
+
+        return None
+
+    def add(self, data: 'SolveData') -> None:
+        """
+        Write a new solve.
+
+        Args:
+            data: The solve, going last.
+
+        """
+        self.load()
+        self.save([*self.known, data])
+
+    def correct(self, data: 'SolveData', flag: 'SolveFlag') -> None:
+        """
+        Write the flag a solve was given.
+
+        Its flag only: someone may have commented it meanwhile.
+
+        Args:
+            data: The solve, as it was written.
+            flag: Its flag.
+
+        """
+        self.load()
+        index = self.find(data)
+        if index is None:
+            return
+
+        corrected = self.known[index].copy()
+        corrected['flag'] = flag
+
+        # Spelled again, for its fields to be in the order of the others
+        self.save([
+            *self.known[:index],
+            Solve(**corrected).as_save,
+            *self.known[index + 1:],
+        ])
+
+    def withdraw(self, data: 'SolveData') -> None:
+        """
+        Take a solve back.
+
+        Args:
+            data: The solve, as it was written.
+
+        """
+        self.load()
+        index = self.find(data)
+        if index is None:
+            return
+
+        self.save([*self.known[:index], *self.known[index + 1:]])
