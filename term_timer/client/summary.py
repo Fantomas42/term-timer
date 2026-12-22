@@ -50,6 +50,23 @@ def print_session_doctor(
     console.print(reporter.report(previous))
 
 
+def print_step_summary(
+        options: Namespace, stack_done: list[Solve],
+) -> None:
+    """
+    Print the statistics of the step of a routine, when it wants them.
+
+    Args:
+        options: The options of the step.
+        stack_done: Solves of the step.
+
+    """
+    if options.show_stats and len(stack_done) > 1:
+        SolveStatisticsReporter(options.cube, stack_done).print_summary(
+            'Session ',
+        )
+
+
 def print_session_summary(
         options: Namespace,
         stack_done: list[Solve],

@@ -6,6 +6,8 @@ by the command. A daemon that is not there is started.
 """
 import asyncio
 import logging
+from collections.abc import Awaitable
+from collections.abc import Callable
 from types import TracebackType
 from typing import Any
 from typing import Final
@@ -24,8 +26,49 @@ logger = logging.getLogger(__name__)
 STOPPING: Final = 'daemon.stopping'
 
 
+HISTORY_PAGE: Final = 1000
+
+
 class ConsultationError(Exception):
-    """The daemon gives no answer, for a reason to be told."""
+    """
+    The daemon gives no answer, for a reason to be told.
+
+    Attributes:
+        code: The one of the daemon, empty when it did not answer.
+
+    """
+
+    code = ''
+
+
+async def stored_solves(
+        ask: Callable[..., Awaitable[dict[str, Any]]],
+        **which: Any,  # noqa: ANN401
+) -> list[Any]:
+    """
+    Read a whole session, page after page.
+
+    Args:
+        ask: How to ask something to the daemon.
+        which: The session.
+
+    Returns:
+        The solves as they are stored, oldest first.
+
+    """
+    stored: list[Any] = []
+    total = 1
+
+    while len(stored) < total:
+        page = await ask(
+            'solves.list', **which, offset=len(stored), limit=HISTORY_PAGE,
+        )
+        total = page['total']
+        stored += page['solves']
+        if not page['solves']:
+            break
+
+    return stored
 
 
 class Consultation:
@@ -88,7 +131,9 @@ class Consultation:
         try:
             return await daemon.request(command, **args)
         except ProtocolError as error:
-            raise ConsultationError(str(error)) from error
+            refusal = ConsultationError(str(error))
+            refusal.code = error.code
+            raise refusal from error
         except DaemonGoneError as error:
             logger.warning('No answer to %s: %s', command, error)
             if again:

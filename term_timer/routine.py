@@ -1,4 +1,4 @@
-"""Routine session builders and runner."""
+"""Steps of a routine, from their description to what runs them."""
 from argparse import Namespace
 from random import Random
 from typing import Any
@@ -10,11 +10,8 @@ from term_timer.config import DISPLAY_CONFIG
 from term_timer.config import TIMER_CONFIG
 from term_timer.config import TRAINER_STEP
 from term_timer.driller import Driller
-from term_timer.in_out import load_solves
 from term_timer.interface.stats import DrillStatisticsReporter
-from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.interface.stats import TrainerStatisticsReporter
-from term_timer.timer import Timer
 from term_timer.trainer import Trainer
 
 
@@ -101,31 +98,29 @@ def display_flag(
     )
 
 
-def race_options(session_config: SessionConfig) -> Namespace:
+def step_options(session_config: SessionConfig) -> Namespace:
     """
-    Adapt a routine session config to what ``build_race_timer`` reads.
+    Spell a step solved with the daemon as its command line would be.
 
-    A Namespace, and not sixteen keyword arguments: ``build_race_timer``
-    is written against the parsed command line, and both its callers
-    pass one. Handing it the same shape keeps a routine step a second
-    caller of the very function the commands use, instead of turning it
-    into a function of sixteen named parameters and rewriting its two
-    existing callers around it.
-
-    Only the keys the function actually reads are set. ``attempts`` is
-    not one of them: a race step gets its count from ``race_loop``.
-    ``replay`` is empty, a routine having no replay file to play.
+    A Namespace, and not named parameters: the clients are written
+    against the parsed command line, and a step runs the very ones the
+    commands run.
 
     Args:
-        session_config: The session to adapt.
+        session_config: The step.
 
     Returns:
-        The namespace the race timer builder reads its options from.
+        The options of the command, the ones the step says nothing about
+        being those of the configuration.
 
     """
+    count = session_config.get('count', 0)
+
     return Namespace(
         cube=session_config.get('cube', 3),
         replay='',
+        solves=count,
+        attempts=count,
         free_play=session_config.get('free_play', False),
         show_highlights=display_flag(
             session_config, 'show_highlights', 'highlights',
@@ -150,6 +145,7 @@ def race_options(session_config: SessionConfig) -> Namespace:
         show_steps=display_flag(
             session_config, 'show_steps', 'steps', TIMER_CONFIG,
         ),
+        show_stats=session_config.get('show_stats', False),
         method=session_config.get('method', CUBE_METHOD),
         orientation=session_config.get('orientation', CUBE_ORIENTATION),
         countdown=session_config.get(
@@ -158,6 +154,12 @@ def race_options(session_config: SessionConfig) -> Namespace:
         metronome=session_config.get(
             'metronome', TIMER_CONFIG.get('metronome', 0.0),
         ),
+        scramble=session_config.get('scramble', ''),
+        seed='',
+        iterations=session_config.get('iterations', 0),
+        easy_cross=session_config.get('easy_cross', False),
+        x_cross=session_config.get('x_cross', False),
+        edges_oriented=session_config.get('edges_oriented', False),
     )
 
 
@@ -194,79 +196,6 @@ def build_train_instance(session_config: SessionConfig) -> Trainer:
     return instance
 
 
-def build_solve_instance(session_config: SessionConfig) -> Timer:
-    """
-    Build a Timer from a routine session config dict.
-
-    Returns:
-        Configured Timer instance.
-
-    """
-    cube_size = session_config.get('cube', 3)
-    free_play = session_config.get('free_play', False)
-
-    session_parts = []
-    if session_config.get('session'):
-        session_parts.append(session_config['session'])
-    if not session_config.get('scramble'):
-        if session_config.get('easy_cross'):
-            session_parts.append('easy-cross')
-        elif session_config.get('x_cross'):
-            session_parts.append('x-cross')
-        elif session_config.get('edges_oriented'):
-            session_parts.append('edges-oriented')
-        elif session_config.get('iterations'):
-            session_parts.append(f'iterations-{ session_config["iterations"] }')
-    session_name = '-'.join(session_parts)
-
-    stack = [] if free_play else load_solves(cube_size, session_name)
-
-    return Timer(
-        cube_size=cube_size,
-        iterations=session_config.get('iterations', 0),
-        easy_cross=session_config.get('easy_cross', False),
-        x_cross=session_config.get('x_cross', False),
-        edges_oriented=session_config.get('edges_oriented', False),
-        scramble=session_config.get('scramble', ''),
-        session=session_name,
-        free_play=free_play,
-        show_highlights=display_flag(
-            session_config, 'show_highlights', 'highlights',
-        ),
-        show_doctor=display_flag(session_config, 'show_doctor', 'doctor'),
-        show_cube=display_flag(session_config, 'show_cube', 'scramble'),
-        show_reconstruction=display_flag(
-            session_config, 'show_reconstruction', 'reconstruction',
-        ),
-        show_tps_graph=display_flag(
-            session_config, 'show_tps_graph', 'tps_graph',
-        ),
-        show_time_graph=display_flag(
-            session_config, 'show_time_graph', 'time_graph',
-        ),
-        show_fluency_graph=display_flag(
-            session_config, 'show_fluency_graph', 'fluency_graph',
-        ),
-        show_recognition_graph=display_flag(
-            session_config, 'show_recognition_graph', 'recognition_graph',
-        ),
-        show_steps=display_flag(
-            session_config, 'show_steps', 'steps', TIMER_CONFIG,
-        ),
-        method=session_config.get('method', CUBE_METHOD),
-        orientation=session_config.get('orientation', CUBE_ORIENTATION),
-        countdown=session_config.get(
-            'countdown', TIMER_CONFIG.get('countdown', 0),
-        ),
-        metronome=session_config.get(
-            'metronome', TIMER_CONFIG.get('metronome', 0.0),
-        ),
-        stack=stack,
-        counter_start=0,
-        rng=Random(),  # noqa: S311
-    )
-
-
 def build_drill_instance(session_config: SessionConfig) -> Driller:
     """
     Build a Driller from a routine session config dict.
@@ -289,15 +218,9 @@ def build_drill_instance(session_config: SessionConfig) -> Driller:
     )
 
 
-def show_instance_stats(instance: Timer | Trainer | Driller) -> None:
-    """Display end-of-session statistics for solve and drill instances."""
-    if isinstance(instance, Timer):
-        if len(instance.stack_done) > 1:
-            SolveStatisticsReporter(
-                instance.cube_size,
-                instance.stack_done,
-            ).print_summary('Session ')
-    elif isinstance(instance, Trainer) and len(instance.session_data) >= 2:
+def show_instance_stats(instance: Trainer | Driller) -> None:
+    """Display end-of-session statistics for train and drill instances."""
+    if isinstance(instance, Trainer) and len(instance.session_data) >= 2:
         TrainerStatisticsReporter(
             instance.session_data,
             instance.trainings.cases,
@@ -312,7 +235,7 @@ def show_instance_stats(instance: Timer | Trainer | Driller) -> None:
 
 
 async def run_session(
-        instance: Timer | Trainer | Driller,
+        instance: Trainer | Driller,
         count: int,
         *,
         show_stats: bool = False,

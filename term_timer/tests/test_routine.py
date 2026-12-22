@@ -1,248 +1,150 @@
-"""Tests for the routine command."""
+"""Tests for the routine command, and for what chains its steps."""
+import asyncio
 import json
 import unittest
 from argparse import Namespace
+from collections.abc import Callable
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from random import Random
 from tempfile import TemporaryDirectory
 from typing import Any
-from typing import ClassVar
+from typing import cast
 from unittest import mock
 
-from cubing_algs.exceptions import InvalidCubeStateError
 from cubing_algs.exceptions import InvalidMoveError
 from rich.console import Console
 
+from term_timer.client import routine as runner_mod
+from term_timer.client.cube import CubeSource
+from term_timer.client.race import DailyClient
+from term_timer.client.race import GhostClient
+from term_timer.client.routine import build_daily_client
+from term_timer.client.routine import build_ghost_client
+from term_timer.client.routine import build_solve_client
 from term_timer.config import CubeDevice
-from term_timer.exceptions import InvalidAlgorithmError
+from term_timer.exceptions import CubeDisconnectedError
 from term_timer.exceptions import InvalidCaseError
-from term_timer.in_out import save_solves
-from term_timer.in_out import scramble_to_key
 from term_timer.routine import SessionConfig
 from term_timer.routine import display_flag
-from term_timer.routine import race_options
-from term_timer.scrambler import scrambler
-from term_timer.scripts.commands import daily as daily_mod
-from term_timer.scripts.commands import ghost as ghost_mod
-from term_timer.scripts.commands import routine as routine_mod
-from term_timer.scripts.commands.routine import build_daily_instance
-from term_timer.scripts.commands.routine import build_ghost_instance
+from term_timer.routine import step_options
 from term_timer.scripts.commands.routine import list_routines
 from term_timer.scripts.commands.routine import routine
-from term_timer.scripts.commands.routine import run_routine_sessions
-from term_timer.solve import Solve
-from term_timer.timer import Timer
 
-SHORT_SCRAMBLE = "L2 D' L' F' L'"
-SHORT_MOVES = 'L@0 F@507 L@1019 D@1768 L@2518 L@2608'
 DAY = '2026-08-09'
-LOOP_CAP = 20
 
-CUBES: dict[str, CubeDevice] = {
-    'weilong': CubeDevice(
-        label='weilong',
-        address='11:22:33:44:55:77',
-        use_gyroscope=False,
-    ),
-    'gan12': CubeDevice(
-        label='gan12',
-        name='GAN 12',
-        address='AA:BB:CC:DD:EE:FF',
-    ),
-}
+WEILONG = CubeDevice(
+    label='weilong', address='11:22:33:44:55:77', use_gyroscope=False,
+)
 
 
-class RoutineInterfaceDouble:
-    """A solving interface recording the Bluetooth calls it receives."""
+class CubeDouble:
+    """A cube counting what is done of it."""
 
-    def __init__(self, session_config: SessionConfig) -> None:
+    def __init__(self, *, there: bool = True) -> None:
         """
-        Build a double for the session it was asked to run.
+        Prepare a cube.
 
         Args:
-            session_config: The session the routine builds it from.
+            there: Whether it is found once looked for.
 
         """
-        self.session_config = session_config
-        self.bluetooth_interface: object | None = None
+        self.there = there
+        self.connected = False
+        self.sought = False
+        self.done: list[str] = []
         self.gyroscope: bool | None = None
-        self.cube: CubeDevice | None = None
-        self.received: RoutineInterfaceDouble | None = None
-        self.disconnections = 0
 
-    async def bluetooth_connect(
-            self,
-            device: CubeDevice | None = None,
-            *,
-            use_gyroscope: bool | None = None,
-    ) -> None:
-        """Open a connection, as the real interface would."""
+    async def connect(
+            self, device: CubeDevice, *, use_gyroscope: bool | None = None,
+    ) -> bool:
+        """
+        Look for the cube.
+
+        Returns:
+            Whether it is there.
+
+        """
+        self.sought = True
+        self.connected = self.there
         self.gyroscope = use_gyroscope
-        self.cube = device
-        self.bluetooth_interface = object()
+        self.done.append(f'connect { device.label }')
 
-    async def bluetooth_handoff(
-            self,
-            target: 'RoutineInterfaceDouble',
-    ) -> None:
-        """Hand the connection over to the next session."""
-        self.received = target
-        target.bluetooth_interface = self.bluetooth_interface
-        self.bluetooth_interface = None
+        return self.there
 
-    async def bluetooth_disconnect(self) -> None:
-        """Close the connection the routine opened."""
-        self.disconnections += 1
+    async def lend(self, trainer: 'TrainingDouble') -> None:
+        """Give it to a training."""
+        self.done.append('lend')
+        if self.connected:
+            trainer.bluetooth_interface = object()
+
+    async def take_back(self, trainer: 'TrainingDouble') -> None:
+        """Get it back, unless the training lost it."""
+        self.done.append('take back')
+        self.connected = not trainer.loses_cube
+
+    async def leave(self) -> None:
+        """Let it go."""
+        self.done.append('leave')
 
 
-class RoutineBuilderDouble:
-    """A session builder handing out doubles, or failing."""
+class TrainingDouble:
+    """A training that is over at once."""
 
     def __init__(
-            self,
-            instances: list['RoutineInterfaceDouble'],
-            failure: Exception | None = None,
-            *,
-            refuses: bool = False,
+            self, *, failure: Exception | None = None,
+            loses_cube: bool = False,
     ) -> None:
         """
-        Build a builder, optionally refusing every session.
+        Prepare a training.
 
         Args:
-            instances: The doubles built so far, in build order, shared
-                by every builder of the same routine.
-            failure: The error every build raises, None to succeed.
-            refuses: Whether every build returns None instead, the way a
-                race step reports a scramble it cannot resolve.
+            failure: What it raises.
+            loses_cube: Whether the cube is gone after it.
 
         """
         self.failure = failure
-        self.refuses = refuses
-        self.instances = instances
+        self.loses_cube = loses_cube
+        self.bluetooth_interface: object | None = None
 
-    def __call__(
-            self,
-            session_config: SessionConfig,
-    ) -> RoutineInterfaceDouble | None:
+
+class ClientDouble:
+    """The client of a step, over at once."""
+
+    def __init__(self, cube: CubeDouble, **outcome: Any) -> None:  # noqa: ANN401
         """
-        Build the interface driving one session.
+        Prepare a client.
 
         Args:
-            session_config: The session to build an interface for.
+            cube: The cube of the routine.
+            outcome: Its exit ``code``, whether it is left ``waiting``
+                for a cube, and whether it ends ``manual``.
+
+        """
+        self.cube = cube
+        self.outcome = outcome
+        self.waiting = False
+        self.options = Namespace()
+
+    async def run(self) -> int:
+        """
+        Run the step, looking for the cube when nobody did.
 
         Returns:
-            The double the routine will drive, or None when the builder
-            refuses the session.
+            Its exit code.
 
         """
-        if self.failure is not None:
-            raise self.failure
+        if self.options.bluetooth is not None and not self.cube.sought:
+            await self.cube.connect(
+                self.options.bluetooth,
+                use_gyroscope=self.options.use_gyroscope,
+            )
+        self.waiting = self.outcome.get('waiting', False)
+        if self.waiting or self.outcome.get('manual'):
+            self.cube.connected = False
 
-        if self.refuses:
-            return None
-
-        instance = RoutineInterfaceDouble(session_config)
-        self.instances.append(instance)
-
-        return instance
-
-
-class RoutineRun:
-    """The outcome of a routine, and the doubles it drove."""
-
-    def __init__(self) -> None:
-        """Build an empty outcome, filled once the routine returns."""
-        self.code = 0
-        self.instances: list[RoutineInterfaceDouble] = []
-        self.sessions = mock.AsyncMock()
-        self.races = mock.AsyncMock()
-        self.instance_stats = mock.MagicMock()
-        self.console = mock.MagicMock()
-        self.wake_lock = mock.MagicMock()
-
-    @property
-    def printed(self) -> str:
-        """
-        Join everything the routine printed.
-
-        Returns:
-            The printed text, as a single string.
-
-        """
-        return ' '.join(
-            str(argument)
-            for call in self.console.print.call_args_list
-            for argument in call.args
-        )
-
-
-@contextmanager
-def routine_doubles(
-        failures: dict[str, Exception] | None = None,
-        session_failure: Exception | None = None,
-        refusals: set[str] | None = None,
-) -> Iterator[RoutineRun]:
-    """
-    Replace what a routine builds and prints with doubles.
-
-    Args:
-        failures: The error each session type raises, by type.
-        session_failure: The error running a session raises, None to
-            let every session run to its end.
-        refusals: The session types whose builder returns None.
-
-    Yields:
-        The outcome the routine fills in.
-
-    """
-    failures = failures or {}
-    refusals = refusals or set()
-    run = RoutineRun()
-
-    if session_failure is not None:
-        run.sessions.side_effect = session_failure
-        run.races.side_effect = session_failure
-    builders = {
-        session_type: RoutineBuilderDouble(
-            run.instances,
-            failures.get(session_type),
-            refuses=session_type in refusals,
-        )
-        for session_type in ('train', 'solve', 'drill', 'daily', 'ghost')
-    }
-
-    with (
-            mock.patch('term_timer.config.BLUETOOTH_CUBES', CUBES),
-            mock.patch('term_timer.config.BLUETOOTH_DEFAULT', 'weilong'),
-            mock.patch(
-                'term_timer.scripts.commands.routine.console',
-                run.console,
-            ),
-            mock.patch(
-                'term_timer.scripts.commands.routine.run_session',
-                run.sessions,
-            ),
-            mock.patch(
-                'term_timer.scripts.commands.routine.race_loop',
-                run.races,
-            ),
-            mock.patch(
-                'term_timer.scripts.commands.routine.show_instance_stats',
-                run.instance_stats,
-            ),
-            mock.patch(
-                'term_timer.scripts.commands.routine.keep_awake',
-                run.wake_lock,
-            ),
-            mock.patch.dict(
-                'term_timer.scripts.commands.routine.SESSION_BUILDERS',
-                builders,
-            ),
-    ):
-        yield run
+        return int(self.outcome.get('code', 0))
 
 
 class TestDisplayFlag(unittest.TestCase):
@@ -271,7 +173,7 @@ class TestDisplayFlag(unittest.TestCase):
         with mock.patch(
                 'term_timer.routine.TIMER_CONFIG', {'steps': True},
         ):
-            options = race_options({})
+            options = step_options({})
 
         self.assertTrue(options.show_steps)
 
@@ -280,7 +182,7 @@ class TestDisplayFlag(unittest.TestCase):
         with mock.patch(
                 'term_timer.routine.TIMER_CONFIG', {'steps': False},
         ):
-            options = race_options({})
+            options = step_options({})
 
         self.assertFalse(options.show_steps)
 
@@ -363,794 +265,310 @@ def routine_options(
     )
 
 
-class RoutineTestCase(unittest.IsolatedAsyncioTestCase):
-    """Base of the routine tests, running a routine file on doubles."""
+class RoutineRun:
+    """The outcome of a routine, and what it did."""
 
-    SOLVE_SESSION: ClassVar[dict[str, Any]] = {'type': 'solve', 'count': 1}
-
-    @staticmethod
-    async def run_routine(
-            config: dict[str, Any],
-            options: Namespace | None = None,
-            *,
-            failures: dict[str, Exception] | None = None,
-            session_failure: Exception | None = None,
-            refusals: set[str] | None = None,
-    ) -> RoutineRun:
+    def __init__(self, cube: CubeDouble) -> None:
         """
-        Run a routine file written to a temporary directory.
+        Prepare an outcome.
 
         Args:
-            config: Contents of the routine file to run.
-            options: The options the command is given, the routine file
-                being the one written here; None to run the routine on
-                the default options.
-            failures: The error each session type raises, by type.
-            session_failure: The error running a session raises.
-            refusals: The session types whose builder returns None.
-
-        Returns:
-            The outcome of the routine, and the doubles it drove.
+            cube: The cube of the routine.
 
         """
-        options = options or routine_options()
-
-        with TemporaryDirectory() as directory:
-            config_path = Path(directory) / 'testing.json'
-            config_path.write_text(json.dumps(config), encoding='utf-8')
-            options.routine_file = str(config_path)
-
-            with routine_doubles(failures, session_failure, refusals) as run:
-                run.code = await routine(options)
-
-        return run
-
-
-class TestRoutine(RoutineTestCase):
-    """Tests for the sessions a routine file chains."""
-
-    async def test_missing_file_reports_a_failure(self) -> None:
-        """A routine file that is nowhere stops on an error."""
-        with routine_doubles() as run:
-            code = await routine(
-                routine_options(routine_file='/nowhere/missing.json'),
-            )
-
-        self.assertEqual(code, 1)
-        self.assertIn('Routine not found', run.printed)
-
-    async def test_unreadable_file_reports_a_failure(self) -> None:
-        """A routine file no JSON can be read from stops on an error."""
-        with TemporaryDirectory() as directory:
-            config_path = Path(directory) / 'broken.json'
-            config_path.write_text('{ not json', encoding='utf-8')
-
-            with routine_doubles() as run:
-                run.code = await routine(
-                    routine_options(routine_file=str(config_path)),
-                )
-
-        self.assertEqual(run.code, 1)
-        self.assertIn('Unreadable routine', run.printed)
-        self.assertEqual(len(run.instances), 0)
-
-    async def test_bare_name_is_looked_up_in_the_directory(self) -> None:
-        """A routine named without an extension comes from the directory."""
-        with TemporaryDirectory() as directory:
-            path = Path(directory)
-            (path / 'daily.json').write_text(
-                json.dumps({'sessions': [self.SOLVE_SESSION]}),
-                encoding='utf-8',
-            )
-
-            with routine_doubles() as run, mock.patch(
-                    'term_timer.scripts.commands.routine.ROUTINES_DIRECTORY',
-                    path,
-            ):
-                run.code = await routine(
-                    routine_options(routine_file='daily'),
-                )
-
-        self.assertEqual(run.code, 0)
-        self.assertEqual(len(run.instances), 1)
-
-    async def test_no_file_lists_the_routines(self) -> None:
-        """A routine command given no file lists what is available."""
-        with TemporaryDirectory() as directory, routine_doubles() as run, (
-            mock.patch(
-                'term_timer.scripts.commands.routine.ROUTINES_DIRECTORY',
-                Path(directory),
-            )
-        ):
-            run.code = await routine(
-                routine_options(),
-            )
-
-        self.assertEqual(run.code, 0)
-        self.assertIn('No routines found', run.printed)
-
-    async def test_empty_sessions_stops_on_a_success(self) -> None:
-        """A routine defining no session is reported, without failing."""
-        run = await self.run_routine({'sessions': []})
-
-        self.assertEqual(run.code, 0)
-        self.assertIn('No sessions defined', run.printed)
-
-    async def test_every_session_type_is_built_and_run(self) -> None:
-        """Each session of a routine is built and run in order."""
-        run = await self.run_routine(
-            {
-                'sessions': [
-                    {'type': 'train', 'step': 'oll', 'count': 2},
-                    {'type': 'solve', 'count': 3, 'show_stats': True},
-                    {'type': 'drill', 'algorithm': "R U R'", 'count': 4},
-                    {'type': 'daily', 'count': 5},
-                    {'type': 'ghost', 'reference': 'abcd', 'count': 6},
-                ],
-            },
-        )
-
-        self.assertEqual(run.code, 0)
-        self.assertEqual(
-            [instance.session_config.get('type') for instance in run.instances],
-            ['train', 'solve', 'drill', 'daily', 'ghost'],
-        )
-        self.assertEqual(
-            [call.args[1] for call in run.sessions.call_args_list],
-            [2, 3, 4],
-        )
-        self.assertEqual(
-            [call.args[1] for call in run.races.call_args_list],
-            [5, 6],
-        )
-        self.assertEqual(
-            [
-                call.kwargs['show_stats']
-                for call in run.sessions.call_args_list
-            ],
-            [False, True, False],
-        )
-        self.assertIn('Routine complete', run.printed)
-
-    async def test_race_sessions_keep_out_of_the_regular_loop(self) -> None:
-        """A solve step never goes through the race loop, and back."""
-        run = await self.run_routine(
-            {
-                'sessions': [
-                    self.SOLVE_SESSION,
-                    {'type': 'daily', 'count': 2},
-                ],
-            },
-        )
-
-        self.assertEqual(run.code, 0)
-        self.assertEqual(run.sessions.await_count, 1)
-        self.assertEqual(run.races.await_count, 1)
-
-    async def test_race_session_stats_close_the_step(self) -> None:
-        """A race step asking for stats prints the summary of its own."""
-        run = await self.run_routine(
-            {
-                'sessions': [
-                    {'type': 'daily', 'count': 2, 'show_stats': True},
-                    {'type': 'ghost', 'reference': 'abcd', 'count': 2},
-                ],
-            },
-        )
-
-        self.assertEqual(run.code, 0)
-        run.instance_stats.assert_called_once_with(run.instances[0])
-
-    async def test_the_cube_is_handed_over_between_race_sessions(self) -> None:
-        """One connection is opened, and passed from a race to the next."""
-        run = await self.run_routine(
-            {
-                'sessions': [
-                    {'type': 'daily', 'count': 1},
-                    {'type': 'ghost', 'reference': 'abcd', 'count': 1},
-                ],
-            },
-            routine_options(CUBES['weilong']),
-        )
-
-        first, second = run.instances
-
-        self.assertEqual(run.code, 0)
-        self.assertEqual(first.cube, CUBES['weilong'])
-        self.assertIsNone(second.cube)
-        self.assertEqual(first.received, second)
-        self.assertEqual(second.disconnections, 1)
-
-    async def test_the_routine_holds_a_wake_lock(self) -> None:
-        """The whole routine keeps the screen awake, released at the end."""
-        run = await self.run_routine({'sessions': [self.SOLVE_SESSION]})
-
-        self.assertEqual(run.code, 0)
-        run.wake_lock.assert_called_once_with()
-        self.assertEqual(run.wake_lock.return_value.__exit__.call_count, 1)
-
-    async def test_without_bluetooth_nothing_is_connected(self) -> None:
-        """A routine run without a cube builds sessions holding none."""
-        run = await self.run_routine({'sessions': [self.SOLVE_SESSION]})
-
-        self.assertEqual(run.code, 0)
-        self.assertIsNone(run.instances[0].cube)
-        self.assertIsNone(run.instances[0].bluetooth_interface)
-        self.assertEqual(run.instances[0].disconnections, 0)
-
-    async def test_the_cube_is_connected_once_and_handed_over(self) -> None:
-        """One connection is opened, passed along, and closed at the end."""
-        run = await self.run_routine(
-            {
-                'sessions': [
-                    self.SOLVE_SESSION,
-                    {'type': 'train', 'step': 'oll', 'count': 1},
-                    {'type': 'drill', 'algorithm': "R U R'", 'count': 1},
-                ],
-            },
-            routine_options(CUBES['weilong']),
-        )
-
-        first, second, third = run.instances
-
-        self.assertEqual(run.code, 0)
-        self.assertEqual(first.cube, CUBES['weilong'])
-        self.assertIsNone(second.cube)
-        self.assertIsNone(third.cube)
-
-        self.assertEqual(first.received, second)
-        self.assertEqual(second.received, third)
-
-        self.assertEqual(first.disconnections, 0)
-        self.assertEqual(second.disconnections, 0)
-        self.assertEqual(third.disconnections, 1)
-
-    async def test_the_command_line_pins_the_cube_it_names(self) -> None:
-        """The cube the options carry is the one the routine connects to."""
-        run = await self.run_routine(
-            {'sessions': [self.SOLVE_SESSION]},
-            routine_options(CUBES['gan12']),
-        )
-
-        self.assertEqual(run.code, 0)
-        self.assertEqual(run.instances[0].cube, CUBES['gan12'])
-
-    async def test_missing_gyroscope_leaves_the_choice_to_the_cube(
-            self,
-    ) -> None:
-        """Options saying nothing connect on the cube's own setting."""
-        run = await self.run_routine(
-            {'sessions': [self.SOLVE_SESSION]},
-            routine_options(CUBES['weilong']),
-        )
-
-        self.assertIsNone(run.instances[0].gyroscope)
-
-    async def test_gyroscope_true_forces_it_on(self) -> None:
-        """Options asking for the gyroscope connect with it enabled."""
-        run = await self.run_routine(
-            {'sessions': [self.SOLVE_SESSION]},
-            routine_options(CUBES['weilong'], use_gyroscope=True),
-        )
-
-        self.assertTrue(run.instances[0].gyroscope)
-
-    async def test_gyroscope_false_forces_it_off(self) -> None:
-        """Options refusing the gyroscope connect with it disabled."""
-        run = await self.run_routine(
-            {'sessions': [self.SOLVE_SESSION]},
-            routine_options(CUBES['weilong'], use_gyroscope=False),
-        )
-
-        self.assertIsNotNone(run.instances[0].gyroscope)
-        self.assertFalse(run.instances[0].gyroscope)
-
-
-class TestRoutineFailures(RoutineTestCase):
-    """Tests for what a routine does of the errors it meets."""
-
-    async def test_unknown_session_type_reports_a_failure(self) -> None:
-        """A session type nothing can build stops the routine."""
-        run = await self.run_routine(
-            {'sessions': [{'type': 'meditate', 'count': 1}]},
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertIn('Unknown session type: meditate', run.printed)
-
-    async def test_invalid_case_reports_a_failure(self) -> None:
-        """A training session naming no known case stops the routine."""
-        run = await self.run_routine(
-            {'sessions': [{'type': 'train', 'step': 'oll', 'count': 1}]},
-            failures={'train': InvalidCaseError('Invalid case: Zz')},
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertIn('Invalid case: Zz', run.printed)
-
-    async def test_invalid_move_reports_a_failure(self) -> None:
-        """A drill session holding an impossible move stops the routine."""
-        run = await self.run_routine(
-            {'sessions': [{'type': 'drill', 'algorithm': 'Z', 'count': 1}]},
-            failures={'drill': InvalidMoveError('Invalid move: Z')},
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertIn('Invalid move: Z', run.printed)
-
-    async def test_invalid_algorithm_reports_a_failure(self) -> None:
-        """A drill session holding too short an algorithm stops it."""
-        run = await self.run_routine(
-            {'sessions': [{'type': 'drill', 'algorithm': 'R', 'count': 1}]},
-            failures={
-                'drill': InvalidAlgorithmError('Invalid algorithm: R'),
-            },
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertIn('Invalid algorithm: R', run.printed)
-
-    async def test_invalid_cube_state_reports_a_failure(self) -> None:
-        """Any error of the algorithm library stops the routine."""
-        run = await self.run_routine(
-            {'sessions': [self.SOLVE_SESSION]},
-            failures={'solve': InvalidCubeStateError('Invalid state')},
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertIn('Invalid state', run.printed)
-
-    async def test_error_while_running_reports_a_failure(self) -> None:
-        """An error thrown by a running session stops the routine."""
-        run = await self.run_routine(
-            {'sessions': [self.SOLVE_SESSION]},
-            session_failure=InvalidMoveError('Invalid move: Z'),
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertIn('Invalid move: Z', run.printed)
-        self.assertNotIn('Routine complete', run.printed)
-
-    async def test_error_while_running_skips_the_next_sessions(self) -> None:
-        """A session failing leaves the sessions it precedes unbuilt."""
-        run = await self.run_routine(
-            {
-                'sessions': [
-                    self.SOLVE_SESSION,
-                    {'type': 'train', 'step': 'oll', 'count': 1},
-                ],
-            },
-            session_failure=InvalidMoveError('Invalid move: Z'),
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertEqual(len(run.instances), 1)
-        self.assertEqual(run.sessions.await_count, 1)
-
-    async def test_unresolved_race_session_stops_the_routine(self) -> None:
-        """A race step whose scramble resolves to nothing stops it."""
-        run = await self.run_routine(
-            {
-                'sessions': [
-                    {'type': 'ghost', 'reference': 'dead', 'count': 1},
-                    self.SOLVE_SESSION,
-                ],
-            },
-            refusals={'ghost'},
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertEqual(len(run.instances), 0)
-        self.assertEqual(run.races.await_count, 0)
-        self.assertEqual(run.sessions.await_count, 0)
-        self.assertNotIn('Routine complete', run.printed)
-
-    async def test_the_cube_is_released_when_a_step_refuses(self) -> None:
-        """A routine stopping on an unbuildable step hangs up the cube."""
-        run = await self.run_routine(
-            {
-                'sessions': [
-                    self.SOLVE_SESSION,
-                    {'type': 'ghost', 'reference': 'dead', 'count': 1},
-                ],
-            },
-            routine_options(CUBES['weilong']),
-            refusals={'ghost'},
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertEqual(run.instances[0].disconnections, 1)
-
-    async def test_the_cube_is_released_on_a_build_failure(self) -> None:
-        """A routine stopping on an error still hangs up the cube."""
-        run = await self.run_routine(
-            {
-                'sessions': [
-                    self.SOLVE_SESSION,
-                    {'type': 'meditate', 'count': 1},
-                ],
-            },
-            routine_options(CUBES['weilong']),
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertEqual(run.instances[0].disconnections, 1)
-
-    async def test_the_cube_is_released_on_a_running_failure(self) -> None:
-        """A session failing on the cube still hangs it up."""
-        run = await self.run_routine(
-            {'sessions': [self.SOLVE_SESSION]},
-            routine_options(CUBES['weilong']),
-            session_failure=InvalidMoveError('Invalid move: Z'),
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertEqual(run.instances[0].disconnections, 1)
-
-    async def test_the_wake_lock_is_released_on_a_failure(self) -> None:
-        """A routine stopping on an error lets the screen sleep again."""
-        run = await self.run_routine(
-            {'sessions': [self.SOLVE_SESSION]},
-            session_failure=InvalidMoveError('Invalid move: Z'),
-        )
-
-        self.assertEqual(run.code, 1)
-        self.assertEqual(run.wake_lock.return_value.__exit__.call_count, 1)
-
-
-def make_solve(
-        date: int = 1766883476,
-        time: int = 2608404439,
-        moves: str | None = SHORT_MOVES,
-) -> Solve:
-    """
-    Build a Solve fixture on the fixture scramble.
-
-    Returns:
-        A configured Solve instance.
-
-    """
-    solve = Solve(date, time, SHORT_SCRAMBLE, moves=moves)
-    solve.method_name = 'cfop'
-    solve.orientation = 'auto'
-    return solve
-
-
-class RaceStepTestCase(unittest.IsolatedAsyncioTestCase):
-    """Base of the tests running real timers as routine race steps."""
-
-    def setUp(self) -> None:
-        """Point the daily and ghost libraries at temporary folders."""
-        daily = TemporaryDirectory()
-        self.addCleanup(daily.cleanup)
-        self.daily_directory = Path(daily.name)
-
-        ghosts = TemporaryDirectory()
-        self.addCleanup(ghosts.cleanup)
-        self.ghosts_directory = Path(ghosts.name)
-
-        for module, attribute, directory in (
-                (daily_mod, 'DAILY_DIRECTORY', self.daily_directory),
-                (ghost_mod, 'GHOSTS_DIRECTORY', self.ghosts_directory),
-        ):
-            patcher = mock.patch.object(module, attribute, directory)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-        pool = mock.patch.object(
-            routine_mod, 'load_all_solves', return_value=[],
-        )
-        pool.start()
-        self.addCleanup(pool.stop)
-
-        self.printer = mock.MagicMock()
-        for module in (routine_mod, daily_mod, ghost_mod):
-            printer = mock.patch.object(module, 'console', self.printer)
-            printer.start()
-            self.addCleanup(printer.stop)
+        self.cube = cube
+        self.code = 0
+        self.steps: list[str] = []
+        self.wake_lock = mock.MagicMock()
+        self.console = mock.MagicMock()
 
     @property
     def printed(self) -> str:
-        """
-        Join everything the routine printed.
-
-        Returns:
-            The printed text, as a single string.
-
-        """
+        """Everything that was printed, as a single text."""
         return ' '.join(
             str(argument)
-            for call in self.printer.print.call_args_list
+            for call in self.console.print.call_args_list
             for argument in call.args
         )
 
-    def seed_ghost(self, *, analysable: bool = True) -> str:
-        """
-        Store a raced scramble in the ghost library.
 
-        Args:
-            analysable: Whether the seeding attempt carries the
-                reconstruction a race needs.
+@contextmanager
+def routine_doubles(
+        outcomes: dict[str, dict[str, Any]] | None = None,
+        *,
+        there: bool = True,
+) -> Iterator[RoutineRun]:
+    """
+    Replace the cube and the steps of a routine.
 
-        Returns:
-            The scramble key naming the stored file.
+    Args:
+        outcomes: How each type of step ends, by type.
+        there: Whether the cube is found.
 
-        """
-        key = scramble_to_key(SHORT_SCRAMBLE)
-        save_solves(
-            3,
-            key,
-            [make_solve(moves=SHORT_MOVES if analysable else None)],
-            directory=self.ghosts_directory,
-        )
-        return key
+    Yields:
+        The outcome to fill in.
 
+    """
+    run = RoutineRun(CubeDouble(there=there))
+    outcomes = outcomes or {}
 
-class TestRoutineRaceBuilders(RaceStepTestCase):
-    """Tests for the timers a daily and a ghost step build."""
+    def client(kind: str) -> Callable[..., ClientDouble]:
+        def build(_config: SessionConfig, cube: CubeDouble) -> ClientDouble:
+            run.steps.append(kind)
+            return ClientDouble(cube, **outcomes.get(kind, {}))
+        return build
 
-    def test_daily_step_runs_the_scramble_of_the_named_date(self) -> None:
-        """A step naming a date races the scramble of that day."""
-        expected, _ = scrambler(3, 0, rng=Random(DAY))  # noqa: S311
+    def training(kind: str) -> Callable[..., TrainingDouble]:
+        def build(_config: SessionConfig) -> TrainingDouble:
+            run.steps.append(kind)
+            outcome = dict(outcomes.get(kind, {}))
+            if (error := outcome.pop('refusal', None)):
+                raise error
+            return TrainingDouble(**outcome)
+        return build
 
-        instance = build_daily_instance({'type': 'daily', 'date': DAY})
-
-        self.assertIsNotNone(instance)
-        self.assertEqual(instance.raw_scramble, str(expected))  # type: ignore[union-attr]
-        self.assertEqual(instance.session, DAY)  # type: ignore[union-attr]
-        self.assertIn(DAY, self.printed)
-
-    def test_daily_step_without_a_date_runs_the_scramble_of_today(
-            self,
+    async def train(
+            instance: TrainingDouble, count: int, *, show_stats: bool,
     ) -> None:
-        """A step saying nothing about a date races the day's scramble."""
-        today = date.today().strftime('%Y-%m-%d')  # noqa: DTZ011
-        expected, _ = scrambler(3, 0, rng=Random(today))  # noqa: S311
+        await asyncio.sleep(0)
+        run.steps.append(f'x{ count }{ " stats" if show_stats else "" }')
+        if instance.failure is not None:
+            raise instance.failure
 
-        instance = build_daily_instance({'type': 'daily'})
-
-        self.assertIsNotNone(instance)
-        self.assertEqual(instance.raw_scramble, str(expected))  # type: ignore[union-attr]
-        self.assertEqual(instance.session, today)  # type: ignore[union-attr]
-
-    def test_daily_step_writes_into_the_daily_library(self) -> None:
-        """A daily step saves its attempts away from the regular solves."""
-        instance = build_daily_instance({'type': 'daily', 'date': DAY})
-
-        self.assertIsNotNone(instance)
-        self.assertEqual(instance.save_directory, self.daily_directory)  # type: ignore[union-attr]
-
-    def test_daily_step_seeds_the_stack_with_the_day(self) -> None:
-        """A daily step already played opens on the attempts of the day."""
-        save_solves(
-            3, DAY, [make_solve()], directory=self.daily_directory,
-        )
-
-        instance = build_daily_instance({'type': 'daily', 'date': DAY})
-
-        self.assertIsNotNone(instance)
-        self.assertEqual(len(instance.stack), 1)  # type: ignore[union-attr]
-        self.assertIsNotNone(instance.ghost)  # type: ignore[union-attr]
-
-    def test_ghost_step_races_the_scramble_its_key_names(self) -> None:
-        """A step naming a scramble key races that very scramble."""
-        key = self.seed_ghost()
-
-        instance = build_ghost_instance(
-            {'type': 'ghost', 'reference': key[:8]},
-        )
-
-        self.assertIsNotNone(instance)
-        self.assertEqual(instance.raw_scramble, SHORT_SCRAMBLE)  # type: ignore[union-attr]
-        self.assertEqual(instance.session, key)  # type: ignore[union-attr]
-        self.assertEqual(instance.save_directory, self.ghosts_directory)  # type: ignore[union-attr]
-
-    def test_ghost_step_seeds_the_stack_with_the_reference(self) -> None:
-        """The reference joins the race as its first attempt."""
-        key = self.seed_ghost()
-
-        instance = build_ghost_instance(
-            {'type': 'ghost', 'reference': key[:8]},
-        )
-
-        self.assertIsNotNone(instance)
-        self.assertEqual(len(instance.stack), 1)  # type: ignore[union-attr]
-        self.assertIsNotNone(instance.ghost)  # type: ignore[union-attr]
-
-    def test_ghost_step_refuses_an_unknown_key(self) -> None:
-        """A step naming no stored scramble is reported, and refused."""
-        instance = build_ghost_instance(
-            {'type': 'ghost', 'reference': 'deadbeef'},
-        )
-
-        self.assertIsNone(instance)
-        self.assertIn('Invalid scramble key deadbeef', self.printed)
-
-    def test_ghost_step_refuses_a_key_too_short(self) -> None:
-        """A step naming too short a prefix is reported, and refused."""
-        self.seed_ghost()
-
-        instance = build_ghost_instance({'type': 'ghost', 'reference': 'ab'})
-
-        self.assertIsNone(instance)
-        self.assertIn('at least', self.printed)
-
-    def test_ghost_step_refuses_a_reference_with_nothing_to_race(
-            self,
-    ) -> None:
-        """A reference carrying no reconstruction is reported, and refused."""
-        key = self.seed_ghost(analysable=False)
-
-        instance = build_ghost_instance(
-            {'type': 'ghost', 'reference': key[:8]},
-        )
-
-        self.assertIsNone(instance)
-        self.assertIn('no reconstruction', self.printed)
+    with (
+            mock.patch.object(
+                runner_mod, 'CubeSource', return_value=run.cube,
+            ),
+            mock.patch.object(runner_mod, 'keep_awake', run.wake_lock),
+            mock.patch.object(runner_mod, 'run_session', train),
+            mock.patch.object(runner_mod, 'console', run.console),
+            mock.patch(
+                'term_timer.scripts.commands.routine.console', run.console,
+            ),
+            mock.patch.dict(runner_mod.CLIENTS, {
+                kind: client(kind) for kind in runner_mod.CLIENTS
+            }),
+            mock.patch.dict(runner_mod.TRAININGS, {
+                kind: training(kind) for kind in runner_mod.TRAININGS
+            }),
+    ):
+        yield run
 
 
-class TestRoutineRaceSteps(RaceStepTestCase):
-    """Tests for the loop a routine runs its race steps on."""
+async def run_routine(
+        *kinds: str,
+        cube: CubeDevice | None = WEILONG,
+        use_gyroscope: bool | None = None,
+        **doubles: Any,  # noqa: ANN401
+) -> RoutineRun:
+    """
+    Run a routine file made of steps of these types, twice each.
 
-    async def run_sessions(
-            self,
-            sessions: list[SessionConfig],
-            *,
-            cube: CubeDevice | None = None,
-            quit_on: int = 0,
-    ) -> tuple[int, int, list[int]]:
-        """
-        Run race steps on real timers whose attempts are stubbed.
+    Returns:
+        The outcome.
 
-        Every attempt reports as completed, until the ``quit_on``-th one
-        which reports the solver leaving, zero never leaving. The loop
-        is capped either way, so a count that never lands fails on the
-        call count instead of hanging.
+    """
+    with TemporaryDirectory() as directory, routine_doubles(
+            **doubles,
+    ) as run:
+        path = Path(directory) / 'testing.json'
+        path.write_text(json.dumps({'sessions': [
+            {'type': kind, 'count': 2, 'show_stats': True} for kind in kinds
+        ]}), encoding='utf-8')
+        run.code = await routine(routine_options(
+            cube, use_gyroscope=use_gyroscope, routine_file=str(path),
+        ))
 
-        Args:
-            sessions: The steps the routine chains.
-            cube: The cube the routine connects to, if any.
-            quit_on: The attempt the solver leaves on.
+    return run
 
-        Returns:
-            The exit code, the count of the attempts run and the size of
-            the stack at each ghost election.
 
-        """
-        calls = 0
-
-        def landed() -> bool:
-            nonlocal calls
-            calls += 1
-            if quit_on and calls >= quit_on:
-                return False
-            return calls < LOOP_CAP
-
-        elections: list[int] = []
-        elect = Timer.elect_ghost
-
-        def spy(instance: Timer) -> None:
-            elections.append(len(instance.stack))
-            elect(instance)
-
-        with (
-                mock.patch.object(
-                    Timer, 'start', mock.AsyncMock(side_effect=landed),
-                ),
-                mock.patch.object(
-                    Timer, 'elect_ghost', autospec=True, side_effect=spy,
-                ),
-                mock.patch.object(
-                    Timer, 'bluetooth_connect', autospec=True,
-                    side_effect=self.connect,
-                ),
-                mock.patch.object(
-                    Timer, 'bluetooth_handoff', autospec=True,
-                    side_effect=self.handoff,
-                ),
-                mock.patch.object(
-                    Timer, 'bluetooth_disconnect', autospec=True,
-                ) as disconnect,
-                mock.patch.object(routine_mod, 'keep_awake', mock.MagicMock()),
-        ):
-            self.connections = 0
-            self.disconnections = disconnect
-            code = await run_routine_sessions(
-                sessions, cube, use_gyroscope=None,
-            )
-
-        return code, calls, elections
-
-    async def connect(
-            self,
-            instance: Timer,
-            device: CubeDevice | None = None,
-            *,
-            use_gyroscope: bool | None = None,
-    ) -> None:
-        """Open a connection, as the real interface would."""
-        self.connections += 1
-        self.connected_cube = device
-        self.gyroscope = use_gyroscope
-        instance.bluetooth_interface = mock.MagicMock()
+class TestRoutineFile(unittest.IsolatedAsyncioTestCase):
+    """Finding a routine, and reading it."""
 
     @staticmethod
-    async def handoff(instance: Timer, target: Timer) -> None:
-        """Hand the connection over to the next step."""
-        target.bluetooth_interface = instance.bluetooth_interface
-        instance.bluetooth_interface = None
+    async def outcome(
+            name: str, content: str = '',
+    ) -> tuple[int, str]:
+        """
+        Run a routine of the directory of the routines.
 
-    async def test_count_bounds_a_daily_step(self) -> None:
-        """A count stops a daily step even while attempts keep landing."""
-        code, calls, _elections = await self.run_sessions(
-            [{'type': 'daily', 'date': DAY, 'count': 3}],
+        Args:
+            name: What is typed.
+            content: What ``testing.json`` holds.
+
+        Returns:
+            The exit code and what was printed.
+
+        """
+        with TemporaryDirectory() as directory, routine_doubles() as run:
+            path = Path(directory)
+            (path / 'testing.json').write_text(content, encoding='utf-8')
+            with mock.patch(
+                    'term_timer.scripts.commands.routine.ROUTINES_DIRECTORY',
+                    path,
+            ):
+                code = await routine(routine_options(routine_file=name))
+
+        return code, run.printed
+
+    async def test_failures(self) -> None:
+        """Nothing to run is said, and what is wrong is a failure."""
+        for name, content, code, message in (
+                ('/nowhere/missing.json', '', 1, 'Routine not found'),
+                ('missing', '', 1, 'Routine not found'),
+                ('testing', '{ not json', 1, 'Unreadable routine'),
+                ('testing', '{}', 0, 'No sessions defined'),
+                (
+                    'testing', '{"sessions": [{"type": "nap"}]}',
+                    1, 'Unknown session type: nap',
+                ),
+        ):
+            with self.subTest(name, content=content):
+                found, printed = await self.outcome(name, content)
+                self.assertEqual(found, code)
+                self.assertIn(message, printed)
+
+    async def test_bare_name(self) -> None:
+        """A name is looked for in the directory."""
+        code, printed = await self.outcome(
+            'testing', '{"sessions": [{"type": "solve"}]}',
         )
-
         self.assertEqual(code, 0)
-        self.assertEqual(calls, 3)
+        self.assertIn('Routine 1/1: Solve', printed)
+        self.assertIn('Routine complete', printed)
 
-    async def test_count_bounds_a_ghost_step(self) -> None:
-        """A count stops a ghost step even while attempts keep landing."""
-        key = self.seed_ghost()
-
-        code, calls, _elections = await self.run_sessions(
-            [{'type': 'ghost', 'reference': key[:8], 'count': 3}],
-        )
-
+    async def test_no_file_lists_the_routines(self) -> None:
+        """Naming nothing shows what there is."""
+        code, printed = await self.outcome('')
         self.assertEqual(code, 0)
-        self.assertEqual(calls, 3)
+        self.assertNotIn('Routine complete', printed)
 
-    async def test_no_count_runs_until_the_solver_quits(self) -> None:
-        """A race step without a count runs on until an attempt is left."""
-        code, calls, _elections = await self.run_sessions(
-            [{'type': 'daily', 'date': DAY}],
-            quit_on=4,
+
+class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
+    """The steps, and the cube going from one to the next."""
+
+    async def test_one_connection(self) -> None:
+        """The cube is looked for once, lent, and released at the end."""
+        run = await run_routine(
+            'solve', 'daily', 'train', 'ghost', 'drill', use_gyroscope=False,
         )
 
-        self.assertEqual(code, 0)
-        self.assertEqual(calls, 4)
+        self.assertEqual(run.code, 0)
+        self.assertEqual(run.steps, [
+            'solve', 'daily', 'train', 'x2 stats',
+            'ghost', 'drill', 'x2 stats',
+        ])
+        self.assertEqual(run.cube.done, [
+            'connect weilong', 'lend', 'take back',
+            'lend', 'take back', 'leave',
+        ])
+        self.assertIs(run.cube.gyroscope, False)  # noqa: FBT003
+        run.wake_lock.return_value.__exit__.assert_called_once()
 
-    async def test_the_ghost_is_re_elected_after_every_attempt(self) -> None:
-        """A race step moves its target as soon as it is beaten."""
-        _code, _calls, elections = await self.run_sessions(
-            [{'type': 'daily', 'date': DAY, 'count': 3}],
+    async def test_training_first(self) -> None:
+        """A routine beginning with a training connects as well."""
+        run = await run_routine('train', 'solve')
+
+        self.assertEqual(
+            run.cube.done,
+            ['connect weilong', 'lend', 'take back', 'leave'],
         )
 
-        self.assertEqual(len(elections), 4)
+    async def test_no_cube(self) -> None:
+        """Without a cube, or without finding it, all goes by hand."""
+        run = await run_routine('train', 'solve', cube=None)
+        self.assertEqual(run.code, 0)
+        self.assertEqual(run.cube.done, ['leave'])
 
-    async def test_a_solve_step_never_elects_a_ghost(self) -> None:
-        """A regular solving step races nothing, and elects nothing."""
-        _code, _calls, elections = await self.run_sessions(
-            [{'type': 'solve', 'count': 2, 'free_play': True}],
+        run = await run_routine('train', 'solve', 'drill', there=False)
+        self.assertEqual(run.code, 0)
+        self.assertEqual(run.cube.done, ['connect weilong', 'leave'])
+
+    async def test_cube_lost(self) -> None:
+        """A routine whose cube is gone does not go on without it."""
+        for kind, outcome in (
+                ('solve', {'waiting': True}),
+                ('train', {'loses_cube': True}),
+                (
+                    'train',
+                    {'failure': CubeDisconnectedError('Cube disconnected')},
+                ),
+        ):
+            with self.subTest(kind, outcome=outcome):
+                run = await run_routine(
+                    kind, 'daily', outcomes={kind: outcome},
+                )
+                self.assertEqual(run.code, 1)
+                self.assertNotIn('daily', run.steps)
+                self.assertIn('Cube disconnected', run.printed)
+                self.assertEqual(run.cube.done[-1], 'leave')
+
+    async def test_going_on_by_hand(self) -> None:
+        """The solver who gave the cube up is not stopped for it."""
+        run = await run_routine(
+            'solve', 'train', 'daily', outcomes={'solve': {'manual': True}},
+        )
+        self.assertEqual(run.code, 0)
+        self.assertEqual(run.cube.done, ['connect weilong', 'leave'])
+
+    async def test_step_refused(self) -> None:
+        """A step that cannot be run ends the routine."""
+        for kind, outcome in (
+                ('ghost', {'code': 1}),
+                ('train', {'refusal': InvalidCaseError('No such case')}),
+                ('drill', {'failure': InvalidMoveError('Q is no move')}),
+        ):
+            with self.subTest(kind):
+                run = await run_routine(
+                    kind, 'daily', outcomes={kind: outcome},
+                )
+                self.assertEqual(run.code, 1)
+                self.assertNotIn('daily', run.steps)
+                self.assertNotIn('Routine complete', run.printed)
+                self.assertEqual(run.cube.done[-1], 'leave')
+
+
+class TestStepClients(unittest.TestCase):
+    """What a step asks the daemon for."""
+
+    def setUp(self) -> None:
+        """Prepare a cube."""
+        self.cube = CubeSource()
+
+    def test_solve(self) -> None:
+        """A solving step has the session it names."""
+        client = build_solve_client(
+            {'session': 'soir', 'count': 4, 'easy_cross': True}, self.cube,
+        )
+        self.assertTrue(client.chained)
+        self.assertEqual(client.request['session'], 'soir')
+        self.assertEqual(client.request['solves'], 4)
+        self.assertTrue(client.request['easy_cross'])
+        self.assertTrue(client.request['routine'])
+
+    def test_daily(self) -> None:
+        """A daily step is the one of today, unless it says otherwise."""
+        client = build_daily_client({}, self.cube)
+        self.assertIsInstance(client, DailyClient)
+        self.assertEqual(
+            client.request['date'], date.today().isoformat(),  # noqa: DTZ011
+        )
+        self.assertTrue(client.request['routine'])
+        self.assertEqual(
+            build_daily_client({'date': DAY}, self.cube).request['date'], DAY,
         )
 
-        self.assertEqual(elections, [])
-
-    async def test_the_cube_is_connected_once_across_race_steps(self) -> None:
-        """A routine chaining races opens a single connection."""
-        key = self.seed_ghost()
-
-        code, _calls, _elections = await self.run_sessions(
-            [
-                {'type': 'daily', 'date': DAY, 'count': 1},
-                {'type': 'ghost', 'reference': key[:8], 'count': 1},
-            ],
-            cube=CUBES['weilong'],
+    def test_ghost(self) -> None:
+        """A ghost step names its scramble by its key, even all digits."""
+        client = build_ghost_client(
+            cast('SessionConfig', {'reference': 1234, 'count': 1}),
+            self.cube,
         )
+        self.assertIsInstance(client, GhostClient)
+        self.assertEqual(client.request['reference'], '1234')
+        self.assertEqual(client.request['solves'], 1)
+        self.assertNotIn('sessions', client.request)
 
-        self.assertEqual(code, 0)
-        self.assertEqual(self.connections, 1)
-        self.assertEqual(self.disconnections.await_count, 1)
 
-    async def test_an_unresolved_step_stops_the_routine(self) -> None:
-        """A ghost step naming no stored scramble stops the routine."""
-        code, calls, _elections = await self.run_sessions(
-            [
-                {'type': 'ghost', 'reference': 'deadbeef', 'count': 1},
-                {'type': 'daily', 'date': DAY, 'count': 1},
-            ],
-        )
-
-        self.assertEqual(code, 1)
-        self.assertEqual(calls, 0)
-        self.assertNotIn('Routine complete', self.printed)
+if __name__ == '__main__':
+    unittest.main()

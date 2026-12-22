@@ -1,4 +1,5 @@
 """Tests for the parts of the terminal client, without a process."""
+import asyncio
 import json
 import os
 import pty
@@ -6,8 +7,12 @@ import termios
 import time
 import unittest
 from argparse import Namespace
+from datetime import UTC
+from datetime import datetime
+from random import Random
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import cast
 from unittest.mock import AsyncMock
 from unittest.mock import patch
 
@@ -17,12 +22,14 @@ from term_timer.client.connection import DaemonGoneError
 from term_timer.client.cube import CubeSource
 from term_timer.client.keyboard import Key
 from term_timer.client.keyboard import Keyboard
+from term_timer.client.request import session_request
 from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import SolveClient
+from term_timer.engine.cube import FollowedCube
+from term_timer.interface import SolveInterface
 from term_timer.interface.console import console
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import ProtocolError
-from term_timer.scripts.commands.timer import session_request
 
 if TYPE_CHECKING:
     from term_timer.bluetooth.annotations import EventDict
@@ -138,7 +145,8 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         """Hold a cube, solved."""
         self.sent: list[tuple[str, dict[str, Any]]] = []
-        self.cube = CubeSource(self.fail)
+        self.cube = CubeSource()
+        self.cube.lost = self.fail
         self.detector = RotationDetector(0.5)
 
     async def send(self, topic: str, **data: Any) -> None:  # noqa: ANN401
@@ -185,6 +193,70 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sent[1][1]['level'], 49)
 
 
+class TestLentCube(unittest.IsolatedAsyncioTestCase):
+    """A cube going to a training and back, its state followed."""
+
+    def setUp(self) -> None:
+        """Play no sound."""
+        sound = patch('term_timer.interface.sounds.SoundPlayer.post')
+        sound.start()
+        self.addCleanup(sound.stop)
+
+    @staticmethod
+    def report(cube: CubeSource, *moves: str) -> None:
+        """Say that the cube was turned."""
+        assert cube.bluetooth_queue is not None  # noqa: S101
+        for move in moves:
+            cube.bluetooth_queue.put_nowait([cast('EventDict', {
+                'event': 'move', 'move': move, 'clock': 0, 'serial': None,
+                'timestamp': datetime.now(tz=UTC),
+            })])
+
+    async def test_lent_and_back(self) -> None:
+        """Whatever was turned, and however it was held."""
+        rng = Random(7)  # noqa: S311
+        cube, twin = CubeSource(), FollowedCube(SOLVED)
+        cube.bluetooth_queue = asyncio.Queue()
+        cube.followed = FollowedCube(SOLVED)
+
+        for _ in range(4):
+            trainer = SolveInterface()
+            trainer.orientation_faces = 'DF'
+            # Followed when nobody listens as well, the last ones too
+            moves = rng.choices(('R', "U'", 'F2', 'L', 'D', "B'"), k=5)
+            self.report(cube, *moves)
+            await cube.lend(trainer)
+            self.assertFalse(cube.bluetooth_consumer_ref)
+
+            turned = rng.choices(
+                ('R', "U'", 'F2', 'L', 'D', "B'", 'x', "y'", 'z'), k=12,
+            )
+            self.report(cube, *turned)
+            await cube.take_back(trainer)
+
+            for move in (*moves, *turned):
+                twin.follow(move)
+            assert cube.followed is not None  # noqa: S101
+            self.assertEqual(cube.followed.facelets, twin.facelets)
+
+        await cube.stop_bluetooth_consumer()
+
+    async def test_lost_while_lent(self) -> None:
+        """A cube gone during a training is not there after it."""
+        cube, trainer = CubeSource(), SolveInterface()
+        cube.bluetooth_queue = asyncio.Queue()
+        cube.followed = FollowedCube(SOLVED)
+
+        await cube.lend(trainer)
+        cube.bluetooth_queue.put_nowait([cast('EventDict', {
+            'event': 'disconnect', 'clock': 0,
+            'timestamp': datetime.now(tz=UTC),
+        })])
+        await cube.take_back(trainer)
+
+        self.assertFalse(cube.connected)
+
+
 class TestScreen(unittest.TestCase):
     """The colors of a scramble under way."""
 
@@ -209,6 +281,7 @@ class TestScreen(unittest.TestCase):
             'moves': "U'@0 R'@1000",
         }, 1)
         with (
+                patch('term_timer.interface.sounds.SoundPlayer.post'),
                 patch.object(
                     client.screen, 'analysis_line', side_effect=ValueError,
                 ),

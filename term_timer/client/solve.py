@@ -30,6 +30,7 @@ from term_timer.bluetooth.replay import ReplayPayload
 from term_timer.client.connection import DaemonClient
 from term_timer.client.connection import DaemonGoneError
 from term_timer.client.connection import DaemonUnreachableError
+from term_timer.client.consultation import stored_solves
 from term_timer.client.cube import CubeSource
 from term_timer.client.keyboard import Key
 from term_timer.client.keyboard import Keyboard
@@ -37,6 +38,7 @@ from term_timer.client.launcher import DaemonLauncher
 from term_timer.client.launcher import LaunchError
 from term_timer.client.screen import SolveScreen
 from term_timer.client.summary import print_session_summary
+from term_timer.client.summary import print_step_summary
 from term_timer.constants import ESCAPE_CHAR
 from term_timer.constants import HELP_CHAR
 from term_timer.constants import SECOND
@@ -50,6 +52,7 @@ from term_timer.protocol.frames import SOLVE_TOPIC
 from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.protocol.frames import STOPPING_TOPIC
 from term_timer.protocol.frames import ErrorCode
+from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
 from term_timer.solve import Solve
 from term_timer.wakelock import keep_awake
@@ -105,13 +108,18 @@ CLOCK_REACH: Final = 3600 * SECOND
 # Under this age, an inspection starts from its full length
 FRESH: Final = SECOND // 10
 
-HISTORY_PAGE: Final = 1000
-
 Step = Callable[[], Awaitable[None]]
 
 
 class SolveClient:  # noqa: PLR0904
-    """A solving session, seen from a terminal."""
+    """
+    A solving session, seen from a terminal.
+
+    The step of a routine is one too: its cube is the one of the routine,
+    found there and left there.
+    """
+
+    kind = Kind.SOLVE
 
     def __init__(
             self,
@@ -119,6 +127,7 @@ class SolveClient:  # noqa: PLR0904
             request: dict[str, Any],
             replay: ReplayPayload | None = None,
             launcher: DaemonLauncher | None = None,
+            cube: CubeSource | None = None,
     ) -> None:
         """
         Prepare a session, nothing being started yet.
@@ -128,16 +137,21 @@ class SolveClient:  # noqa: PLR0904
             request: Options of the session, as the daemon takes them.
             replay: What to play instead of a cube.
             launcher: Where the daemon is.
+            cube: The cube of the routine this session is a step of.
 
         """
         self.options = options
         self.request = request
         self.replay = replay
+        # Its moves start over: such a session is never taken back
+        self.replaying = replay is not None
+        self.chained = cube is not None
         self.launcher = launcher or DaemonLauncher()
 
         self.inbox: asyncio.Queue[Step] = asyncio.Queue()
         self.screen = SolveScreen(options)
-        self.cube = CubeSource(partial(self.put, self.on_cube_lost))
+        self.cube = cube or CubeSource()
+        self.cube.lost = partial(self.put, self.on_cube_lost)
         self.cube.free_play = options.free_play
         self.daemon = DaemonClient(NAME, home=self.launcher.home)
 
@@ -176,6 +190,8 @@ class SolveClient:  # noqa: PLR0904
         self.code = 0
         self.signal = 0
         self.task: asyncio.Task[Any] | None = None
+        # The connection whose events are queued
+        self.heard: DaemonClient | None = None
 
         self.handlers: dict[
             str, Callable[[dict[str, Any]], Awaitable[None]],
@@ -222,6 +238,7 @@ class SolveClient:  # noqa: PLR0904
                 raise
             return 128 + self.signal
         finally:
+            self.ignore_signals()
             # Whatever was interrupted halfway
             with suppress(OSError):
                 await self.screen.still()
@@ -234,6 +251,16 @@ class SolveClient:  # noqa: PLR0904
         loop = asyncio.get_running_loop()
         for number in (signal.SIGTERM, signal.SIGHUP):
             loop.add_signal_handler(number, self.interrupt, number)
+
+    @staticmethod
+    def ignore_signals() -> None:
+        """Give the signals back to what comes next in a routine."""
+        if sys.platform == 'win32':
+            return
+
+        loop = asyncio.get_running_loop()
+        for number in (signal.SIGTERM, signal.SIGHUP):
+            loop.remove_signal_handler(number)
 
     def interrupt(self, number: int) -> None:
         """
@@ -260,15 +287,11 @@ class SolveClient:  # noqa: PLR0904
             The exit code of the command.
 
         """
-        if self.options.free_play:
-            self.screen.say(
-                '🔒 Mode Free Play is active, '
-                'solves will not be recorded !',
-            )
-
         try:
             await self.reach()
             await self.enter()
+            if not self.announce():
+                return 1
             await self.connect_cube()
             self.started = time.monotonic_ns()
             with keep_awake():
@@ -280,12 +303,42 @@ class SolveClient:  # noqa: PLR0904
         except (LaunchError, DaemonUnreachableError, ProtocolError) as error:
             logger.warning('Session given up: %s', error)
             await self.screen.wipe()
-            self.screen.say(f'😱 { error }')
+            self.screen.say(self.excuse(error))
             return 1
         else:
             return self.code
         finally:
             await self.leave()
+
+    def announce(self) -> bool:
+        """
+        Say what the session is, once open.
+
+        Returns:
+            Whether it can go on.
+
+        """
+        if self.options.free_play:
+            self.screen.say(
+                '🔒 Mode Free Play is active, '
+                'solves will not be recorded !',
+            )
+
+        return True
+
+    @staticmethod
+    def excuse(error: Exception) -> str:
+        """
+        Say why there is no session.
+
+        Args:
+            error: What went wrong.
+
+        Returns:
+            The message.
+
+        """
+        return f'😱 { error }'
 
     async def leave(self) -> None:
         """
@@ -299,6 +352,7 @@ class SolveClient:  # noqa: PLR0904
         try:
             async with asyncio.timeout(LEAVE_DELAY):
                 if self.sid and not self.reason:
+                    self.hear()
                     await self.daemon.request(
                         'session.close', sid=self.sid,
                     )
@@ -312,15 +366,18 @@ class SolveClient:  # noqa: PLR0904
 
         with suppress(OSError):
             await self.screen.still()
-            if self.attempts:
+            if self.attempts and not self.chained:
                 elapsed = time.monotonic_ns() - self.started
                 self.screen.clear_line(full=True)
                 self.screen.console.print(
                     '⏳ [title]Session duration[/title] '
                     f'[time]{ format_time(elapsed, allow_dnf=False) }[/time]',
                 )
-        with suppress(OSError):
-            await self.cube.leave()
+        if self.chained:
+            self.cube.send = None
+        else:
+            with suppress(OSError):
+                await self.cube.leave()
 
         await self.daemon.close()
         if self.daemon.refusals:
@@ -373,7 +430,9 @@ class SolveClient:  # noqa: PLR0904
             return
 
         self.snapshot = {}
-        opened = await self.daemon.request('session.open', options=request)
+        opened = await self.daemon.request(
+            'session.open', kind=self.kind, options=request,
+        )
         self.sid = opened['sid']
         logger.info('Session %s opened', self.sid)
 
@@ -396,8 +455,7 @@ class SolveClient:  # noqa: PLR0904
             return False
         if self.sid:
             return bool(session['sid'] == self.sid)
-        if self.replay is not None:
-            # Its moves start over
+        if self.replaying:
             return False
 
         request = dict(self.request)
@@ -405,7 +463,7 @@ class SolveClient:  # noqa: PLR0904
         scramble = session['snapshot'].get('session.scramble', {})
 
         return bool(
-            info.get('kind') == 'solve'
+            info.get('kind') == self.kind
             and info.get('cube_size') == request.pop('cube_size')
             and info.get('free_play') == request.pop('free_play')
             and info.get('options') == {
@@ -456,7 +514,7 @@ class SolveClient:  # noqa: PLR0904
         """Bring the cube to the session, then draw where it stands."""
         self.drain()
 
-        if self.cube.connected:
+        if self.cube.connected and self.options.cube == DEFAULT_CUBE_SIZE:
             await self.attach()
         elif self.snapshot['session.state']['state'] == 'init':
             if self.waiting:
@@ -465,7 +523,7 @@ class SolveClient:  # noqa: PLR0904
                 await self.daemon.request('source.detach', sid=self.sid)
 
         self.drain()
-        spawn(self.listen(self.daemon), 'daemon-events')
+        self.hear()
         await self.restore()
 
     async def arrive_or_return(self) -> None:
@@ -532,6 +590,12 @@ class SolveClient:  # noqa: PLR0904
                 progress := snapshot.get('session.progress')
         ):
             await self.on_progress(progress)
+
+    def hear(self) -> None:
+        """Have the events of the daemon queued from here on."""
+        if self.heard is not self.daemon:
+            self.heard = self.daemon
+            spawn(self.listen(self.daemon), 'daemon-events')
 
     async def listen(self, daemon: DaemonClient) -> None:
         """
@@ -637,6 +701,9 @@ class SolveClient:  # noqa: PLR0904
         """Look for the cube, when the session has one."""
         wanted = self.replay is not None or self.options.bluetooth
         if not wanted or self.options.cube != DEFAULT_CUBE_SIZE:
+            return
+        if self.cube.sought:
+            # By a former step of the routine, found or not
             return
 
         await self.look_for_cube()
@@ -1125,8 +1192,9 @@ class SolveClient:  # noqa: PLR0904
 
         self.reason = data['reason']
 
+        asked = self.request['solves']
         if self.reason == 'completed' and not (
-                self.options.solves and self.attempts >= self.options.solves
+                asked and self.attempts >= asked
         ):
             self.screen.say('All scrambles completed!', 'success')
         elif self.reason == 'crashed':
@@ -1151,6 +1219,10 @@ class SolveClient:  # noqa: PLR0904
     async def summarize(self) -> None:
         """Say what the session was worth."""
         await self.screen.wipe()
+        if self.chained:
+            print_step_summary(self.options, self.solves)
+            return
+
         print_session_summary(
             self.options, self.solves, await self.earlier_solves(),
         )
@@ -1166,29 +1238,7 @@ class SolveClient:  # noqa: PLR0904
         if self.options.free_play or not self.info:
             return []
 
-        name = self.info['name']
-        stored: list[dict[str, Any]] = []
-        total = 1
-        try:
-            while len(stored) < total:
-                page = await self.daemon.request(
-                    'solves.list',
-                    cube_size=self.options.cube,
-                    session='' if name == 'default' else name,
-                    offset=len(stored),
-                    limit=HISTORY_PAGE,
-                )
-                total = page['total']
-                stored += page['solves']
-                if not page['solves']:
-                    break
-        except (DaemonGoneError, ProtocolError) as error:
-            logger.warning('No history: %s', error)
-            self.screen.say(
-                'The former solves are out of reach, '
-                'only this session is summed up.', 'caution',
-            )
-
+        stored = await self.read_history()
         done = {
             (solve.date, solve.time, str(solve.raw_scramble))
             for solve in self.solves
@@ -1199,3 +1249,41 @@ class SolveClient:  # noqa: PLR0904
             for rank, data in enumerate(stored, 1)
             if (data['date'], data['time'], data['scramble']) not in done
         ]
+
+    async def read_history(self) -> list[Any]:
+        """
+        Ask for the solves of this session, whoever did them.
+
+        Returns:
+            The solves as they are stored, none when they are out of
+            reach.
+
+        """
+        try:
+            return await self.ask_history(
+                '' if self.info['name'] == 'default' else self.info['name'],
+            )
+        except (DaemonGoneError, ProtocolError) as error:
+            logger.warning('No history: %s', error)
+            self.screen.say(
+                'The former solves are out of reach, '
+                'only this session is summed up.', 'caution',
+            )
+
+        return []
+
+    async def ask_history(self, name: str) -> list[Any]:
+        """
+        Ask the daemon for what the session holds.
+
+        Args:
+            name: Name of the session.
+
+        Returns:
+            The solves as they are stored, oldest first.
+
+        """
+        return await stored_solves(
+            self.daemon.request, kind=self.kind,
+            cube_size=self.options.cube, session=name,
+        )

@@ -47,15 +47,13 @@ BANNER_MODES = {
 }
 
 # Commands running a session of their own, hence the only ones publishing
-# anything on ZeroMQ. The sessions of ``solve`` are the ones of the daemon,
-# which tells them to its clients.
+# anything on ZeroMQ: the trainings, chained in a routine or not. The other
+# sessions are the ones of the daemon, which tells them to its clients.
 # The stream is bound for the whole life of the process, as the session
 # identifier of the protocol says it is: it starts before the first
 # state transition and outlives the cube, a session solved without one
 # publishing its states just the same.
-PUBLISHED_COMMANDS = frozenset(
-    {'ghost', 'daily', 'train', 'drill', 'routine'},
-)
+PUBLISHED_COMMANDS = frozenset({'train', 'drill', 'routine'})
 
 
 def main() -> int:

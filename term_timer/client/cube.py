@@ -6,6 +6,9 @@ from contextlib import suppress
 from datetime import datetime
 from typing import Any
 
+from cubing_algs.algorithm import Algorithm
+from cubing_algs.vcube import VCube
+
 from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.gyroscope import RotationDetector
 from term_timer.bluetooth.replay import ReplayPayload
@@ -57,17 +60,14 @@ class CubeSource(State, Terminal, Console, Bluetooth):
     for before playing on.
     """
 
-    def __init__(self, lost: Callable[[], None]) -> None:
-        """
-        Prepare a cube, not connected.
-
-        Args:
-            lost: What to do when it is gone without being asked to.
-
-        """
+    def __init__(self) -> None:
+        """Prepare a cube, not connected."""
         super().__init__()
 
-        self.lost = lost
+        # What to do when it is gone without being asked to
+        self.lost: Callable[[], None] = lambda: None
+        # Whether it was looked for already, found or not
+        self.sought = False
         self.free_play = False
         self.send: Sender | None = None
         self.followed: FollowedCube | None = None
@@ -109,6 +109,7 @@ class CubeSource(State, Terminal, Console, Bluetooth):
             Whether it is there.
 
         """
+        self.sought = True
         self.bluetooth_replay = replay
         self.bluetooth_fallback = fallback
         self.bluetooth_hardware = {}
@@ -233,6 +234,45 @@ class CubeSource(State, Terminal, Console, Bluetooth):
             self.unsolved_line()
 
         self.facelets_received_event.set()
+
+    async def lend(self, trainer: Bluetooth) -> None:
+        """
+        Give the connection to a command that decides by itself.
+
+        Args:
+            trainer: What takes the cube.
+
+        """
+        self.send = None
+        # What was received is followed first
+        await self.stop_bluetooth_consumer()
+        if self.followed is None:
+            return
+
+        self.bluetooth_cube = VCube(self.followed.facelets, size=3)
+        self.bluetooth_cube_orientations = Algorithm()
+        await self.bluetooth_handoff(trainer)
+
+    async def take_back(self, trainer: Bluetooth) -> None:
+        """
+        Get the connection back, and the state of the cube with it.
+
+        Args:
+            trainer: What had the cube.
+
+        """
+        await trainer.stop_bluetooth_consumer()
+        self.followed = None
+        cube = trainer.bluetooth_cube
+        if cube is None or self.bluetooth_lost_event.is_set():
+            return
+
+        await trainer.bluetooth_handoff(self)
+        # It turned the whole cube along with the solver: turned back,
+        # it is as the cube sees itself
+        cube = cube.copy()
+        cube.rotate(trainer.bluetooth_cube_orientations)
+        self.followed = FollowedCube(cube.state)
 
     async def leave(self) -> None:
         """Let the cube go."""

@@ -6,13 +6,15 @@ import unittest
 from argparse import Namespace
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from typing import Any
 from unittest.mock import patch
 
 from rich.console import Console as RichConsole
 from rich.theme import Theme
 
 from term_timer.arguments import get_parser
+from term_timer.client import review as review_mod
+from term_timer.client.consultation import ConsultationError
 from term_timer.formatter import format_ghost_delta
 from term_timer.in_out import save_solves
 from term_timer.in_out import scramble_to_key
@@ -25,14 +27,13 @@ from term_timer.interface.stopwatch import StopWatch
 from term_timer.interface.terminal import Terminal
 from term_timer.methods import get_method_analyser
 from term_timer.methods.annotations import TrackedStep
+from term_timer.protocol.frames import ErrorCode
 from term_timer.scripts.commands import ghost as ghost_mod
-from term_timer.scripts.commands import session as session_mod
 from term_timer.solve import Solve
-from term_timer.timer import Timer
+from term_timer.tests.consultation import DirectConsultation
 
 SHORT_SCRAMBLE = "L2 D' L' F' L'"
 SHORT_MOVES = 'L@0 F@507 L@1019 D@1768 L@2518 L@2608'
-LOOP_CAP = 20
 
 
 def make_solve(  # noqa: PLR0913
@@ -241,309 +242,127 @@ class TestGhostSounds(unittest.TestCase):
         self.assertEqual(buf.getvalue(), '\a' * 2)
 
 
-class TestLoadReference(unittest.TestCase):
-    """Tests for reference-solve resolution."""
-
-    @staticmethod
-    def parse(*args: str) -> Namespace:
-        """
-        Parse a ghost command line into options.
-
-        Returns:
-            The parsed namespace.
-
-        """
-        return get_parser().parse_args(['ghost', *args])
-
-    def test_missing_id_errors(self) -> None:
-        """Omitting the reference is an error."""
-        options = self.parse()
-        self.assertIsNone(ghost_mod.load_reference(options))
-
-    def test_out_of_range_errors(self) -> None:
-        """An id past the pool is an error."""
-        options = self.parse('5')
-        with patch.object(ghost_mod, 'load_all_solves', return_value=[]):
-            self.assertIsNone(ghost_mod.load_reference(options))
-
-    def test_zero_is_not_an_id(self) -> None:
-        """The pool is indexed from one, never from the end."""
-        options = self.parse('0')
-        with patch.object(
-                ghost_mod, 'load_all_solves', return_value=[make_solve()],
-        ):
-            self.assertIsNone(ghost_mod.load_reference(options))
-
-    def test_valid_id_resolves(self) -> None:
-        """A valid id resolves to the solve holding that position."""
-        options = self.parse('1')
-        reference = make_solve()
-        with patch.object(
-                ghost_mod, 'load_all_solves', return_value=[reference],
-        ):
-            resolved = ghost_mod.load_reference(options)
-
-        if resolved is None:
-            self.fail('a valid id must resolve')
-
-        self.assertIs(resolved.solve, reference)
-        self.assertEqual(resolved.key, scramble_to_key(SHORT_SCRAMBLE))
-        self.assertEqual(resolved.label, '#1')
-
-
-class TestBuildGhostTimer(unittest.TestCase):
-    """Tests for the timer both the command and a routine race from."""
+class TestReference(unittest.TestCase):
+    """Naming the scramble of a race."""
 
     def setUp(self) -> None:
-        """Point the ghost directory at a temporary folder."""
+        """Write in a temporary folder."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.directory = Path(tmp.name)
-
-        for attribute, value in (
-                ('GHOSTS_DIRECTORY', self.directory),
-                (
-                    'console',
-                    RichConsole(
-                        file=io.StringIO(), theme=Theme(console_theme),
-                    ),
-                ),
-        ):
-            patcher = patch.object(ghost_mod, attribute, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    @staticmethod
-    def build(
-            reference: Solve,
-            *args: str,
-    ) -> tuple[Timer | None, ghost_mod.GhostReference]:
-        """
-        Build the timer racing a reference solve.
-
-        Returns:
-            The built timer, or None, and the reference it was built on.
-
-        """
-        options = get_parser().parse_args(['ghost', '1', *args])
-        resolved = ghost_mod.GhostReference(
-            reference,
-            scramble_to_key(str(reference.scramble)),
-            '#1',
-        )
-
-        return ghost_mod.build_ghost_timer(options, resolved), resolved
-
-    def test_reference_carries_the_session_method(self) -> None:
-        """The reference is read with the analysis options of the race."""
-        reference = make_solve(method='cf4op')
-
-        instance, _resolved = self.build(reference, '-m', 'cfop')
-
-        self.assertIsNotNone(instance)
-        self.assertEqual(reference.method_name, 'cfop')
-
-    def test_race_is_saved_in_the_ghost_library(self) -> None:
-        """The attempts of a race stay out of the regular solves."""
-        instance, resolved = self.build(make_solve())
-
-        if instance is None:
-            self.fail('an analysable reference must build a timer')
-
-        self.assertEqual(instance.save_directory, self.directory)
-        self.assertEqual(instance.session, resolved.key)
-        self.assertEqual(instance.raw_scramble, SHORT_SCRAMBLE)
-
-    def test_reference_seeds_the_race_stack(self) -> None:
-        """The reference joins the race as its first attempt."""
-        instance, _resolved = self.build(make_solve())
-
-        if instance is None:
-            self.fail('an analysable reference must build a timer')
-
-        self.assertEqual(len(instance.stack), 1)
-        self.assertIsNotNone(instance.ghost)
-
-    def test_reference_without_reconstruction_is_refused(self) -> None:
-        """A reference carrying nothing to race builds no timer."""
-        instance, _resolved = self.build(make_solve(moves=None))
-
-        self.assertIsNone(instance)
-
-
-class TestReferenceByKey(unittest.TestCase):
-    """Tests for addressing a scramble by its permanent key."""
-
-    def setUp(self) -> None:
-        """Point the ghost directory at a temporary folder."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.directory = Path(tmp.name)
-        patcher = patch.object(
-            ghost_mod, 'GHOSTS_DIRECTORY', self.directory,
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.solves = Path(tmp.name)
+        self.ghosts = self.solves / 'ghosts'
+        self.ghosts.mkdir()
         self.key = scramble_to_key(SHORT_SCRAMBLE)
 
-    @staticmethod
+    def store(self, key: str, *solves: Solve) -> None:
+        """Write the attempts on a scramble."""
+        save_solves(3, key, list(solves), directory=self.ghosts)
+
     def resolve(
-            token: str,
-            pool: list[Solve],
-    ) -> ghost_mod.GhostReference | None:
+            self, reference: int | str, *pool: Solve,
+    ) -> dict[str, Any]:
         """
-        Resolve a reference token against a controlled solve pool.
+        Look for a reference, the pool being the default session.
 
         Returns:
-            The resolved reference, or None.
+            What the daemon found.
 
         """
-        options = get_parser().parse_args(['ghost', token])
-        with patch.object(ghost_mod, 'load_all_solves', return_value=pool):
-            return ghost_mod.load_reference(options)
+        save_solves(3, '', list(pool), directory=self.solves)
 
-    def resolve_ok(
-            self,
-            token: str,
-            pool: list[Solve],
-    ) -> ghost_mod.GhostReference:
+        return asyncio.run(DirectConsultation(self.solves).ask(
+            'ghosts.get', cube_size=3, reference=reference,
+        ))
+
+    def refuse(self, reference: int | str, *pool: Solve) -> str:
         """
-        Resolve a token expected to name a stored scramble.
+        Look for a reference that names nothing.
 
         Returns:
-            The resolved reference.
+            Why.
 
         """
-        resolved = self.resolve(token, pool)
-        if resolved is None:
-            self.fail(f'{ token } resolved to nothing')
+        with self.assertRaises(ConsultationError) as caught:
+            self.resolve(reference, *pool)
+        self.assertEqual(caught.exception.code, ErrorCode.NOT_FOUND)
 
-        return resolved
+        return str(caught.exception)
 
-    def test_prefix_resolves_the_scramble(self) -> None:
-        """An unambiguous prefix names the stored scramble."""
-        seed = make_solve()
-        save_solves(3, self.key, [seed], directory=self.directory)
+    def test_rank(self) -> None:
+        """A rank is the one of a solve of the pool, from one."""
+        found = self.resolve(2, make_solve(date=1, time=1), make_solve())
 
-        resolved = self.resolve_ok(self.key[:4], [])
+        self.assertEqual(found['key'], self.key)
+        self.assertEqual(found['label'], '#2')
+        self.assertEqual(found['solve']['date'], make_solve().date)
+        self.assertTrue(found['analysable'])
+        self.assertEqual(found['solves'], [])
 
-        self.assertEqual(resolved.key, self.key)
-        self.assertEqual(resolved.solve.date, seed.date)
-
-    def test_orphan_scramble_stays_raceable(self) -> None:
-        """A scramble whose seed left the pool answers to its key."""
-        save_solves(3, self.key, [make_solve()], directory=self.directory)
-
-        resolved = self.resolve_ok(self.key, [make_solve(date=1)])
-
-        self.assertEqual(resolved.label, self.key[:8])
-
-    def test_pool_copy_wins_over_the_stored_seed(self) -> None:
-        """A seed still in the pool races as edited, and keeps its id."""
-        save_solves(3, self.key, [make_solve()], directory=self.directory)
-        fresh = make_solve(flag='+2')
-
-        resolved = self.resolve_ok(self.key, [make_solve(date=1), fresh])
-
-        self.assertIs(resolved.solve, fresh)
-        self.assertEqual(resolved.label, '#2')
-
-    def test_short_prefix_rejected(self) -> None:
-        """A prefix too short to be discriminating is refused."""
-        save_solves(3, self.key, [make_solve()], directory=self.directory)
-
-        self.assertIsNone(self.resolve(self.key[:3], []))
-
-    def test_unknown_key_rejected(self) -> None:
-        """A key matching no stored scramble is an error."""
-        save_solves(3, self.key, [make_solve()], directory=self.directory)
-
-        self.assertIsNone(self.resolve('ffffffff', []))
-
-    def test_ambiguous_prefix_rejected(self) -> None:
-        """A prefix matching two scrambles resolves to nothing."""
-        for suffix in ('aa', 'bb'):
-            save_solves(
-                3, f'abcd00000000{ suffix }', [make_solve()],
-                directory=self.directory,
+    def test_no_such_rank(self) -> None:
+        """Neither the end of the list nor past it."""
+        for rank in (0, 2, 5):
+            self.assertEqual(
+                self.refuse(rank, make_solve()), f'Invalid solve #{ rank }',
             )
 
-        self.assertIsNone(self.resolve('abcd', []))
+    def test_nothing_to_race(self) -> None:
+        """A solve without a reconstruction is said so."""
+        found = self.resolve(1, make_solve(moves=None))
 
-    def test_empty_scramble_file_rejected(self) -> None:
-        """A key naming a file without attempts is an error."""
-        save_solves(3, self.key, [], directory=self.directory)
+        self.assertFalse(found['analysable'])
 
-        self.assertIsNone(self.resolve(self.key, []))
+    def test_key(self) -> None:
+        """The beginning of a key is enough, its solve being gone or not."""
+        self.store(self.key, make_solve(), make_solve(date=1766883500))
 
+        found = self.resolve(self.key[:4], make_solve(date=1))
 
-class TestBuildRaceStack(unittest.TestCase):
-    """Tests for seeding the scramble history with the reference."""
+        self.assertEqual(found['key'], self.key)
+        self.assertEqual(found['label'], self.key[:8])
+        self.assertEqual(found['solve']['date'], make_solve().date)
+        self.assertEqual(len(found['solves']), 2)
 
-    def test_empty_history_seeds_the_reference(self) -> None:
-        """The first race starts on a stack holding the reference."""
-        reference = make_solve()
-        stack = ghost_mod.build_race_stack(reference, [], 'KEY')
+    def test_corrected_solve(self) -> None:
+        """The copy of the session wins over the one of the race."""
+        self.store(self.key, make_solve())
 
-        self.assertEqual(stack, [reference])
-        self.assertEqual(reference.session, 'KEY')
-        self.assertEqual(reference.solve_id, 1)
-
-    def test_reference_comes_first(self) -> None:
-        """The reference is the oldest attempt, numbered #1."""
-        reference = make_solve(date=1)
-        attempt = make_solve(date=2)
-        stack = ghost_mod.build_race_stack(reference, [attempt], 'KEY')
-
-        self.assertEqual([solve.date for solve in stack], [1, 2])
-        self.assertEqual([solve.solve_id for solve in stack], [1, 2])
-
-    def test_stored_reference_is_not_duplicated(self) -> None:
-        """A reference already written back stays a single attempt."""
-        reference = make_solve(date=1)
-        stored = make_solve(date=1)
-        attempt = make_solve(date=2)
-        stack = ghost_mod.build_race_stack(
-            reference, [stored, attempt], 'KEY',
+        found = self.resolve(
+            self.key, make_solve(date=1), make_solve(flag='+2'),
         )
 
-        self.assertEqual(len(stack), 2)
-        self.assertIs(stack[0], reference)
+        self.assertEqual(found['label'], '#2')
+        self.assertEqual(found['solve']['flag'], '+2')
 
-    def test_stored_copy_never_shadows_the_reference(self) -> None:
-        """A reference edited since it was stored races as edited."""
-        reference = make_solve(date=1, flag='+2')
-        stored = make_solve(date=1)
-        stack = ghost_mod.build_race_stack(reference, [stored], 'KEY')
+    def test_refused_keys(self) -> None:
+        """Too short, unknown, ambiguous, or a file left empty."""
+        self.store(self.key)
+        for suffix in ('aa', 'bb'):
+            self.store(f'abcd00000000{ suffix }', make_solve())
 
-        self.assertIs(stack[0], reference)
-        self.assertEqual(stack[0].flag, '+2')
+        for reference, message in (
+                (self.key[:3], 'A scramble key needs at least 4 characters'),
+                ('ffffffff', 'Invalid scramble key ffffffff'),
+                (
+                    'abcd',
+                    'Ambiguous scramble key abcd: '  # noqa: ISC004
+                    'abcd00000000aa, abcd00000000bb',
+                ),
+                (self.key, f'Empty scramble key { self.key }'),
+        ):
+            with self.subTest(reference):
+                self.assertEqual(self.refuse(reference), message)
 
-    def test_attempts_are_sorted_by_date(self) -> None:
-        """A history out of order is put back in chronological order."""
-        reference = make_solve(date=1)
-        stack = ghost_mod.build_race_stack(
-            reference,
-            [make_solve(date=3), make_solve(date=2)],
-            'KEY',
-        )
 
-        self.assertEqual([solve.date for solve in stack], [1, 2, 3])
-
-
-class TestGhostLibrary(unittest.TestCase):
+class TestGhostLibrary(unittest.TestCase):  # noqa: PLR0904
     """Tests for the ghost summary and review handlers."""
 
     def setUp(self) -> None:
         """Point the ghost directory at a temporary folder."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.directory = Path(tmp.name)
-        patcher = patch.object(
-            ghost_mod, 'GHOSTS_DIRECTORY', self.directory,
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.solves = Path(tmp.name)
+        self.directory = self.solves / 'ghosts'
+        self.directory.mkdir()
 
     @staticmethod
     def parse(*args: str) -> Namespace:
@@ -562,6 +381,41 @@ class TestGhostLibrary(unittest.TestCase):
         options.show_time_graph = True
         return options
 
+    def run_command(
+            self, *args: str, pool: list[Solve] | None = None,
+    ) -> tuple[int, str]:
+        """
+        Run a ghost command.
+
+        Args:
+            args: The command line.
+            pool: The solves of the default session, by default the one
+                the attempts are made on the scramble of.
+
+        Returns:
+            The exit code and the rendered output.
+
+        """
+        save_solves(
+            3, '', [make_solve()] if pool is None else pool,
+            directory=self.solves,
+        )
+        recorder = RichConsole(
+            record=True, width=120, theme=Theme(console_theme),
+        )
+        with (
+                patch.object(review_mod, 'console', recorder),
+                patch.object(ghost_mod, 'console', recorder),
+                patch.object(stats_mod, 'console', recorder),
+                patch.object(
+                    ghost_mod, 'Consultation',
+                    DirectConsultation(self.solves),
+                ),
+        ):
+            code = asyncio.run(ghost_mod.ghost(self.parse(*args)))
+
+        return code, recorder.export_text()
+
     def summarize(self, pool: list[Solve]) -> tuple[int, str]:
         """
         Run the summary against a controlled solve pool.
@@ -570,18 +424,7 @@ class TestGhostLibrary(unittest.TestCase):
             The exit code and the rendered output.
 
         """
-        recorder = RichConsole(
-            record=True, width=120, theme=Theme(console_theme),
-        )
-        with (
-                patch.object(ghost_mod, 'console', recorder),
-                patch.object(
-                    ghost_mod, 'load_all_solves', return_value=pool,
-                ),
-        ):
-            code = ghost_mod.ghost_summary(self.parse())
-
-        return code, recorder.export_text()
+        return self.run_command('-l', pool=pool)
 
     def test_summary_empty(self) -> None:
         """An empty library reports nothing recorded."""
@@ -604,7 +447,7 @@ class TestGhostLibrary(unittest.TestCase):
         save_solves(3, key, [make_solve()], directory=self.directory)
 
         _code, output = self.summarize(
-            [make_solve(date=1), make_solve(), make_solve(date=3)],
+            [make_solve(date=1), make_solve(), make_solve(date=1766883500)],
         )
 
         self.assertIn('#2', output)
@@ -717,38 +560,43 @@ class TestGhostLibrary(unittest.TestCase):
 
     def test_review_without_attempts(self) -> None:
         """Reviewing a scramble with no stored attempts warns."""
-        options = self.parse('1')
-        with patch.object(
-                ghost_mod, 'load_all_solves', return_value=[make_solve()],
+        code, output = self.run_command('1', '-r')
+
+        self.assertEqual(code, 1)
+        self.assertIn('No ghost attempts recorded yet', output)
+
+    def test_missing_reference(self) -> None:
+        """Naming no scramble is an error, whatever is asked."""
+        for args in ((), ('-r',), ('-n', '1')):
+            with self.subTest(args=args):
+                code, output = self.run_command(*args)
+
+                self.assertEqual(code, 1)
+                self.assertIn('Provide the id or the key', output)
+
+    def test_unknown_reference(self) -> None:
+        """Only what is said of the reference is shown."""
+        for reference in ('0', '2', 'ffffffff'):
+            with self.subTest(reference):
+                code, output = self.run_command(reference, '-r')
+
+                self.assertEqual(code, 1)
+                self.assertTrue(output.startswith('Invalid '))
+
+    def test_requests(self) -> None:
+        """A number is a rank, a zero before it one too, the rest a key."""
+        for reference, sent in (
+                ('12', 12), ('007', 7), ('79ea', '79ea'), ('-', '-'),
         ):
-            self.assertEqual(ghost_mod.ghost_review(options), 1)
-
-    def run_command(self, *args: str) -> tuple[int, str]:
-        """
-        Run a ghost command against a stored scramble.
-
-        The reference seeding the file is the sole solve of the pool, so
-        it answers to the id 1.
-
-        Returns:
-            The exit code and the rendered output.
-
-        """
-        recorder = RichConsole(
-            record=True, width=120, theme=Theme(console_theme),
-        )
-        options = self.parse(*args)
-        with (
-                patch.object(session_mod, 'console', recorder),
-                patch.object(ghost_mod, 'console', recorder),
-                patch.object(stats_mod, 'console', recorder),
-                patch.object(
-                    ghost_mod, 'load_all_solves', return_value=[make_solve()],
-                ),
-        ):
-            code = asyncio.run(ghost_mod.ghost(options))
-
-        return code, recorder.export_text()
+            with self.subTest(reference):
+                options = Namespace(
+                    reference=reference, include_sessions=['a'],
+                    exclude_sessions=['b'], devices=['c'],
+                )
+                self.assertEqual(ghost_mod.ghost_target(options), {
+                    'reference': sent, 'sessions': ['a'],
+                    'excluded': ['b'], 'devices': ['c'],
+                })
 
     def store_attempts(self) -> None:
         """Store two attempts on the scramble of the reference solve."""
@@ -796,105 +644,6 @@ class TestGhostLibrary(unittest.TestCase):
         self.assertEqual(code, 1)
 
 
-class TestGhostRace(unittest.TestCase):
-    """Tests for the attempt count bounding a ghost race."""
-
-    def setUp(self) -> None:
-        """Point the ghost directory at a temporary folder."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.directory = Path(tmp.name)
-        patcher = patch.object(
-            ghost_mod, 'GHOSTS_DIRECTORY', self.directory,
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    @staticmethod
-    def race(*args: str, quit_on: int = 0) -> tuple[int, str, int]:
-        """
-        Run a ghost race whose attempts are stubbed.
-
-        Every attempt reports as completed, until the ``quit_on``-th one
-        which reports the solver leaving, zero never leaving. The loop
-        is capped either way, so a count that never lands fails on the
-        call count instead of hanging.
-
-        Returns:
-            The exit code, the rendered output and the count of the
-            attempts run.
-
-        """
-        calls = 0
-
-        def landed() -> bool:
-            nonlocal calls
-            calls += 1
-            if quit_on and calls >= quit_on:
-                return False
-            return calls < LOOP_CAP
-
-        start = AsyncMock(side_effect=landed)
-
-        recorder = RichConsole(
-            record=True, width=120, theme=Theme(console_theme),
-        )
-        options = get_parser().parse_args(['ghost', *args])
-        options.show_time_graph = True
-        with (
-                patch.object(Timer, 'start', start),
-                patch.object(session_mod, 'console', recorder),
-                patch.object(ghost_mod, 'console', recorder),
-                patch.object(stats_mod, 'console', recorder),
-                patch.object(
-                    ghost_mod, 'load_all_solves', return_value=[make_solve()],
-                ),
-        ):
-            code = asyncio.run(ghost_mod.ghost(options))
-
-        return code, recorder.export_text(), calls
-
-    def test_attempts_bound_the_race(self) -> None:
-        """A count stops the race even while attempts keep landing."""
-        code, _output, calls = self.race('1', '3')
-
-        self.assertEqual(code, 0)
-        self.assertEqual(calls, 3)
-
-    def test_no_count_races_until_the_solver_quits(self) -> None:
-        """The default count races on until an attempt is left."""
-        code, _output, calls = self.race('1', quit_on=4)
-
-        self.assertEqual(code, 0)
-        self.assertEqual(calls, 4)
-
-    def test_quitting_before_the_count_exits_cleanly(self) -> None:
-        """Leaving a counted race stops it there, on a success."""
-        code, _output, calls = self.race('1', '5', quit_on=2)
-
-        self.assertEqual(code, 0)
-        self.assertEqual(calls, 2)
-
-    def test_seeding_reference_alone_prints_no_review(self) -> None:
-        """A stack holding the sole reference has nothing to compare."""
-        _code, output, _calls = self.race('1', '1')
-
-        self.assertNotIn('Summary on Ghost', output)
-
-    def test_review_closes_a_stacked_race(self) -> None:
-        """A race closing on several attempts prints their review."""
-        save_solves(
-            3,
-            scramble_to_key(SHORT_SCRAMBLE),
-            [make_solve(date=1766883500, time=1_000_000_000)],
-            directory=self.directory,
-        )
-
-        _code, output, _calls = self.race('1', '1')
-
-        self.assertIn('Summary on Ghost', output)
-
-
 class TestGhostDisplay(unittest.TestCase):
     """Tests for the ghost segments grafted onto stopwatch lines."""
 
@@ -907,7 +656,7 @@ class TestGhostDisplay(unittest.TestCase):
         self.addCleanup(sound_patcher.stop)
 
     @staticmethod
-    def build(*, ghost_active: bool) -> GhostStopWatch:
+    def build() -> GhostStopWatch:
         """
         Build a stopwatch harness with a recording console.
 
@@ -918,13 +667,11 @@ class TestGhostDisplay(unittest.TestCase):
         watch = GhostStopWatch()
         watch.console = RichConsole(record=True, width=120)
         watch.step_width = 0
-        if ghost_active:
-            watch.ghost_splits = ((6_020_000_000,),)
         return watch
 
     def test_step_renders_ghost_segment(self) -> None:
         """A completed ghost step prints the split and delta segment."""
-        watch = self.build(ghost_active=True)
+        watch = self.build()
         with patch('sys.stdout', io.StringIO()):
             watch.print_step(
                 'timer_base', 6_410_000_000, 'Cross',
@@ -937,7 +684,7 @@ class TestGhostDisplay(unittest.TestCase):
 
     def test_first_step_holds_the_delta_column(self) -> None:
         """A step without delta keeps the ghost segment aligned."""
-        watch = self.build(ghost_active=True)
+        watch = self.build()
         watch.step_width = 6
         with patch('sys.stdout', io.StringIO()):
             watch.print_step(
@@ -957,7 +704,7 @@ class TestGhostDisplay(unittest.TestCase):
 
     def test_final_step_renders_verdict(self) -> None:
         """The solved checkpoint appends WIN or LOSS to the delta."""
-        watch = self.build(ghost_active=True)
+        watch = self.build()
         with patch('sys.stdout', io.StringIO()):
             watch.print_step(
                 'timer_base', 5_000_000_000, 'PLL',
@@ -970,7 +717,7 @@ class TestGhostDisplay(unittest.TestCase):
 
     def test_final_step_renders_loss(self) -> None:
         """Finishing behind the ghost prints LOSS."""
-        watch = self.build(ghost_active=True)
+        watch = self.build()
         with patch('sys.stdout', io.StringIO()):
             watch.print_step(
                 'timer_base', 7_000_000_000, 'PLL',
@@ -980,7 +727,7 @@ class TestGhostDisplay(unittest.TestCase):
 
     def test_step_uses_the_overridden_emoji(self) -> None:
         """The ghost marker follows the stopwatch emoji."""
-        watch = self.build(ghost_active=True)
+        watch = self.build()
         watch.ghost_emoji = '📅'
         with patch('sys.stdout', io.StringIO()):
             watch.print_step(
@@ -993,67 +740,16 @@ class TestGhostDisplay(unittest.TestCase):
 
     def test_no_ghost_segment_when_inactive(self) -> None:
         """Without a ghost the step line carries no ghost marker."""
-        watch = self.build(ghost_active=False)
+        watch = self.build()
         with patch('sys.stdout', io.StringIO()):
             watch.print_step('timer_base', 6_410_000_000, 'Cross', htm=6)
         self.assertNotIn('👻', watch.console.export_text())
 
     def test_running_line_carries_no_ghost_segment(self) -> None:
         """The running timer stays free of ghost markup."""
-        watch = self.build(ghost_active=True)
+        watch = self.build()
         with patch('sys.stdout', io.StringIO()):
             watch.print_timer(6_410_000_000, 'timer_base')
         output = watch.console.export_text()
         self.assertIn('06.41', output)
         self.assertNotIn('👻', output)
-
-
-class TestCurrentGhostSplit(unittest.TestCase):
-    """Tests for the positional lookup of a ghost checkpoint."""
-
-    @staticmethod
-    def build() -> GhostStopWatch:
-        """
-        Build a stopwatch racing a two-group ghost.
-
-        Returns:
-            The configured harness.
-
-        """
-        watch = GhostStopWatch()
-        watch.ghost_splits = (
-            (5_490_000_000,),
-            (
-                10_320_000_000, 15_260_000_000,
-                19_230_000_000, 22_550_000_000,
-            ),
-        )
-        return watch
-
-    def test_position_inside_group(self) -> None:
-        """Each checkpoint races the ghost checkpoint at the same rank."""
-        watch = self.build()
-        watch.group_progress = 1
-
-        self.assertEqual(watch.current_ghost_split(0), 10_320_000_000)
-        self.assertEqual(watch.current_ghost_split(3), 22_550_000_000)
-
-    def test_beyond_group_returns_none(self) -> None:
-        """An extra live checkpoint races without a ghost split."""
-        watch = self.build()
-        watch.group_progress = 1
-
-        self.assertIsNone(watch.current_ghost_split(4))
-
-    def test_beyond_groups_returns_none(self) -> None:
-        """A group the ghost never reached yields no split."""
-        watch = self.build()
-        watch.group_progress = 2
-
-        self.assertIsNone(watch.current_ghost_split(0))
-
-    def test_without_ghost_returns_none(self) -> None:
-        """No ghost means no split at all."""
-        watch = GhostStopWatch()
-
-        self.assertIsNone(watch.current_ghost_split(0))

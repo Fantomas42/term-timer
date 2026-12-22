@@ -215,7 +215,9 @@ class SolveScreen(
                     step['delta'] if final or step['index'] else None
                 ),
                 htm=step['htm'],
-                last=final,
+                # Several steps may be left: one verdict is enough
+                last=final and not (step['ghost'] and self.steps),
+                ghost_split=step['ghost'],
             )
             self.previous_style = ''
 

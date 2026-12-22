@@ -2,7 +2,6 @@
 import json
 import tempfile
 import unittest
-from argparse import Namespace
 from datetime import date
 from http import HTTPStatus
 from io import BytesIO
@@ -17,7 +16,7 @@ from bottle import TEMPLATE_PATH
 from bottle import Bottle
 
 from term_timer.constants import TEMPLATES_DIRECTORY
-from term_timer.scripts.commands import daily as daily_mod
+from term_timer.daemon.options import daily_scramble
 from term_timer.server.activity import DailyActivityCalendar
 from term_timer.server.app import Server
 from term_timer.server.views import ScrambleDetailView
@@ -689,24 +688,11 @@ class TestDailyScrambleParity(unittest.TestCase):
 
     def test_parity_with_daily_command(self) -> None:
         """/scramble/3/<date>/1/ regenerates the scramble daily races."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-
         for day in ('2026-09-25', '2026-01-01', '2024-02-29'):
-            with (
-                    self.subTest(day=day),
-                    patch.object(
-                        daily_mod, 'DAILY_DIRECTORY', Path(tmp.name),
-                    ),
-                    patch.object(
-                        daily_mod, 'build_race_timer', return_value=None,
-                    ) as build,
-            ):
-                daily_mod.build_daily_timer(Namespace(cube=3), day)
-
+            with self.subTest(day=day):
                 self.assertEqual(
                     str(ScrambleDetailView(3, day, 1).get_scramble()),
-                    build.call_args.kwargs['scramble'],
+                    daily_scramble(3, day),
                 )
 
 

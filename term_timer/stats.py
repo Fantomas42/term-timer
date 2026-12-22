@@ -8,6 +8,8 @@ from datetime import date
 from functools import cached_property
 from itertools import starmap
 from typing import TYPE_CHECKING
+from typing import Any
+from typing import Self
 from typing import cast
 
 import numpy as np
@@ -1207,7 +1209,7 @@ class SolveStatistics(Statistics):
         return filters.max_time is None or solve.time <= filters.max_time
 
 
-class DailySummary:
+class DailySummary:  # noqa: PLR0904
     """
     Computes the participation summary of daily sessions.
 
@@ -1235,6 +1237,29 @@ class DailySummary:
 
         self.stack = stack
         self.today = today or date.today()  # noqa: DTZ011
+
+    @classmethod
+    def from_days(cls, cube_size: int, days: list[dict[str, Any]],
+                  today: date | None = None) -> Self:
+        """
+        Build the summary of days whose times are known already.
+
+        Args:
+            cube_size: Dimension of the cube.
+            days: The ``date`` of each day and its final ``times``.
+            today: Reference day, defaulting to the current date.
+
+        Returns:
+            The summary.
+
+        """
+        summary = cls(cube_size, [], today)
+        # What is cached is what the solves would have given
+        summary.sessions = {
+            date.fromisoformat(day['date']): day['times'] for day in days
+        }
+
+        return summary
 
     @cached_property
     def sessions(self) -> dict[date, list[int]]:
