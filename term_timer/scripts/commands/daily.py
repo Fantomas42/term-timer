@@ -8,6 +8,7 @@ from term_timer.constants import DAILY_DIRECTORY
 from term_timer.in_out import load_all_daily_solves
 from term_timer.in_out import load_solves
 from term_timer.interface.console import console
+from term_timer.interface.stats import DailySummaryReporter
 from term_timer.scrambler import scrambler
 from term_timer.scripts.commands.session import build_race_timer
 from term_timer.scripts.commands.session import print_scramble_details
@@ -15,7 +16,6 @@ from term_timer.scripts.commands.session import print_scramble_review
 from term_timer.scripts.commands.session import race_header
 from term_timer.scripts.commands.session import run_seeded_race
 from term_timer.solve import Solve
-from term_timer.stats import DailySummaryReporter
 from term_timer.timer import Timer
 
 

@@ -56,7 +56,7 @@ from term_timer.server.views.daily import DailyLocation
 from term_timer.server.views.scramble import DEFAULT_CUBE_SIZE
 from term_timer.server.views.solves import SolveLocation
 from term_timer.server.views.training import TrainingForecastView
-from term_timer.stats import SolveStatisticsReporter
+from term_timer.stats import SolveStatistics
 from term_timer.stats import Statistics
 
 if TYPE_CHECKING:
@@ -582,7 +582,7 @@ class SessionDetailView(View):
         if not solves:
             abort(404, 'No solve to display')
 
-        self.stats = SolveStatisticsReporter(
+        self.stats = SolveStatistics(
             cube, solves,
         )
 

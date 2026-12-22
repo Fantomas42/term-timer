@@ -16,6 +16,7 @@ from term_timer.arguments import get_parser
 from term_timer.config import CubeDevice
 from term_timer.exceptions import CubeDisconnectedError
 from term_timer.interface.console import theme as console_theme
+from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.scripts.commands import session as session_mod
 from term_timer.scripts.commands.session import build_race_timer
 from term_timer.scripts.commands.session import print_scramble_doctor
@@ -23,7 +24,6 @@ from term_timer.scripts.commands.session import print_scramble_review
 from term_timer.scripts.commands.session import race_header
 from term_timer.scripts.commands.session import solve_session
 from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
 from term_timer.tests.test_ghost import SHORT_SCRAMBLE
 from term_timer.tests.test_ghost import make_solve
 from term_timer.timer import Timer

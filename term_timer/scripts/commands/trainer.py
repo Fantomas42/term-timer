@@ -7,8 +7,8 @@ from term_timer.exceptions import SESSION_ERRORS
 from term_timer.exceptions import EmptyCasePoolError
 from term_timer.exceptions import ReplayError
 from term_timer.interface.console import console
+from term_timer.interface.stats import TrainerStatisticsReporter
 from term_timer.scripts.commands.session import solve_session
-from term_timer.stats import TrainerStatistics
 from term_timer.trainer import Trainer
 
 # The replay derives its execution from the reference solution of the
@@ -121,7 +121,7 @@ async def run_trainings(instance: Trainer, options: Namespace) -> int:
             else:
                 break
         if len(instance.session_data) >= 2:
-            TrainerStatistics(
+            TrainerStatisticsReporter(
                 instance.session_data,
                 instance.trainings.cases,
             ).print_summary()

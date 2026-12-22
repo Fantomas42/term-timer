@@ -39,6 +39,7 @@ from typing import TypedDict
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases.case import Case
 
+from term_timer.constants import SolveFlag
 from term_timer.doctor import Diagnostic
 from term_timer.doctor import DoctorFinding
 from term_timer.solve import Solve
@@ -115,9 +116,122 @@ class DoctorReport(TypedDict):
     findings: list[DoctorFinding]
 
 
+class SeriesReport(TypedDict):
+    """A rolling average: where it is, and its best."""
+
+    kind: str
+    size: int
+    value: int
+    best: int
+
+
+class DistributionReport(TypedDict):
+    """How many solves fall in a slice of times, from its edge on."""
+
+    count: int
+    edge: float
+
+
+class SummaryReport(TypedDict):
+    """Figures of a stack of solves."""
+
+    cube_size: int
+    total: int
+    dnf: int
+    time: int
+    mean: int
+    median: int
+    stdev: int
+    best: int
+    worst: int
+    mb3: int | None
+    mw3: int | None
+    series: list[SeriesReport]
+    distribution: list[DistributionReport]
+
+
+class GraphSeriesReport(TypedDict):
+    """A rolling average, solve after solve."""
+
+    kind: str
+    size: int
+    values: list[int | None]
+
+
+class GraphReport(TypedDict):
+    """Times of a stack of solves, and the averages following them."""
+
+    cube_size: int
+    total: int
+    times: list[int]
+    series: list[GraphSeriesReport]
+
+
+class ListedSolve(TypedDict):
+    """A solve found, its moves left out."""
+
+    rank: int
+    session: str
+    id: int
+    date: int
+    time: int
+    final_time: int
+    flag: SolveFlag
+    scramble: str
+    comment: str
+    device: str
+
+
+class ListingReport(TypedDict):
+    """Solves found among a stack."""
+
+    cube_size: int
+    total: int
+    matched: int
+    best: int
+    worst: int
+    solves: list[ListedSolve]
+
+
+class SessionReport(TypedDict):
+    """What an index tells of a session."""
+
+    cube_size: int
+    name: str
+    total: int
+    advanced: int
+    last: int
+    best: int
+
+
+class CaseReport(TypedDict):
+    """Statistics of a case, named rather than carried."""
+
+    case: str
+    count: int
+    frequency: float
+    probability: float
+    recognition: float
+    execution: float
+    time: float
+    ao5: int | None
+    ao12: int | None
+    qtm: float
+    tps: float
+    etps: float
+
+
+class CfopReport(TypedDict):
+    """Statistics of the cases of a stack of solves, by step."""
+
+    analysed: int
+    mean: float
+    cases: dict[str, list[CaseReport]]
+
+
 @dataclass
 class ListingFilters:
-    """Filter parameters for solve listing."""
+    """Filter parameters for solve listing, times in nanoseconds."""
 
     with_comments: bool = False
     without_comments: bool = False
@@ -128,8 +242,8 @@ class ListingFilters:
     no_penalty: bool = False
     search_comment: str | None = None
     search_scramble: str | None = None
-    min_time: float | None = None
-    max_time: float | None = None
+    min_time: int | None = None
+    max_time: int | None = None
 
 
 @dataclass

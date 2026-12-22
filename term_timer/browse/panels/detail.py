@@ -9,8 +9,8 @@ from textual.widgets import Static
 from term_timer.config import CUBE_METHOD
 from term_timer.config import DISPLAY_CONFIG
 from term_timer.interface.console import console
+from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
 
 
 class DetailPanel(VerticalScroll):

@@ -3,10 +3,23 @@ from argparse import Namespace
 
 from term_timer.aggregator import SolvesMethodAggregator
 from term_timer.annotations import ListingFilters
+from term_timer.constants import SECOND
 from term_timer.in_out import load_all_solves
 from term_timer.interface.console import console
+from term_timer.interface.stats import SolveStatisticsReporter
+from term_timer.interface.stats import StatisticsPrinter
 from term_timer.interface.terminal import Terminal
-from term_timer.stats import SolveStatisticsReporter
+
+
+def nanoseconds(seconds: float | None) -> int | None:
+    """
+    Convert a time of the command line.
+
+    Returns:
+        The time in nanoseconds, None when it is not given.
+
+    """
+    return None if seconds is None else int(seconds * SECOND)
 
 
 def tools(command: str, options: Namespace) -> int:
@@ -50,10 +63,12 @@ def tools(command: str, options: Namespace) -> int:
             no_penalty=options.no_penalty,
             search_comment=options.search_comment,
             search_scramble=options.search_scramble,
-            min_time=options.min_time,
-            max_time=options.max_time,
+            min_time=nanoseconds(options.min_time),
+            max_time=nanoseconds(options.max_time),
         )
-        session_stats.listing(options.count, options.sort, filters)
+        StatisticsPrinter.listing(session_stats.listing_report(
+            options.count, options.sort, filters,
+        ))
 
     if command == 'stats':
         session_stats.print_summary('Global ', show_title=True)
@@ -64,11 +79,11 @@ def tools(command: str, options: Namespace) -> int:
     if command == 'cfop':
         console.print('Aggregating cases...', end='')
 
-        analyses = SolvesMethodAggregator('cfop', stack, full=False).results
+        analyses = SolvesMethodAggregator('cfop', stack, full=False).report()
 
         Terminal.clear_line(full=False)
 
-        session_stats.cfop(
+        StatisticsPrinter.cfop(
             analyses,
             oll_only=options.oll,
             pll_only=options.pll,

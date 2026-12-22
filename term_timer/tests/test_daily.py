@@ -12,14 +12,14 @@ from unittest.mock import patch
 from rich.console import Console as RichConsole
 from rich.theme import Theme
 
-from term_timer import stats as stats_mod
 from term_timer.arguments import get_parser
 from term_timer.in_out import save_solves
+from term_timer.interface import stats as stats_mod
 from term_timer.interface.console import theme as console_theme
+from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.scripts.commands import daily as daily_mod
 from term_timer.scripts.commands import session as session_mod
 from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
 from term_timer.timer import Timer
 
 SHORT_SCRAMBLE = "L2 D' L' F' L'"

@@ -11,7 +11,7 @@ from cubing_algs.parsing import parse_moves
 
 from term_timer.constants import COMMANDS
 from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
+from term_timer.stats import SolveStatistics
 from term_timer.tests.test_ghost import make_solve
 from term_timer.timer import Timer
 
@@ -128,7 +128,7 @@ class TestProjectionLine(unittest.TestCase):
     """Tests for the next-solve average projection display."""
 
     @staticmethod
-    def stats(seconds: list[float]) -> SolveStatisticsReporter:
+    def stats(seconds: list[float]) -> SolveStatistics:
         """
         Build a statistics reporter from a list of times in seconds.
 
@@ -140,10 +140,10 @@ class TestProjectionLine(unittest.TestCase):
             Solve(0, int(s * SECOND), '', cube_size=3)
             for s in seconds
         ]
-        return SolveStatisticsReporter(3, stack)
+        return SolveStatistics(3, stack)
 
     @staticmethod
-    def render(stats: SolveStatisticsReporter) -> str:
+    def render(stats: SolveStatistics) -> str:
         """
         Capture the console output of projection_line.
 

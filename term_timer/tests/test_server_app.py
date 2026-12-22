@@ -27,7 +27,7 @@ from term_timer.server.views import SolveUpdateFlagView
 from term_timer.server.views.base import View
 from term_timer.server.views.solves import SolveLocation
 from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
+from term_timer.stats import SolveStatistics
 from term_timer.tests.test_server_scramble import WSGIClient
 
 
@@ -304,7 +304,7 @@ class TestSessionDetailView(unittest.TestCase):
     """Tests for SessionDetailView class."""
 
     @patch('term_timer.server.views.sessions.SolvesMethodAggregator')
-    @patch('term_timer.server.views.sessions.SolveStatisticsReporter')
+    @patch('term_timer.server.views.sessions.SolveStatistics')
     @patch('term_timer.server.views.sessions.load_all_solves')
     def test_session_detail_view_initialization(
             self, mock_load_solves: Mock, _mock_stats_reporter: Mock,
@@ -328,7 +328,7 @@ class TestSessionDetailView(unittest.TestCase):
 
     @staticmethod
     @patch('term_timer.server.views.sessions.SolvesMethodAggregator')
-    @patch('term_timer.server.views.sessions.SolveStatisticsReporter')
+    @patch('term_timer.server.views.sessions.SolveStatistics')
     @patch('term_timer.server.views.sessions.load_all_solves')
     def test_session_detail_view_all_session(
             mock_load_solves: Mock, _mock_stats_reporter: Mock,
@@ -366,7 +366,7 @@ class TestSessionDetailView(unittest.TestCase):
         mock_abort.assert_called_once_with(404, 'No solve to display')
 
     @patch('term_timer.server.views.sessions.SolvesMethodAggregator')
-    @patch('term_timer.server.views.sessions.SolveStatisticsReporter')
+    @patch('term_timer.server.views.sessions.SolveStatistics')
     @patch('term_timer.server.views.sessions.load_all_solves')
     def test_session_detail_view_step_case_filtering(
             self, mock_load_solves: Mock, _mock_stats_reporter: Mock,
@@ -394,7 +394,7 @@ class TestSessionDetailView(unittest.TestCase):
         with (
             patch('term_timer.server.views.sessions.load_all_solves'),
             patch('term_timer.server.views.sessions.SolvesMethodAggregator'),
-            patch('term_timer.server.views.sessions.SolveStatisticsReporter'),
+            patch('term_timer.server.views.sessions.SolveStatistics'),
         ):
             view = SessionDetailView.__new__(SessionDetailView)
             view.stats = Mock()
@@ -418,7 +418,7 @@ class TestSessionDetailView(unittest.TestCase):
         with (
             patch('term_timer.server.views.sessions.load_all_solves'),
             patch('term_timer.server.views.sessions.SolvesMethodAggregator'),
-            patch('term_timer.server.views.sessions.SolveStatisticsReporter'),
+            patch('term_timer.server.views.sessions.SolveStatistics'),
         ):
             view = SessionDetailView.__new__(SessionDetailView)
             view.stats = Mock()
@@ -446,7 +446,7 @@ class TestSessionDetailView(unittest.TestCase):
         with (
             patch('term_timer.server.views.sessions.load_all_solves'),
             patch('term_timer.server.views.sessions.SolvesMethodAggregator'),
-            patch('term_timer.server.views.sessions.SolveStatisticsReporter'),
+            patch('term_timer.server.views.sessions.SolveStatistics'),
         ):
             view = SessionDetailView.__new__(SessionDetailView)
             view.stats = Mock()
@@ -802,7 +802,7 @@ class TestComputeTrend(unittest.TestCase):
             for i in range(12)
         ]
         self.view = object.__new__(SessionDetailView)
-        self.view.stats = SolveStatisticsReporter(3, solves)
+        self.view.stats = SolveStatistics(3, solves)
 
     def test_only_returns_series_with_enough_solves(self) -> None:
         """Series whose size exceeds the total are dropped."""

@@ -15,8 +15,8 @@ from term_timer.formatter import format_time
 from term_timer.interface import SolveInterface
 from term_timer.interface.console import console
 from term_timer.interface.doctor import DoctorReporter
+from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
 from term_timer.timer import Timer
 from term_timer.wakelock import keep_awake
 

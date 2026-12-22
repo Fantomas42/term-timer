@@ -11,9 +11,9 @@ from term_timer.config import TIMER_CONFIG
 from term_timer.config import TRAINER_STEP
 from term_timer.driller import Driller
 from term_timer.in_out import load_solves
-from term_timer.stats import DrillStatistics
-from term_timer.stats import SolveStatisticsReporter
-from term_timer.stats import TrainerStatistics
+from term_timer.interface.stats import DrillStatisticsReporter
+from term_timer.interface.stats import SolveStatisticsReporter
+from term_timer.interface.stats import TrainerStatisticsReporter
 from term_timer.timer import Timer
 from term_timer.trainer import Trainer
 
@@ -298,12 +298,12 @@ def show_instance_stats(instance: Timer | Trainer | Driller) -> None:
                 instance.stack_done,
             ).print_summary('Session ')
     elif isinstance(instance, Trainer) and len(instance.session_data) >= 2:
-        TrainerStatistics(
+        TrainerStatisticsReporter(
             instance.session_data,
             instance.trainings.cases,
         ).print_summary()
     elif isinstance(instance, Driller) and len(instance.rep_times) >= 2:
-        DrillStatistics(
+        DrillStatisticsReporter(
             instance.rep_times,
             instance.rep_tps,
             instance.rep_fluencies,

@@ -5,8 +5,8 @@ from term_timer.aggregator import SolvesDoctorAggregator
 from term_timer.constants import DOCTOR_SESSION_BASELINE_MIN
 from term_timer.interface.console import console
 from term_timer.interface.doctor import DoctorReporter
+from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
 
 
 def print_session_doctor(

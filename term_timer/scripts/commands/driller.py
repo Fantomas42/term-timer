@@ -6,8 +6,8 @@ from argparse import Namespace
 from term_timer.driller import Driller
 from term_timer.exceptions import SESSION_ERRORS
 from term_timer.interface.console import console
+from term_timer.interface.stats import DrillStatisticsReporter
 from term_timer.scripts.commands.session import solve_session
-from term_timer.stats import DrillStatistics
 
 
 async def driller(options: Namespace) -> int:
@@ -58,7 +58,7 @@ async def driller(options: Namespace) -> int:
                 break
 
         if len(instance.rep_times) >= 2:
-            DrillStatistics(
+            DrillStatisticsReporter(
                 instance.rep_times,
                 instance.rep_tps,
                 instance.rep_fluencies,

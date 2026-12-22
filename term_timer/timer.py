@@ -24,7 +24,7 @@ from term_timer.publisher import SCRAMBLE_TOPIC
 from term_timer.publisher import SOLVE_TOPIC
 from term_timer.scrambler import scrambler
 from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
+from term_timer.stats import SolveStatistics
 
 logger = logging.getLogger(__name__)
 
@@ -283,11 +283,11 @@ class Timer(SolveReporter, SolveInterface):
 
     def solve_line(self, solve: Solve) -> None:
         """Display solve results, statistics, and record achievements."""
-        old_stats = SolveStatisticsReporter(self.cube_size, self.stack)
+        old_stats = SolveStatistics(self.cube_size, self.stack)
 
         self.stack_done.append(solve)
         self.stack = [*self.stack, solve]
-        new_stats = SolveStatisticsReporter(self.cube_size, self.stack)
+        new_stats = SolveStatistics(self.cube_size, self.stack)
 
         if solve.flag == DNF:
             SOUND_PLAYER.solve_failed()
@@ -325,7 +325,7 @@ class Timer(SolveReporter, SolveInterface):
 
         self.projection_line(new_stats)
 
-    def projection_line(self, stats: SolveStatisticsReporter) -> None:
+    def projection_line(self, stats: SolveStatistics) -> None:
         """
         Display next-solve average projections.
 

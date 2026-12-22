@@ -6,7 +6,7 @@ from typing import Final
 
 from term_timer import config
 from term_timer.stats import TARGET_ALWAYS
-from term_timer.stats import SolveStatisticsReporter
+from term_timer.stats import SolveStatistics
 
 if TYPE_CHECKING:
     from term_timer.solve import Solve
@@ -33,7 +33,7 @@ def known(value: int) -> int | None:
 
 
 def projection(
-        stats: SolveStatisticsReporter, size: int,
+        stats: SolveStatistics, size: int,
 ) -> dict[str, Any] | None:
     """
     Tell what the next solve can do to an average.
@@ -81,7 +81,7 @@ def stats_report(cube_size: int, solves: list['Solve']) -> dict[str, Any]:
             'delta': None, 'series': [], 'projections': [],
         }
 
-    stats = SolveStatisticsReporter(cube_size, solves)
+    stats = SolveStatistics(cube_size, solves)
 
     return {
         'count': stats.total,
@@ -128,8 +128,8 @@ def broken_records(
     if not before:
         return []
 
-    former = SolveStatisticsReporter(cube_size, before)
-    latter = SolveStatisticsReporter(cube_size, after)
+    former = SolveStatistics(cube_size, before)
+    latter = SolveStatistics(cube_size, after)
     records = []
 
     if latter.best < former.best:

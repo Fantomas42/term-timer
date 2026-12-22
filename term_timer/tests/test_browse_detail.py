@@ -7,8 +7,8 @@ from rich.text import Text
 from term_timer.browse.panels.detail import DetailPanel
 from term_timer.constants import SECOND
 from term_timer.interface.console import console
+from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
 
 
 class TestRenderDetail(unittest.TestCase):

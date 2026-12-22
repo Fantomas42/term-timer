@@ -12,11 +12,11 @@ from unittest.mock import patch
 from rich.console import Console as RichConsole
 from rich.theme import Theme
 
-from term_timer import stats as stats_mod
 from term_timer.arguments import get_parser
 from term_timer.formatter import format_ghost_delta
 from term_timer.in_out import save_solves
 from term_timer.in_out import scramble_to_key
+from term_timer.interface import stats as stats_mod
 from term_timer.interface.console import theme as console_theme
 from term_timer.interface.sounds import STEP_AHEAD_FUNDAMENTAL
 from term_timer.interface.sounds import STEP_BEHIND_FUNDAMENTAL
