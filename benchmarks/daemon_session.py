@@ -1,0 +1,454 @@
+"""
+Benchmark of the daemon, end to end and between real processes.
+
+The recorded solve of ``replay.json`` is played by a client against a
+daemon of its own, in a throwaway home holding a large session, while an
+observer in a third process dates what it receives. Measured at once, in
+three independent runs:
+
+- **pace**: the solve at the speed it was recorded, with a gyroscope
+  talking at 50 Hz next to it. The time saved must be the recorded one;
+- **rush**: solves ten times faster, one after the other, for enough
+  moves to speak of a 99th centile;
+- **losses**: a client killed in front of the decision, then a daemon
+  killed just after a result. No solve may be missing.
+
+The latency goes from the sending of a move to the reception of its
+event by the observer. The decision is the first event the engine made
+of that move: progress of the scramble, start, step or stop. Every
+process reads the same monotonic clock, that Linux shares.
+
+    python -m benchmarks.daemon_session
+
+It lasts about half a minute, and exits with 1 when a proof fails.
+"""
+import argparse
+import asyncio
+import json
+import os
+import signal
+import statistics
+import subprocess  # noqa: S404
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
+
+from benchmarks.harness import ORIENTATION
+from benchmarks.harness import REPLAY
+from benchmarks.harness import SCRAMBLE
+from benchmarks.harness import SOLUTION
+from term_timer.client.connection import DaemonClient
+from term_timer.client.launcher import DaemonLauncher
+from term_timer.config import DEFAULT_CONFIG
+from term_timer.protocol.discovery import DaemonLock
+from term_timer.protocol.discovery import read_address
+from term_timer.protocol.frames import ProtocolError
+
+MS = 1_000_000
+
+# Solves of the session before the benchmark: 900 KB of file, a little
+# over the largest real one
+HISTORY = 1200
+
+RUSH_SPEED = 10
+
+RUSH_SOLVES = 11
+
+GYRO_PERIOD = 0.02
+
+# The promise of the plan, from a move to its event
+LATENCY_LIMIT = 5.0
+
+# First events the engine may make of a move
+DECISIONS = frozenset({
+    'session.progress', 'session.state', 'session.step',
+})
+
+RECORDED_TIME = SOLUTION[-1][1] * MS
+
+# A unit nobody installs: the daemons of the benchmark are plain processes
+UNIT = 'term-timer-benchmark.service'
+
+
+def build_home(root: Path) -> Path:
+    """
+    Make a home with a configuration and a large session.
+
+    Returns:
+        The home.
+
+    """
+    home = Path(tempfile.mkdtemp(dir=root))
+    (home / 'config.toml').write_text(DEFAULT_CONFIG, 'utf-8')
+    solves = home / 'solves'
+    solves.mkdir()
+    (solves / '3x3x3.json').write_text(json.dumps([
+        {
+            'date': 1_700_000_000 + index * 60,
+            'time': RECORDED_TIME + (index * 7919 % 9000) * MS,
+            'scramble': SCRAMBLE,
+            'timer': 'Term-Timer',
+            'device': REPLAY['device']['name'],
+            'moves': ' '.join(f'{ move }@{ ms }' for move, ms in SOLUTION),
+        }
+        for index in range(HISTORY)
+    ], indent=1), 'utf-8')
+
+    return home
+
+
+def saved_solves(home: Path) -> list[dict[str, Any]]:
+    """
+    Read the solves added to the history.
+
+    Returns:
+        The solves, as they are stored.
+
+    """
+    content = (home / 'solves' / '3x3x3.json').read_text('utf-8')
+    solves: list[dict[str, Any]] = json.loads(content)
+
+    return solves[HISTORY:]
+
+
+def resident_memory(home: Path) -> float:
+    """
+    Weigh a daemon.
+
+    Returns:
+        Its resident memory, in megabytes.
+
+    """
+    address = read_address(home)
+    status = Path(f'/proc/{ address.pid if address else 0 }/status')
+
+    return next(
+        int(line.split()[1]) / 1024
+        for line in status.read_text('utf-8').splitlines()
+        if line.startswith('VmRSS')
+    )
+
+
+async def open_cube(client: DaemonClient) -> str:
+    """
+    Open a session on a solved cube.
+
+    Returns:
+        The identifier of the session.
+
+    """
+    sid = (await client.request(
+        'session.open', kind='solve',
+        options={'scramble': SCRAMBLE, 'orientation': ORIENTATION},
+    ))['sid']
+    await client.request(
+        'source.attach', device=REPLAY['device'],
+        facelets=SOLVED_FACELETS_3x3x3,
+    )
+
+    return str(sid)
+
+
+async def solve(client: DaemonClient, speed: float, base: int) -> None:
+    """Scramble and solve the cube, at the pace of the recording."""
+    turns = [
+        (turn, 100)
+        for move in SCRAMBLE.split()
+        for turn in ([move[0]] * 2 if move.endswith('2') else [move])
+    ]
+    clock = base
+    for move, gap in turns:
+        clock += gap * MS
+        await client.send(
+            'cube.move', move=move, clock=clock, serial=None,
+            sent=time.monotonic_ns(),
+        )
+        await asyncio.sleep(gap / 1000 / speed)
+
+    clock += 1000 * MS
+    started = time.monotonic()
+    for move, elapsed in SOLUTION:
+        await asyncio.sleep(
+            max(0, started + elapsed / 1000 / speed - time.monotonic()),
+        )
+        await client.send(
+            'cube.move', move=move, clock=clock + elapsed * MS,
+            serial=None, sent=time.monotonic_ns(),
+        )
+
+    await client.wait_for('session.state', state='saving')
+
+
+async def talk(client: DaemonClient) -> None:
+    """Send the orientation of the cube, as a real one does."""
+    while True:
+        await client.send(
+            'cube.gyro', quaternion=[0.1, 0.2, 0.3, 0.9], velocity=[1, 2, 3],
+        )
+        await asyncio.sleep(GYRO_PERIOD)
+
+
+async def play(home: Path, speed: float, solves: int, *, gyro: bool) -> None:
+    """Play solves in one session, and keep them all."""
+    async with DaemonClient('benchmark', home=home) as client:
+        await open_cube(client)
+        talking = asyncio.create_task(talk(client)) if gyro else None
+
+        for index in range(solves):
+            await solve(client, speed, index * 100_000 * MS)
+            await client.request(
+                'attempt.settle', verdict='save',
+                then='close' if index == solves - 1 else 'next',
+            )
+        if talking is not None:
+            talking.cancel()
+
+
+async def observe(home: Path) -> None:
+    """Date the events, up to the end of the session (child process)."""
+    moves: list[float] = []
+    decisions: list[float] = []
+    stops: list[float] = []
+
+    async with DaemonClient(
+            'observer', ('cube.', 'session.'), home=home,
+    ) as client:
+        print('ready', flush=True)  # noqa: T201
+        sent = 0
+        waiting = False
+        while (event := await client.events.get()) is not None:
+            delay = (time.monotonic_ns() - sent) / MS
+            topic, data = event['topic'], event['data']
+            if topic == 'cube.move':
+                sent = data['sent']
+                moves.append((time.monotonic_ns() - sent) / MS)
+                waiting = True
+            elif topic == 'session.end':
+                break
+            elif waiting and topic in DECISIONS:
+                decisions.append(delay)
+                waiting = False
+
+            if data.get('state') == 'stop':
+                stops.append(delay)
+
+    print(json.dumps({  # noqa: T201
+        'moves': moves, 'decisions': decisions, 'stops': stops,
+    }))
+
+
+async def measure(
+        root: Path, speed: float, solves: int, *, gyro: bool,
+) -> dict[str, Any]:
+    """
+    Play solves against a daemon, watched by an observer.
+
+    Returns:
+        The latencies in milliseconds, and the solves saved.
+
+    """
+    home = build_home(root)
+    launcher = DaemonLauncher(home, UNIT)
+    started = time.monotonic()
+    await launcher.start()
+    startup = (time.monotonic() - started) * 1000
+
+    observer = await asyncio.create_subprocess_exec(
+        sys.executable, '-m', 'benchmarks.daemon_session',
+        '--observe', str(home),
+        stdout=subprocess.PIPE,
+    )
+    assert observer.stdout is not None  # noqa: S101
+    await observer.stdout.readline()
+
+    await play(home, speed, solves, gyro=gyro)
+    output, _ = await observer.communicate()
+    memory = resident_memory(home)
+    await launcher.stop()
+
+    return {
+        **json.loads(output),
+        'startup': startup,
+        'memory': memory,
+        'solves': saved_solves(home),
+    }
+
+
+async def wait_in_front(home: Path) -> None:
+    """Solve, then wait to be killed (child process)."""
+    async with DaemonClient('victim', home=home) as client:
+        sid = await open_cube(client)
+        await solve(client, 100, 0)
+        print(sid, flush=True)  # noqa: T201
+        await asyncio.sleep(60)
+
+
+async def lose(root: Path) -> dict[str, bool]:
+    """
+    Kill a client in front of its decision, then a daemon.
+
+    Returns:
+        What was proven.
+
+    """
+    home = build_home(root)
+    launcher = DaemonLauncher(home, UNIT)
+    await launcher.start()
+
+    victim = await asyncio.create_subprocess_exec(
+        sys.executable, '-m', 'benchmarks.daemon_session',
+        '--victim', str(home),
+        stdout=subprocess.PIPE,
+    )
+    assert victim.stdout is not None  # noqa: S101
+    sid = (await victim.stdout.readline()).decode().strip()
+    written = len(saved_solves(home)) == 1
+    victim.kill()
+    await victim.wait()
+
+    async with DaemonClient('survivor', home=home) as client:
+        snapshot = client.welcome['sessions'][0]['snapshot']
+        found = (
+            snapshot['session.state']['state'] == 'saving'
+            and snapshot['session.result']['time'] == RECORDED_TIME
+        )
+        while True:
+            try:
+                await client.request('session.pilot', sid=sid)
+                break
+            except ProtocolError:
+                await asyncio.sleep(0.001)
+        await client.request('attempt.settle', verdict='save', then='close')
+    settled = len(saved_solves(home)) == 1
+
+    async with DaemonClient('last', home=home) as client:
+        await open_cube(client)
+        await solve(client, 100, 0)
+        address = read_address(home)
+        os.kill(address.pid if address else 0, signal.SIGKILL)
+        while await client.events.get() is not None:
+            pass
+    while not DaemonLock(home).free:  # noqa: ASYNC110
+        await asyncio.sleep(0.01)
+    survived = len(saved_solves(home)) == 2
+
+    again = DaemonClient('again', home=home)
+    await launcher.connect(again)
+    await again.request('session.open')
+    counted = (await again.wait_for('session.stats'))['count'] == HISTORY + 2
+    await again.close()
+    await launcher.stop(force=True)
+
+    return {
+        'solve written before the decision': written,
+        'session found again after the kill': found,
+        'solve settled by another client': settled,
+        'solve kept by a daemon killed': survived,
+        'session read by the next daemon': counted,
+    }
+
+
+def centile(values: list[float], rank: float) -> float:
+    """
+    Read a centile.
+
+    Returns:
+        The value under which that share of the values are.
+
+    """
+    ordered = sorted(values)
+
+    return ordered[min(int(len(ordered) * rank), len(ordered) - 1)]
+
+
+def show(name: str, values: list[float]) -> None:
+    """Print the spread of a latency."""
+    print(  # noqa: T201
+        f'  { name.ljust(22) } { len(values):5d}'
+        f'   p50 { statistics.median(values):6.2f}'
+        f'   p99 { centile(values, 0.99):6.2f}'
+        f'   max { max(values):6.2f} ms',
+    )
+
+
+async def run() -> bool:
+    """
+    Run everything at once, and print what comes out.
+
+    Returns:
+        True when every proof holds.
+
+    """
+    proofs: dict[str, bool] = {}
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        pace, rush, losses = await asyncio.gather(
+            measure(root, 1, 1, gyro=True),
+            measure(root, RUSH_SPEED, RUSH_SOLVES, gyro=False),
+            lose(root),
+        )
+
+    expected = {
+        'time': RECORDED_TIME,
+        'scramble': SCRAMBLE,
+        'moves': ' '.join(f'{ move }@{ ms }' for move, ms in SOLUTION),
+    }
+    for name, result, count in (
+            ('pace', pace, 1), ('rush', rush, RUSH_SOLVES),
+    ):
+        print(  # noqa: T201
+            f'{ name }: daemon up in { result["startup"]:.0f} ms, '
+            f'{ result["memory"]:.0f} MB',
+        )
+        show('move to its event', result['moves'])
+        show('move to its decision', result['decisions'])
+        show('last move to the stop', result['stops'])
+
+        proofs[f'{ name }: { count } solve(s) as recorded'] = (
+            len(result['solves']) == count and all(
+                {key: solve[key] for key in expected} == expected
+                and 'flag' not in solve for solve in result['solves']
+            )
+        )
+        proofs[f'{ name }: p99 under { LATENCY_LIMIT } ms'] = max(
+            centile(result['moves'], 0.99),
+            centile(result['decisions'], 0.99),
+        ) < LATENCY_LIMIT
+
+    proofs.update(losses)
+    for name, proven in proofs.items():
+        print('✅' if proven else '❌', name)  # noqa: T201
+
+    return all(proofs.values())
+
+
+def main() -> int:
+    """
+    Run the benchmark, or one of its child processes.
+
+    Returns:
+        The exit code.
+
+    """
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[1])
+    parser.add_argument('--observe', type=Path, help=argparse.SUPPRESS)
+    parser.add_argument('--victim', type=Path, help=argparse.SUPPRESS)
+    options = parser.parse_args()
+
+    if options.observe:
+        asyncio.run(observe(options.observe))
+        return 0
+    if options.victim:
+        asyncio.run(wait_in_front(options.victim))
+        return 0
+
+    return 0 if asyncio.run(run()) else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

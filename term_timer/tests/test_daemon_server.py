@@ -1,6 +1,7 @@
 """Tests for the daemon, on real connections."""
 import asyncio
 import json
+import re
 import tempfile
 import unittest
 from collections.abc import Awaitable
@@ -28,6 +29,9 @@ from term_timer.daemon.settings import SettingsReader
 from term_timer.in_out import load_solves
 from term_timer.protocol.discovery import read_address
 from term_timer.protocol.frames import ProtocolError
+from term_timer.tests.test_engine_replay import REPLAY_PATH
+from term_timer.tests.test_engine_replay import SESSION
+from term_timer.tests.test_engine_replay import FormerSession
 
 MS = 1_000_000
 
@@ -510,6 +514,48 @@ class TestSessions(ServerTestCase):
                 self.assertEqual(data['hardware_name'], '\ud83d')
 
         self.serve(scenario)
+
+
+class TestSameSolve(ServerTestCase):
+    """The daemon writes the file version 1 writes."""
+
+    def test_recorded_solve(self) -> None:
+        """The solve of the benchmarks, through a real connection."""
+        former = self.home / 'v1'
+        former.mkdir()
+        replay = json.loads(REPLAY_PATH.read_text('utf-8'))
+        session = FormerSession(replay, former)
+        asyncio.run(session.play())
+
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                await term.request('session.open', options={
+                    'session': SESSION,
+                    'scramble': replay['solves'][0]['scramble'],
+                })
+                await term.request(
+                    'source.attach', device=replay['device'],
+                    facelets=SOLVED_FACELETS_3x3x3,
+                )
+                for event in session.events:
+                    await term.send(
+                        'cube.move', move=event['move'],
+                        clock=event['clock'], serial=event.get('serial'),
+                    )
+                # Settled by the gesture of the recording
+                await term.wait_for('session.solve')
+
+        self.serve(scenario)
+
+        name = f'3x3x3-{ SESSION }.json'
+        written = [
+            (directory / name).read_text('utf-8')
+            for directory in (former, self.solves_directory)
+        ]
+        # The second it was solved at is the only difference
+        date = re.compile(r'"date": \d+')
+        self.assertEqual(*(date.sub('', content) for content in written))
+        self.assertEqual(json.loads(written[1])[0]['time'], 27_300_000_000)
 
 
 class TestLosses(ServerTestCase):

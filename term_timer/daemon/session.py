@@ -413,7 +413,7 @@ class HostedSession:  # noqa: PLR0904
 
         if topic == ROTATION_TOPIC:
             rotation = data.matching('move', CUBE_ROTATION_RE)
-            self.tell(Event(topic, data.data), origin=cid)
+            await self.relay(cid, topic, data)
             await self.act(lambda: self.engine.rotation(rotation, clock))
             return
 
@@ -422,10 +422,25 @@ class HostedSession:  # noqa: PLR0904
             None if data.data.get('serial') is None
             else data.integer('serial', minimum=0)
         )
-        self.tell(Event(topic, data.data), origin=cid)
+        await self.relay(cid, topic, data)
         await self.act(lambda: self.engine.move(
             move, clock, serial=serial, arrival=arrival,
         ))
+
+    async def relay(self, cid: str, topic: str, data: Fields) -> None:
+        """
+        Pass a move on, ahead of what the engine makes of it.
+
+        Args:
+            cid: The client.
+            topic: What it saw.
+            data: What it says of it.
+
+        """
+        self.tell(Event(topic, data.data), origin=cid)
+        # The senders get their turn: whoever draws the cube does not
+        # wait for the scramble to be compared
+        await asyncio.sleep(0)
 
     # The engine, and what it demands
 
