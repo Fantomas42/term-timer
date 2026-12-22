@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from cubing_algs.annotations import CubeOrientation
 
     from term_timer.constants import SolveFlag
+    from term_timer.solve import SolveData
 
 FLAGS: Final[dict[Verdict, 'SolveFlag']] = {
     Verdict.DNF: DNF,
@@ -550,6 +551,7 @@ class SessionEngine:  # noqa: PLR0904
             extras: list[Event],
             *,
             saved: bool,
+            solve: 'SolveData | None' = None,
     ) -> list[Event]:
         """
         Answer ``Keep``.
@@ -558,6 +560,8 @@ class SessionEngine:  # noqa: PLR0904
             extras: What the host has to say of the attempt, told after
                 its result and before the decision.
             saved: Whether the attempt is written.
+            solve: The attempt as it is stored, when the clients may
+                see its moves.
 
         Returns:
             The result, then the wait for a decision, or the next
@@ -573,6 +577,7 @@ class SessionEngine:  # noqa: PLR0904
                 'time': result.time,
                 'flag': result.flag,
                 'saved': saved,
+                **({} if solve is None else {'solve': solve}),
             }),
             *extras,
         ]

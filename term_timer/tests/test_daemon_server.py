@@ -278,6 +278,9 @@ class TestSessions(ServerTestCase):
                 await term.wait_for('session.state', state='scrambled')
                 await turn(term, SOLUTION, 1000 * MS)
                 result = await term.wait_for('session.result')
+                self.assertEqual(
+                    result.pop('solve')['moves'], "U@0 R@100 U'@200 R'@300",
+                )
                 self.assertEqual(result, {
                     'counter': 1, 'time': 300 * MS,
                     'flag': '', 'saved': True,
@@ -721,6 +724,50 @@ class TestLosses(ServerTestCase):
             'client': {'name': 'deaf'}, 'topics': topics,
         }))
         await connection.recv()
+
+
+class TestQueries(ServerTestCase):
+    """What is asked outside any session."""
+
+    def test_solves(self) -> None:
+        """The solves come as they are stored, page by page."""
+        stored = [
+            {'date': rank, 'time': rank * MS, 'scramble': 'R U'}
+            for rank in range(1, 6)
+        ]
+        (self.solves_directory / '3x3x3-soir.json').write_text(
+            json.dumps(stored), 'utf-8',
+        )
+        (self.solves_directory / '2x2x2.json').write_text('{', 'utf-8')
+
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                self.assertEqual(
+                    await term.request('solves.list', session='soir'),
+                    {'total': 5, 'solves': stored},
+                )
+                self.assertEqual(
+                    await term.request(
+                        'solves.list', session='soir', offset=3, limit=1,
+                    ),
+                    {'total': 5, 'solves': stored[3:4]},
+                )
+                self.assertEqual(
+                    await term.request('solves.list'),
+                    {'total': 0, 'solves': []},
+                )
+                for args, code in (
+                        ({'session': '../secret'}, 'bad_request'),
+                        ({'limit': 0}, 'bad_request'),
+                        ({'cube_size': 2}, 'storage_failed'),
+                ):
+                    with self.subTest(args), self.assertRaises(
+                            ProtocolError,
+                    ) as refusal:
+                        await term.request('solves.list', **args)
+                    self.assertEqual(refusal.exception.code, code)
+
+        self.serve(scenario)
 
 
 class TestDaemonCommands(ServerTestCase):

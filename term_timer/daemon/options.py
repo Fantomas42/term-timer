@@ -85,12 +85,14 @@ class SessionRequest:
 
     Attributes:
         name: Name of the session, empty for the default one.
+        asked: Name the client gave, before it was completed.
         rules: What the engine needs to know.
         draw: How the scrambles are drawn.
 
     """
 
     name: str
+    asked: str
     rules: SessionOptions
     draw: DrawOptions
 
@@ -106,6 +108,8 @@ class SessionRequest:
             'orientation': rules.orientation,
             'show_steps': rules.show_steps,
         }
+        if self.asked:
+            options['session'] = self.asked
         options.update({
             name: value for name in (
                 'scramble', 'seed', 'iterations',
@@ -114,6 +118,27 @@ class SessionRequest:
         })
 
         return options
+
+
+def session_name(name: str) -> str:
+    """
+    Refuse a name that cannot be the one of a file.
+
+    Args:
+        name: The whole name.
+
+    Returns:
+        The same name.
+
+    Raises:
+        BadRequestError: It reaches out of the directory, or is hidden.
+
+    """
+    if not SESSION_NAME_RE.fullmatch(name):
+        msg = f'No session can be named { name[:120]!r }'
+        raise BadRequestError(msg)
+
+    return name
 
 
 def check_scramble(scramble: str, cube_size: int) -> None:
@@ -186,14 +211,13 @@ def read_request(options: Fields, settings: 'Settings') -> SessionRequest:
     for scramble in filter(None, (draw.scramble, *draw.scrambles)):
         check_scramble(scramble, cube_size)
 
-    parts = [options.text('session', ''), *draw.suffixes]
-    name = '-'.join(part for part in parts if part)
-    if not SESSION_NAME_RE.fullmatch(name):
-        msg = f'No session can be named { name[:120]!r }'
-        raise BadRequestError(msg)
+    asked = options.text('session', '')
+    parts = [asked, *draw.suffixes]
+    name = session_name('-'.join(part for part in parts if part))
 
     return SessionRequest(
         name='' if name == 'default' else name,
+        asked=asked,
         rules=SessionOptions(
             cube_size=cube_size,
             free_play=options.flag('free_play'),

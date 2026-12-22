@@ -16,6 +16,7 @@ from typing import Any
 from typing import Final
 from uuid import uuid4
 
+from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from websockets.asyncio.server import Server
 from websockets.asyncio.server import ServerConnection
 from websockets.asyncio.server import serve
@@ -28,13 +29,17 @@ from term_timer.constants import SOLVES_DIRECTORY
 from term_timer.constants import TT_DIRECTORY
 from term_timer.daemon.clients import QUEUE_SIZE
 from term_timer.daemon.clients import Client
+from term_timer.daemon.options import CUBE_SIZES
 from term_timer.daemon.options import read_request
+from term_timer.daemon.options import session_name
 from term_timer.daemon.session import KIND
 from term_timer.daemon.session import PILOT_DELAY
 from term_timer.daemon.session import HostedSession
 from term_timer.daemon.session import Party
 from term_timer.daemon.settings import InvalidConfigError
 from term_timer.daemon.settings import SettingsReader
+from term_timer.daemon.storage import SolveStore
+from term_timer.daemon.storage import StorageError
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import RESULT_TOPIC
 from term_timer.engine.events import End
@@ -72,6 +77,10 @@ FLUSH_DELAY: Final = 2.0
 # Python lets a thread work 5ms before giving its turn to another, the
 # whole budget between a move and its event
 SWITCH_INTERVAL: Final = 0.0005
+
+# Solves of one answer: spelling them holds the loop, and a solve may be
+# running
+MAX_PAGE: Final = 1000
 
 Handler = Callable[[Client, Fields], Awaitable[dict[str, Any]]]
 
@@ -141,6 +150,7 @@ class Daemon:  # noqa: PLR0904
             'attempt.start': self.start_attempt,
             'attempt.stop': self.stop_attempt,
             'attempt.settle': self.settle_attempt,
+            'solves.list': self.list_solves,
             'daemon.status': self.status,
             'daemon.reload': self.reload,
             'daemon.stop': self.stop,
@@ -842,6 +852,43 @@ class Daemon:  # noqa: PLR0904
         await session.act(lambda: session.engine.settle(verdict, then))
 
         return {'counter': session.engine.counter}
+
+    # Queries
+
+    async def list_solves(
+            self, _client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Read a page of the solves of a session, oldest first.
+
+        Returns:
+            The solves as they are stored, and how many there are.
+
+        Raises:
+            ProtocolError: The file cannot be read.
+
+        """
+        store = SolveStore(
+            args.integer('cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES),
+            session_name(args.text('session', '')),
+            directory=self.options.solves,
+        )
+        offset = args.integer('offset', 0, 0)
+        limit = args.integer('limit', MAX_PAGE, 1, MAX_PAGE)
+
+        try:
+            await asyncio.get_running_loop().run_in_executor(
+                self.worker, store.load,
+            )
+        except StorageError as error:
+            raise ProtocolError(
+                ErrorCode.STORAGE_FAILED, str(error),
+            ) from error
+
+        return {
+            'total': len(store.known),
+            'solves': store.known[offset:offset + limit],
+        }
 
     # Commands on the daemon
 

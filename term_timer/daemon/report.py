@@ -78,7 +78,7 @@ def stats_report(cube_size: int, solves: list['Solve']) -> dict[str, Any]:
         return {
             'count': 0, 'best': None, 'mean': None,
             **{f'ao{ size }': None for size in AVERAGES},
-            'projections': [],
+            'delta': None, 'series': [], 'projections': [],
         }
 
     stats = SolveStatisticsReporter(cube_size, solves)
@@ -91,6 +91,16 @@ def stats_report(cube_size: int, solves: list['Solve']) -> dict[str, Any]:
             f'ao{ size }': known(stats.ao(size, stats.stack_time))
             for size in AVERAGES
         },
+        'delta': stats.delta if stats.total > 1 else None,
+        'series': [
+            {
+                'kind': kind,
+                'size': size,
+                'value': getattr(stats, kind)(size, stats.stack_time),
+            }
+            for kind, size in config.STATS_LIVE_SERIES
+            if stats.total >= size
+        ],
         'projections': [
             row for size in config.STATS_AO_PROJECTIONS
             if (row := projection(stats, size)) is not None

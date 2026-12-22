@@ -54,6 +54,12 @@ class TestOptions(unittest.TestCase):
 
     def test_names(self) -> None:
         """Special scrambles have a session of their own."""
+        named = read_request(
+            Fields({'session': 'soir', 'seed': 'a'}), SETTINGS,
+        )
+        self.assertEqual(named.name, 'soir-seed-a')
+        self.assertEqual(named.as_options['session'], 'soir')
+
         for options, name in (
                 ({'session': 'default'}, ''),
                 ({'session': 'soir'}, 'soir'),
@@ -233,6 +239,9 @@ class TestHostedSession(unittest.TestCase):  # noqa: PLR0904
             ])
             self.assertEqual(result, {
                 'counter': 1, 'time': 300 * MS, 'flag': '', 'saved': True,
+                'solve': json.loads(
+                    (self.directory / '3x3x3.json').read_text('utf-8'),
+                )[0],
             })
             self.assertEqual(self.solves(), [(300 * MS, '')])
 

@@ -533,6 +533,7 @@ class HostedSession:  # noqa: PLR0904
             return self.engine.kept(
                 extras,
                 saved=self.written is not None and self.written.saved,
+                solve=demand.result.as_save(self.date),
             )
 
         try:

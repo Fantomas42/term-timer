@@ -176,13 +176,15 @@ class TestReport(unittest.TestCase):
         """A new session has no figure to show."""
         self.assertEqual(stats_report(3, []), {
             'count': 0, 'best': None, 'mean': None,
-            'ao5': None, 'ao12': None, 'ao100': None, 'projections': [],
+            'ao5': None, 'ao12': None, 'ao100': None,
+            'delta': None, 'series': [], 'projections': [],
         })
 
     def test_stats(self) -> None:
         """An average not reached is missing, a DNF one is 0."""
         with patch.object(stats, 'STATS_TRIM', 'p5'):
             report = stats_report(3, self.solves(10, 11, 12, 13, 14))
+            alone = stats_report(3, self.solves(10))
             missed = stats_report(3, self.solves(10, 0, 0, 13, 14))
 
         self.assertEqual(report['count'], 5)
@@ -190,6 +192,13 @@ class TestReport(unittest.TestCase):
         self.assertEqual(report['ao5'], 12 * SECOND)
         self.assertIsNone(report['ao12'])
         self.assertEqual(missed['ao5'], 0)
+        self.assertEqual(report['delta'], SECOND)
+        self.assertIsNone(alone['delta'])
+        self.assertEqual(alone['series'], [])
+        self.assertEqual(report['series'], [
+            {'kind': 'mo', 'size': 3, 'value': 13 * SECOND},
+            {'kind': 'ao', 'size': 5, 'value': 12 * SECOND},
+        ])
 
     def test_projections(self) -> None:
         """The next solve knows what it is worth."""
