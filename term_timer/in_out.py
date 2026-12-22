@@ -177,7 +177,9 @@ def load_all_solves(
     return sorted(uniques.values(), key=operator.attrgetter('date'))
 
 
-def load_all_daily_solves(cube: int) -> list[Solve]:
+def load_all_daily_solves(
+        cube: int, directory: Path | None = None,
+) -> list[Solve]:
     """
     Load all solves from all daily sessions.
 
@@ -186,10 +188,11 @@ def load_all_daily_solves(cube: int) -> list[Solve]:
 
     """
     prefix = f'{ cube }x{ cube }x{ cube }-'
+    directory = directory or DAILY_DIRECTORY
 
     solves = []
-    if DAILY_DIRECTORY.exists():
-        for f in sorted(DAILY_DIRECTORY.iterdir()):
+    if directory.exists():
+        for f in sorted(directory.iterdir()):
             is_session = (
                 f.is_file()
                 and f.name.startswith(prefix)
@@ -198,7 +201,7 @@ def load_all_daily_solves(cube: int) -> list[Solve]:
             if is_session:
                 session = f.name.split(prefix, 1)[1].replace('.json', '')
                 solves.extend(
-                    load_solves(cube, session, directory=DAILY_DIRECTORY),
+                    load_solves(cube, session, directory=directory),
                 )
 
     return sorted(solves, key=operator.attrgetter('date'))

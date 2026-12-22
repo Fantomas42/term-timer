@@ -76,6 +76,14 @@ class CloseCode(IntEnum):
     BAD_VERSION = 4426
 
 
+class Kind(StrEnum):
+    """Kinds of session a daemon opens."""
+
+    SOLVE = 'solve'
+    DAILY = 'daily'
+    GHOST = 'ghost'
+
+
 class ErrorCode(StrEnum):
     """Errors of a daemon, the ones of the engine included."""
 
@@ -88,6 +96,7 @@ class ErrorCode(StrEnum):
     PILOT_TAKEN = 'pilot_taken'
     SOURCE_TAKEN = 'source_taken'
     UNKNOWN_SESSION = 'unknown_session'
+    NOT_FOUND = 'not_found'
     TOO_LARGE = 'too_large'
     BUSY = 'busy'
     INVALID_CONFIG = 'invalid_config'

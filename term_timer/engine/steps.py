@@ -17,6 +17,28 @@ if TYPE_CHECKING:
     from cubing_algs.annotations import CubeOrientation
 
 
+# Times of a former solve, group after group, in the order it did them
+GhostSplits = tuple[tuple[int, ...], ...]
+
+
+def tracked_groups(method: str) -> tuple[tuple[TrackedStep, ...], ...]:
+    """
+    Give the steps of a method, as they are watched.
+
+    Args:
+        method: Name of the solving method.
+
+    Returns:
+        The groups of steps, in the order they are done.
+
+    """
+    analyser = get_method_analyser(method)
+
+    return analyser.step_groups or tuple(
+        (TrackedStep(step, None),) for step in analyser.step_list
+    )
+
+
 class StepTracker:
     """
     Watcher of the steps a running solve goes through.
@@ -24,27 +46,31 @@ class StepTracker:
     Steps are gathered in groups done in order, the steps of one group,
     the pairs of a F2L for instance, being done in any order. A step is
     dated by the move completing it, and one move may complete several.
+
+    A ghost is raced by position in the group, not by name: the pairs are
+    done in another order from one solve to the next, so that the second
+    pair races the second one, whichever they are.
     """
 
-    def __init__(self, method: str, orientation: 'CubeOrientation') -> None:
+    def __init__(
+            self,
+            method: str,
+            orientation: 'CubeOrientation',
+            splits: GhostSplits = (),
+    ) -> None:
         """
         Watch the steps of a method.
 
         Args:
             method: Name of the solving method.
             orientation: How the solver holds the cube, two faces.
+            splits: The times of the ghost, none without one.
 
         """
-        analyser = get_method_analyser(method)
-
         self.analyser = FaceletAnalyser()
         self.orientation = orientation
-        self.groups: tuple[tuple[TrackedStep, ...], ...] = (
-            analyser.step_groups or tuple(
-                (TrackedStep(step, None),)
-                for step in analyser.step_list
-            )
-        )
+        self.groups = tracked_groups(method)
+        self.splits = splits
         self.group = 0
         self.done: set[str] = set()
         self.index = 0
@@ -98,6 +124,17 @@ class StepTracker:
 
         return steps
 
+    @property
+    def ghost_split(self) -> int | None:
+        """Time of the ghost at the step being done, None without one."""
+        if self.group >= len(self.splits):
+            return None
+
+        splits = self.splits[self.group]
+        rank = len(self.done)
+
+        return splits[rank] if rank < len(splits) else None
+
     def complete(
             self,
             step: TrackedStep,
@@ -126,7 +163,7 @@ class StepTracker:
             'time': elapsed,
             'delta': elapsed - self.previous_time,
             'htm': htm,
-            'ghost': None,
+            'ghost': self.ghost_split,
         }
 
         self.done.add(step.name)

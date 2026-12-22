@@ -45,6 +45,7 @@ from term_timer.engine.events import Verdict
 from term_timer.engine.events import WrongStateError
 from term_timer.engine.gesture import GestureReader
 from term_timer.engine.progress import ScrambleProgress
+from term_timer.engine.steps import GhostSplits
 from term_timer.engine.steps import StepTracker
 
 if TYPE_CHECKING:
@@ -122,7 +123,7 @@ class Attempt:
 
 class SessionEngine:  # noqa: PLR0904
     """
-    Rules of a ``solve`` session, on the cube or on the keyboard.
+    Rules of a solving session, on the cube or on the keyboard.
 
     Every input returns the events it caused, in the order they happen.
     When the engine needs what it may not do itself, it stops halfway
@@ -163,6 +164,8 @@ class SessionEngine:  # noqa: PLR0904
         # Scramble coming back, kept through a retry or a lost source
         self.pending: Algorithm | None = None
         self.attempts = 0
+        # Times of the ghost to beat, on the scramble under way
+        self.splits: GhostSplits = ()
 
     # Inputs of the host: the life of the session and of its source
 
@@ -528,12 +531,17 @@ class SessionEngine:  # noqa: PLR0904
 
     # Answers of the host to a demand
 
-    def prepare(self, scramble: Algorithm | None) -> list[Event]:
+    def prepare(
+            self,
+            scramble: Algorithm | None,
+            splits: GhostSplits = (),
+    ) -> list[Event]:
         """
         Answer ``Draw``.
 
         Args:
             scramble: The scramble drawn, None when there is no other.
+            splits: Times of the ghost to beat on it, none without one.
 
         Returns:
             The events of the new attempt, or of the end of the session.
@@ -543,6 +551,8 @@ class SessionEngine:  # noqa: PLR0904
 
         if scramble is None:
             return [self.end(End.COMPLETED)]
+
+        self.splits = splits
 
         return self.present(scramble)
 
@@ -850,6 +860,7 @@ class SessionEngine:  # noqa: PLR0904
                 'cube_size': self.options.cube_size,
                 'index': self.counter,
                 'total': self.options.total,
+                **({'splits': self.splits} if self.splits else {}),
             }),
             self.enter(State.SCRAMBLING),
         ]
@@ -943,6 +954,7 @@ class SessionEngine:  # noqa: PLR0904
         if attempt.cubed and self.options.show_steps:
             attempt.steps = StepTracker(
                 self.options.method, self.options.orientation,
+                self.splits,
             )
 
         return [*events, self.enter(State.SOLVING, clock)]

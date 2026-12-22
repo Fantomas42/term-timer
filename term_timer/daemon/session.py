@@ -18,8 +18,10 @@ from term_timer.daemon.options import SessionRequest
 from term_timer.daemon.report import broken_records
 from term_timer.daemon.report import solve_report
 from term_timer.daemon.report import stats_report
+from term_timer.daemon.storage import RaceStore
 from term_timer.daemon.storage import SolveStore
 from term_timer.daemon.storage import StorageError
+from term_timer.daemon.storage import kind_directory
 from term_timer.engine.cube import FollowedCube
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import PROGRESS_TOPIC
@@ -33,7 +35,10 @@ from term_timer.engine.events import Keep
 from term_timer.engine.events import Result
 from term_timer.engine.events import Settle
 from term_timer.engine.events import State
+from term_timer.engine.race import elect_ghost
 from term_timer.engine.session import SessionEngine
+from term_timer.engine.steps import GhostSplits
+from term_timer.engine.steps import tracked_groups
 from term_timer.logger import spawn
 from term_timer.protocol.frames import CUBE_ROTATION_RE
 from term_timer.protocol.frames import CUBE_TOPICS
@@ -50,14 +55,14 @@ from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.protocol.frames import STICKY_TOPICS
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Fields
+from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
 
 if TYPE_CHECKING:
+    from term_timer.solve import Solve
     from term_timer.solve import SolveData
 
 logger = logging.getLogger(__name__)
-
-KIND: Final = 'solve'
 
 # Time left to a client to take back a session without a pilot
 PILOT_DELAY: Final = 60.0
@@ -115,11 +120,12 @@ class HostedSession:  # noqa: PLR0904
 
         Args:
             sid: Identifier of the session.
-            request: What the client asked for.
+            request: What the client asked for, a race being found.
             worker: The one thread touching the files.
             publish: How to tell an event to the clients, the last
                 argument being the client it comes from.
-            directory: Where the session files are.
+            directory: Where the session files are, the ones of the
+                races being in there too.
             pilot_delay: Seconds the session waits for a pilot.
 
         """
@@ -130,11 +136,18 @@ class HostedSession:  # noqa: PLR0904
         self.pilot_delay = pilot_delay
 
         rules = request.rules
-        self.store = SolveStore(
+        self.race = request.race
+        self.store = (SolveStore if self.race is None else RaceStore)(
             rules.cube_size, request.name,
             rules.method, rules.orientation,
-            free_play=rules.free_play, directory=directory,
+            free_play=rules.free_play,
+            directory=kind_directory(directory, request.kind),
         )
+        if isinstance(self.store, RaceStore) and self.race is not None:
+            self.store.reference = self.race.reference
+        # The attempt to beat, and its times
+        self.ghost: Solve | None = None
+        self.splits: GhostSplits = ()
         self.drawer = ScrambleDrawer(request)
         self.engine = SessionEngine(rules)
 
@@ -172,7 +185,11 @@ class HostedSession:  # noqa: PLR0904
                 ErrorCode.STORAGE_FAILED, str(error),
             ) from error
 
-        self.engine.counter = len(self.store.known) + 1
+        if self.race is not None:
+            await self.work(self.elect)
+        if not (self.request.routine and self.request.kind is Kind.SOLVE):
+            # A step of a routine counts its own solves
+            self.engine.counter = len(self.store.known) + 1
         logger.info(
             'Session %s opened by %s: %s, %d solves',
             self.sid, pilot, self.request, len(self.store.known),
@@ -544,7 +561,9 @@ class HostedSession:  # noqa: PLR0904
         """
         if isinstance(demand, Draw):
             scramble = await self.work(self.drawer.draw)
-            return self.engine.prepare(scramble)
+            if self.race is not None and await self.work(self.elect):
+                self.tell_info()
+            return self.engine.prepare(scramble, self.splits)
 
         if isinstance(demand, Keep):
             extras = await self.work(lambda: self.keep(demand.result))
@@ -578,6 +597,35 @@ class HostedSession:  # noqa: PLR0904
         )
 
     # In the worker thread
+
+    def elect(self) -> bool:
+        """
+        Look for the attempt to beat, the last one having changed it.
+
+        Returns:
+            Whether it is another one.
+
+        """
+        former, ghost = self.ghost, elect_ghost(self.store.solves())
+        if ghost is not None and former is not None and (
+                ghost.as_save == former.as_save
+        ):
+            return False
+
+        self.ghost = ghost
+        self.splits = ()
+        if ghost is not None and self.request.rules.show_steps:
+            try:
+                self.splits = ghost.ghost_splits(
+                    tracked_groups(self.store.method),
+                )
+            except Exception:
+                # A race without its splits is still a race
+                logger.exception(
+                    'The ghost of %d cannot be analysed', ghost.date,
+                )
+
+        return ghost is not former
 
     def keep(self, result: Result) -> list[Event]:
         """
@@ -696,10 +744,13 @@ class HostedSession:  # noqa: PLR0904
         )
         store.known = [result.as_save(self.date)]
 
-        return Event(SOLVE_TOPIC, solve_report(
-            store.solves()[0], result.counter,
-            free_play=self.store.free_play,
-        ))
+        return Event(SOLVE_TOPIC, {
+            **solve_report(
+                store.solves()[0], result.counter,
+                free_play=self.store.free_play,
+            ),
+            **self.routine,
+        })
 
     def stats(self) -> dict[str, Any]:
         """
@@ -720,6 +771,11 @@ class HostedSession:  # noqa: PLR0904
             )
 
     # The clients
+
+    @property
+    def routine(self) -> dict[str, bool]:
+        """What says that the session is the step of a routine."""
+        return {'routine': True} if self.request.routine else {}
 
     def tell(self, *events: Event, origin: str = '') -> None:
         """
@@ -744,10 +800,16 @@ class HostedSession:  # noqa: PLR0904
         rules = self.request.rules
 
         self.tell(Event(INFO_TOPIC, {
-            'kind': KIND,
+            'kind': self.request.kind,
             'name': self.request.name or 'default',
             'cube_size': rules.cube_size,
             'free_play': rules.free_play,
+            **self.routine,
+            **({} if self.race is None else {'race': {
+                'scramble': self.race.scramble,
+                'label': self.race.label,
+                'time': self.ghost and self.ghost.final_time,
+            }}),
             'options': self.request.as_options,
             'pilot': self.pilot and self.pilot._asdict(),
             'source': self.source and {
@@ -771,4 +833,6 @@ class HostedSession:  # noqa: PLR0904
                 'facelets': cube.facelets,
             }
 
-        return {'sid': self.sid, 'src': KIND, 'snapshot': snapshot}
+        return {
+            'sid': self.sid, 'src': self.request.kind, 'snapshot': snapshot,
+        }

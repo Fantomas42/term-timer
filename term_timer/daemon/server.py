@@ -30,16 +30,20 @@ from term_timer.constants import TT_DIRECTORY
 from term_timer.daemon.calculator import Calculator
 from term_timer.daemon.clients import QUEUE_SIZE
 from term_timer.daemon.clients import Client
+from term_timer.daemon.options import Race
+from term_timer.daemon.options import SessionRequest
+from term_timer.daemon.options import daily_scramble
 from term_timer.daemon.options import read_request
 from term_timer.daemon.queries import QUERIES
 from term_timer.daemon.queries import Query
+from term_timer.daemon.queries import ghost_query
 from term_timer.daemon.queries import read_query
-from term_timer.daemon.session import KIND
 from term_timer.daemon.session import PILOT_DELAY
 from term_timer.daemon.session import HostedSession
 from term_timer.daemon.session import Party
 from term_timer.daemon.settings import InvalidConfigError
 from term_timer.daemon.settings import SettingsReader
+from term_timer.daemon.storage import kind_directory
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import RESULT_TOPIC
 from term_timer.engine.events import End
@@ -58,6 +62,7 @@ from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import CloseCode
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Fields
+from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
 from term_timer.protocol.frames import decode
 from term_timer.protocol.frames import encode
@@ -494,13 +499,8 @@ class Daemon:  # noqa: PLR0904
             command: Name of the question.
             frame: The frame.
 
-        Raises:
-            ProtocolError: The daemon stops.
-
         """
-        if self.stopping.is_set():
-            msg = 'The daemon stops'
-            raise ProtocolError(ErrorCode.BUSY, msg)
+        self.refuse_to_stay()
 
         query = read_query(
             command, Fields(frame.get('args')), self.settings.current,
@@ -585,7 +585,9 @@ class Daemon:  # noqa: PLR0904
             origin: The client it comes from, not told again.
 
         """
-        text = self.envelop(topic, data, KIND, session.sid)
+        text = self.envelop(
+            topic, data, session.request.kind, session.sid,
+        )
         merge = (topic, session.sid) if topic in MERGED_TOPICS else None
         pilot = session.pilot.cid if session.pilot else ''
 
@@ -642,6 +644,18 @@ class Daemon:  # noqa: PLR0904
         })
 
     # Commands on sessions
+
+    def refuse_to_stay(self) -> None:
+        """
+        Refuse what would outlive the daemon.
+
+        Raises:
+            ProtocolError: The daemon stops.
+
+        """
+        if self.stopping.is_set():
+            msg = 'The daemon stops'
+            raise ProtocolError(ErrorCode.BUSY, msg)
 
     def find(self, client: Client, args: Fields) -> HostedSession:
         """
@@ -720,21 +734,24 @@ class Daemon:  # noqa: PLR0904
             BadRequestError: The kind or an option means nothing.
 
         """
-        if self.stopping.is_set():
-            msg = 'The daemon stops'
-            raise ProtocolError(ErrorCode.BUSY, msg)
+        self.refuse_to_stay()
 
-        kind = args.text('kind', KIND)
-        if kind != KIND:
+        kind = args.text('kind', Kind.SOLVE)
+        if kind not in set(Kind):
             msg = f'Unknown kind of session { kind[:20]!r }'
             raise BadRequestError(msg)
 
+        request = await self.find_race(read_request(
+            Fields(args.data.get('options'), 'options'),
+            self.settings.current, Kind(kind),
+        ))
+
+        # Finding a race takes a while
+        self.refuse_to_stay()
+
         session = HostedSession(
             uuid4().hex[:8],
-            read_request(
-                Fields(args.data.get('options'), 'options'),
-                self.settings.current,
-            ),
+            request,
             worker=self.worker,
             publish=self.publish,
             directory=self.options.solves,
@@ -748,6 +765,52 @@ class Daemon:  # noqa: PLR0904
             raise
 
         return {'sid': session.sid}
+
+    async def find_race(self, request: SessionRequest) -> SessionRequest:
+        """
+        Find the scramble of a race.
+
+        Args:
+            request: The session asked for, its race being named only.
+
+        Returns:
+            The session to open.
+
+        Raises:
+            ProtocolError: The reference names nothing, or nothing that
+                can be raced.
+
+        """
+        if request.kind is Kind.SOLVE:
+            return request
+
+        cube_size = request.rules.cube_size
+        kind_directory(self.options.solves, request.kind).mkdir(
+            parents=True, exist_ok=True,
+        )
+
+        if request.kind is Kind.DAILY:
+            day = request.target['date']
+            scramble = await asyncio.get_running_loop().run_in_executor(
+                self.worker, daily_scramble, cube_size, day,
+            )
+            return request.racing(day, Race(scramble))
+
+        # Finding it reads every solve
+        found = json.loads(await self.calculator.answer(
+            ghost_query(cube_size, request.target),
+            sparing=bool(self.sessions),
+        ))
+        if not found['analysable']:
+            msg = (
+                f'Reference { found["label"] } has no reconstruction to '
+                'race (DNF or not analysable).'
+            )
+            raise ProtocolError(ErrorCode.NOT_ALLOWED, msg)
+
+        return request.racing(found['key'], Race(
+            found['solve']['scramble'], found['label'], found['solve'],
+        ))
 
     async def pilot_session(
             self, client: Client, args: Fields,
@@ -938,7 +1001,7 @@ class Daemon:  # noqa: PLR0904
             'sessions': [
                 {
                     'sid': session.sid,
-                    'kind': KIND,
+                    'kind': session.request.kind,
                     'name': session.request.name or 'default',
                     'state': str(session.engine.state),
                 }

@@ -14,8 +14,12 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from term_timer.constants import DAILY_DIRECTORY
+from term_timer.constants import GHOSTS_DIRECTORY
 from term_timer.constants import SOLVES_DIRECTORY
+from term_timer.engine.race import join_reference
 from term_timer.in_out import write_atomically
+from term_timer.protocol.frames import Kind
 from term_timer.solve import Solve
 
 if TYPE_CHECKING:
@@ -29,6 +33,26 @@ logger = logging.getLogger(__name__)
 
 class StorageError(Exception):
     """The file of a session cannot be read or written."""
+
+
+def kind_directory(solves: Path, kind: Kind) -> Path:
+    """
+    Tell where the sessions of a kind are.
+
+    Args:
+        solves: Where the ones of ``solve`` are.
+        kind: The kind.
+
+    Returns:
+        The directory.
+
+    """
+    if kind is Kind.DAILY:
+        return solves / DAILY_DIRECTORY.name
+    if kind is Kind.GHOST:
+        return solves / GHOSTS_DIRECTORY.name
+
+    return solves
 
 
 class SolveStore:
@@ -102,16 +126,18 @@ class SolveStore:
         return solves
 
     def load(self) -> None:
+        """Read the file, there being none in free play."""
+        if not self.free_play:
+            self.read()
+
+    def read(self) -> None:
         """
-        Read the file.
+        Read the file, free play or not.
 
         Raises:
             StorageError: The file is there, and is not one of solves.
 
         """
-        if self.free_play:
-            return
-
         former = self.known
         try:
             self.known = json.loads(self.path.read_text(encoding='utf-8'))
@@ -220,3 +246,27 @@ class SolveStore:
             return
 
         self.save([*self.known[:index], *self.known[index + 1:]])
+
+
+class RaceStore(SolveStore):
+    """
+    File of the attempts on one scramble.
+
+    A free play is not written either, but it races the attempts that
+    are: they are read once, when it opens.
+    """
+
+    # The solve the race started from, None for a scramble of the day
+    reference: 'SolveData | None' = None
+
+    opened = False
+
+    def load(self) -> None:
+        """Read the file, the reference taking its place in it."""
+        if self.free_play and self.opened:
+            return
+
+        self.read()
+        self.opened = True
+        if self.reference is not None:
+            self.known = join_reference(self.known, self.reference)

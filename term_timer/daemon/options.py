@@ -1,6 +1,9 @@
 """What a client asks for when it opens a session."""
 import re
 from dataclasses import dataclass
+from dataclasses import field
+from dataclasses import replace
+from datetime import date
 from random import Random
 from typing import TYPE_CHECKING
 from typing import Any
@@ -17,10 +20,12 @@ from term_timer.engine.session import SessionOptions
 from term_timer.methods import METHOD_ANALYSERS
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
+from term_timer.protocol.frames import Kind
 from term_timer.scrambler import scrambler
 
 if TYPE_CHECKING:
     from term_timer.daemon.settings import Settings
+    from term_timer.solve import SolveData
 
 # A name becomes a file: nothing hidden, nothing out of the directory
 SESSION_NAME_RE: Final = re.compile(
@@ -32,6 +37,8 @@ CUBE_SIZES: Final = (2, 7)
 MAX_ITERATIONS: Final = 1000
 
 MAX_COUNTDOWN: Final = 3600
+
+DATE_RE: Final = re.compile(r'\d{4}-\d{2}-\d{2}', re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -79,6 +86,23 @@ class DrawOptions:
 
 
 @dataclass(frozen=True)
+class Race:
+    """
+    What the attempts of a race have in common.
+
+    Attributes:
+        scramble: The scramble of all of them.
+        label: How the reference is called, empty without one.
+        reference: The solve racing first, None when there is none.
+
+    """
+
+    scramble: str
+    label: str = ''
+    reference: 'SolveData | None' = None
+
+
+@dataclass(frozen=True)
 class SessionRequest:
     """
     A session to open, its options completed and checked.
@@ -88,6 +112,10 @@ class SessionRequest:
         asked: Name the client gave, before it was completed.
         rules: What the engine needs to know.
         draw: How the scrambles are drawn.
+        kind: Kind of the session.
+        routine: Whether it is the step of a routine.
+        target: What is raced, as the client named it.
+        race: What is raced, once it is found.
 
     """
 
@@ -95,6 +123,27 @@ class SessionRequest:
     asked: str
     rules: SessionOptions
     draw: DrawOptions
+    kind: Kind = Kind.SOLVE
+    routine: bool = False
+    target: dict[str, Any] = field(default_factory=dict)
+    race: Race | None = None
+
+    def racing(self, name: str, race: Race) -> 'SessionRequest':
+        """
+        Complete a race, once its scramble is known.
+
+        Args:
+            name: Name of the session.
+            race: What is raced.
+
+        Returns:
+            The session to open.
+
+        """
+        return replace(
+            self, name=name, race=race,
+            draw=DrawOptions(scramble=race.scramble),
+        )
 
     @property
     def as_options(self) -> dict[str, Any]:
@@ -108,6 +157,11 @@ class SessionRequest:
             'orientation': rules.orientation,
             'show_steps': rules.show_steps,
         }
+        if self.routine:
+            options['routine'] = True
+        if self.kind is not Kind.SOLVE:
+            return {**options, **self.target}
+
         if self.asked:
             options['session'] = self.asked
         options.update({
@@ -162,16 +216,112 @@ def check_scramble(scramble: str, cube_size: int) -> None:
         raise BadRequestError(msg) from error
 
 
-def read_request(options: Fields, settings: 'Settings') -> SessionRequest:
+def read_day(options: Fields) -> str:
     """
-    Read the options of a ``solve`` session.
+    Read the day of a daily.
+
+    Args:
+        options: What the client sent.
+
+    Returns:
+        The day, ``YYYY-MM-DD``, the one of now when it is left out: a
+        daemon lives longer than a day.
+
+    Raises:
+        BadRequestError: It is no day.
+
+    """
+    day = options.text('date', '')
+    if not day:
+        return date.today().isoformat()  # noqa: DTZ011
+
+    msg = f'date is a day, YYYY-MM-DD: { day[:20]!r }'
+    if not DATE_RE.fullmatch(day):
+        raise BadRequestError(msg)
+    try:
+        date.fromisoformat(day)
+    except ValueError as error:
+        raise BadRequestError(msg) from error
+
+    return day
+
+
+def read_reference(options: Fields) -> int | str:
+    """
+    Read what names the scramble of a race.
+
+    Args:
+        options: What the client sent.
+
+    Returns:
+        The rank of a solve when it is a number, the beginning of the key
+        of a scramble when it is a text.
+
+    """
+    if isinstance(options.data.get('reference'), str):
+        return options.text('reference')
+
+    return options.integer('reference')
+
+
+def read_target(kind: Kind, options: Fields) -> dict[str, Any]:
+    """
+    Read what is raced.
+
+    Args:
+        kind: Kind of the session.
+        options: What the client sent.
+
+    Returns:
+        The options naming it, the empty ones left out.
+
+    """
+    if kind is Kind.DAILY:
+        return {'date': read_day(options)}
+    if kind is Kind.GHOST:
+        return {
+            'reference': read_reference(options),
+            **{
+                name: names for name in ('sessions', 'excluded', 'devices')
+                if (names := options.texts(name))
+            },
+        }
+
+    return {}
+
+
+def daily_scramble(cube_size: int, day: str) -> str:
+    """
+    Draw the scramble of a day, always the same one. It may take a while.
+
+    Args:
+        cube_size: Size of the cube.
+        day: The day, ``YYYY-MM-DD``.
+
+    Returns:
+        The scramble.
+
+    """
+    scramble, _cube = scrambler(
+        cube_size, 0, rng=Random(day),  # noqa: S311
+    )
+
+    return str(scramble)
+
+
+def read_request(
+        options: Fields, settings: 'Settings', kind: Kind = Kind.SOLVE,
+) -> SessionRequest:
+    """
+    Read the options of a session.
 
     Args:
         options: What the client sent.
         settings: Configuration standing for what it left out.
+        kind: Kind of the session.
 
     Returns:
-        The session to open.
+        The session to open, what it races being named only.
 
     Raises:
         BadRequestError: An option means nothing.
@@ -194,6 +344,51 @@ def read_request(options: Fields, settings: 'Settings') -> SessionRequest:
         msg = 'countdown is out of bounds'
         raise BadRequestError(msg)
 
+    draw = (
+        read_draw(options, cube_size) if kind is Kind.SOLVE
+        else DrawOptions()
+    )
+    asked = options.text('session', '') if kind is Kind.SOLVE else ''
+    parts = [asked, *draw.suffixes]
+    name = session_name('-'.join(part for part in parts if part))
+
+    return SessionRequest(
+        name='' if name == 'default' else name,
+        asked=asked,
+        rules=SessionOptions(
+            cube_size=cube_size,
+            free_play=options.flag('free_play'),
+            solves=options.integer('solves', 0, 0),
+            countdown=countdown,
+            method=method,
+            orientation=orientation,
+            show_steps=options.flag(
+                'show_steps', default=settings.show_steps,
+            ),
+            retry=kind is Kind.SOLVE and (
+                bool(draw.scrambles) or not draw.scramble
+            ),
+            total=len(draw.scrambles),
+        ),
+        draw=draw,
+        kind=kind,
+        routine=options.flag('routine'),
+        target=read_target(kind, options),
+    )
+
+
+def read_draw(options: Fields, cube_size: int) -> DrawOptions:
+    """
+    Read how the scrambles are drawn.
+
+    Args:
+        options: What the client sent.
+        cube_size: Size of the cube.
+
+    Returns:
+        The way to draw them, the scrambles given being checked.
+
+    """
     # A seed is a text on the command line of version 1
     seed = options.data.get('seed', '')
     if isinstance(seed, int) and not isinstance(seed, bool):
@@ -211,28 +406,7 @@ def read_request(options: Fields, settings: 'Settings') -> SessionRequest:
     for scramble in filter(None, (draw.scramble, *draw.scrambles)):
         check_scramble(scramble, cube_size)
 
-    asked = options.text('session', '')
-    parts = [asked, *draw.suffixes]
-    name = session_name('-'.join(part for part in parts if part))
-
-    return SessionRequest(
-        name='' if name == 'default' else name,
-        asked=asked,
-        rules=SessionOptions(
-            cube_size=cube_size,
-            free_play=options.flag('free_play'),
-            solves=options.integer('solves', 0, 0),
-            countdown=countdown,
-            method=method,
-            orientation=orientation,
-            show_steps=options.flag(
-                'show_steps', default=settings.show_steps,
-            ),
-            retry=bool(draw.scrambles) or not draw.scramble,
-            total=len(draw.scrambles),
-        ),
-        draw=draw,
-    )
+    return draw
 
 
 class ScrambleDrawer:

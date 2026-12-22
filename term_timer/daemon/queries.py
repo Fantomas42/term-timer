@@ -24,14 +24,23 @@ from term_timer.annotations import ListingFilters
 from term_timer.annotations import SessionReport
 from term_timer.config import parse_series
 from term_timer.daemon.options import CUBE_SIZES
+from term_timer.daemon.options import read_reference
 from term_timer.daemon.options import session_name
 from term_timer.daemon.storage import SolveStore
 from term_timer.daemon.storage import StorageError
+from term_timer.daemon.storage import kind_directory
+from term_timer.engine.race import elect_ghost
+from term_timer.in_out import load_all_daily_solves
 from term_timer.in_out import load_all_solves
+from term_timer.in_out import scramble_to_key
 from term_timer.methods import METHOD_ANALYSERS
 from term_timer.protocol.frames import BadRequestError
+from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Fields
+from term_timer.protocol.frames import Kind
+from term_timer.protocol.frames import ProtocolError
 from term_timer.solve import Solve
+from term_timer.stats import DailySummary
 from term_timer.stats import SolveStatistics
 from term_timer.stats import StatisticsTools
 
@@ -45,6 +54,10 @@ MAX_PAGE: Final = 1000
 
 # Solves diagnosed when nobody says how many
 DOCTOR_WINDOW: Final = 50
+
+# Characters naming the scramble of a race, at least, and on a screen
+KEY_MINIMUM: Final = 4
+KEY_SHORT: Final = 8
 
 SORTS: Final = frozenset({'date', 'time'})
 
@@ -215,7 +228,7 @@ def read_filters(args: Fields) -> ListingFilters:
     )
 
 
-def read_query(  # noqa: PLR0911
+def read_query(  # noqa: C901, PLR0911
         command: str, args: Fields, settings: 'Settings',
 ) -> Query:
     """
@@ -235,6 +248,9 @@ def read_query(  # noqa: PLR0911
             'cube_size': args.integer(
                 'cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES,
             ),
+            'kind': Kind(read_choice(
+                args, 'kind', Kind.SOLVE, set(Kind).__contains__,
+            )),
             'session': session_name(args.text('session', '')),
             'offset': args.integer('offset', 0, 0),
             'limit': args.integer('limit', MAX_PAGE, 1, MAX_PAGE),
@@ -249,7 +265,22 @@ def read_query(  # noqa: PLR0911
             ),
         })
 
+    if command == 'dailies.list':
+        return Query(command, {
+            'cube_size': args.integer(
+                'cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES,
+            ),
+        })
+
     selection = read_selection(args)
+
+    if command == 'ghosts.list':
+        return Query(command, {'selection': selection})
+
+    if command == 'ghosts.get':
+        return Query(command, {
+            'selection': selection, 'reference': read_reference(args),
+        })
 
     if command == 'solves.find':
         return Query(command, {
@@ -298,6 +329,30 @@ def read_query(  # noqa: PLR0911
         'window': args.integer('window', DOCTOR_WINDOW),
         'trend': args.flag('trend'),
         **read_analysis(args, settings),
+    })
+
+
+def ghost_query(cube_size: int, target: dict[str, Any]) -> Query:
+    """
+    Ask for the scramble of a race about to open.
+
+    Args:
+        cube_size: Size of the cube.
+        target: What names the race, already read.
+
+    Returns:
+        The question.
+
+    """
+    return Query('ghosts.get', {
+        'selection': {
+            'cube_size': cube_size,
+            **{
+                name: target.get(name, [])
+                for name in ('sessions', 'excluded', 'devices')
+            },
+        },
+        'reference': target['reference'],
     })
 
 
@@ -362,7 +417,8 @@ def list_solves(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
 
     """
     store = SolveStore(
-        args['cube_size'], args['session'], directory=directory,
+        args['cube_size'], args['session'],
+        directory=kind_directory(directory, args['kind']),
     )
     store.load()
 
@@ -405,6 +461,217 @@ def list_sessions(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
         )
 
     return {'sessions': reports}
+
+
+def list_dailies(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
+    """
+    Tell what was done of each daily.
+
+    Returns:
+        The times of each day, the oldest one first.
+
+    Raises:
+        StorageError: A file cannot be read.
+
+    """
+    try:
+        solves = load_all_daily_solves(
+            args['cube_size'], kind_directory(directory, Kind.DAILY),
+        )
+    except (OSError, ValueError, TypeError) as error:
+        names = ', '.join(getattr(error, '__notes__', []))
+        msg = f'{ names or "The dailies" } cannot be read: { error }'
+        raise StorageError(msg) from error
+
+    return {
+        'total': len(solves),
+        'days': [
+            {'date': day.isoformat(), 'times': times}
+            for day, times in DailySummary(
+                args['cube_size'], solves,
+            ).sessions.items()
+        ],
+    }
+
+
+def ghost_store(
+        directory: Path, cube_size: int, key: str,
+) -> SolveStore:
+    """
+    Read the attempts stored for a scramble.
+
+    Args:
+        directory: Where the session files are.
+        cube_size: Size of the cube.
+        key: Key of the scramble.
+
+    Returns:
+        The attempts, none when it was never raced.
+
+    """
+    store = SolveStore(
+        cube_size, key, directory=kind_directory(directory, Kind.GHOST),
+    )
+    store.load()
+
+    return store
+
+
+def ghost_keys(directory: Path, cube_size: int) -> list[str]:
+    """
+    List the scrambles raced so far.
+
+    Args:
+        directory: Where the session files are.
+        cube_size: Size of the cube.
+
+    Returns:
+        Their keys, in alphabetical order.
+
+    """
+    prefix = f'{ cube_size }x{ cube_size }x{ cube_size }-'
+
+    return sorted(
+        path.stem.removeprefix(prefix)
+        for path in kind_directory(directory, Kind.GHOST).glob(
+            f'{ prefix }*.json',
+        )
+        if path.is_file()
+    )
+
+
+def resolve_key(directory: Path, cube_size: int, prefix: str) -> str:
+    """
+    Find the scramble whose key begins as told.
+
+    A key is the permanent address of a raced scramble: unlike the rank
+    of its reference, it survives a deletion, an import or another
+    selection.
+
+    Args:
+        directory: Where the session files are.
+        cube_size: Size of the cube.
+        prefix: The first characters of the key.
+
+    Returns:
+        The whole key.
+
+    Raises:
+        ProtocolError: It is too short, unknown or ambiguous.
+
+    """
+    matches = [
+        key for key in ghost_keys(directory, cube_size)
+        if key.startswith(prefix)
+    ]
+
+    msg = ''
+    if len(prefix) < KEY_MINIMUM:
+        msg = f'A scramble key needs at least { KEY_MINIMUM } characters'
+    elif not matches:
+        msg = f'Invalid scramble key { prefix }'
+    elif len(matches) > 1:
+        msg = f'Ambiguous scramble key { prefix }: { ", ".join(matches) }'
+    if msg:
+        raise ProtocolError(ErrorCode.NOT_FOUND, msg)
+
+    return matches[0]
+
+
+def get_ghost(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
+    """
+    Find a scramble to race, by a solve made on it or by its key.
+
+    The file of a race begins with its reference, so that a scramble is
+    still raced once that solve is gone from its own session. The copy of
+    that session wins while it is there: it may have been corrected.
+
+    Returns:
+        The reference, the key and the name of the scramble, and the
+        attempts stored for it.
+
+    Raises:
+        ProtocolError: Nothing goes by that name.
+
+    """
+    selection, reference = args['selection'], args['reference']
+    cube_size = selection['cube_size']
+    pool = select(directory, selection)
+
+    if isinstance(reference, int):
+        if not 1 <= reference <= len(pool):
+            msg = f'Invalid solve #{ reference }'
+            raise ProtocolError(ErrorCode.NOT_FOUND, msg)
+        rank, solve = reference, pool[reference - 1]
+        key = scramble_to_key(str(solve.scramble), cube_size)
+        store = ghost_store(directory, cube_size, key)
+    else:
+        key = resolve_key(directory, cube_size, reference)
+        store = ghost_store(directory, cube_size, key)
+        if not store.known:
+            msg = f'Empty scramble key { reference }'
+            raise ProtocolError(ErrorCode.NOT_FOUND, msg)
+        solve = store.solves()[0]
+        rank = reference_ranks(pool).get(solve.date, 0)
+        if rank:
+            solve = pool[rank - 1]
+
+    return {
+        'key': key,
+        'label': f'#{ rank }' if rank else key[:KEY_SHORT],
+        'solve': solve.as_save,
+        'analysable': solve.analysable,
+        'solves': store.known,
+    }
+
+
+def reference_ranks(pool: list[Solve]) -> dict[int, int]:
+    """
+    Index solves by date, to name a race after the one it started from.
+
+    Args:
+        pool: The solves.
+
+    Returns:
+        The rank of each date, from 1.
+
+    """
+    return {solve.date: rank for rank, solve in enumerate(pool, 1)}
+
+
+def list_ghosts(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
+    """
+    Go through every scramble raced.
+
+    Returns:
+        The scrambles, the fastest first and the ones without a time
+        last, ``best`` being the time their race has to beat.
+
+    """
+    cube_size = args['selection']['cube_size']
+    ranks = reference_ranks(select(directory, args['selection']))
+    ghosts = []
+
+    for key in ghost_keys(directory, cube_size):
+        attempts = ghost_store(directory, cube_size, key).solves()
+        if not attempts:
+            continue
+
+        first, ghost = attempts[0], elect_ghost(attempts)
+        ghosts.append({
+            'key': key,
+            'id': ranks.get(first.date),
+            'date': first.date,
+            'scramble': str(first.scramble),
+            'attempts': len(attempts),
+            'best': ghost.final_time if ghost else 0,
+        })
+
+    ghosts.sort(key=lambda ghost: (
+        ghost['best'] == 0, ghost['best'], ghost['date'],
+    ))
+
+    return {'ghosts': ghosts}
 
 
 def find_solves(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
@@ -548,4 +815,7 @@ QUERIES: Final[dict[
     'graph.get': get_graph,
     'cfop.get': get_cfop,
     'doctor.get': get_doctor,
+    'dailies.list': list_dailies,
+    'ghosts.list': list_ghosts,
+    'ghosts.get': get_ghost,
 }
