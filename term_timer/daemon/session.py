@@ -20,6 +20,7 @@ from term_timer.daemon.report import solve_report
 from term_timer.daemon.report import stats_report
 from term_timer.daemon.storage import SolveStore
 from term_timer.daemon.storage import StorageError
+from term_timer.engine.cube import FollowedCube
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import PROGRESS_TOPIC
 from term_timer.engine.events import SCRAMBLE_TOPIC
@@ -140,6 +141,8 @@ class HostedSession:  # noqa: PLR0904
         self.pilot: Party | None = None
         self.source: Party | None = None
         self.device: dict[str, Any] = {}
+        # Move already told, and not in the hands of the engine yet
+        self.passing = ''
 
         self.snapshot: dict[str, dict[str, Any]] = {}
         self.lock = asyncio.Lock()
@@ -294,6 +297,12 @@ class HostedSession:  # noqa: PLR0904
                 # What the former source said of its link is over
                 self.snapshot.pop(LINK_TOPIC, None)
             self.tell_info()
+            # The cube described itself before being attached: whoever
+            # draws it has no other way to know how it stands
+            self.tell(
+                Event(FACELETS_TOPIC, {'facelets': facelets}),
+                origin=source.cid,
+            )
             return events
 
         await self.act(attached)
@@ -422,10 +431,19 @@ class HostedSession:  # noqa: PLR0904
             None if data.data.get('serial') is None
             else data.integer('serial', minimum=0)
         )
-        await self.relay(cid, topic, data)
-        await self.act(lambda: self.engine.move(
-            move, clock, serial=serial, arrival=arrival,
-        ))
+
+        def moved() -> list[Event]:
+            self.passing = ''
+            return self.engine.move(
+                move, clock, serial=serial, arrival=arrival,
+            )
+
+        self.passing = move
+        try:
+            await self.relay(cid, topic, data)
+            await self.act(moved)
+        finally:
+            self.passing = ''
 
     async def relay(self, cid: str, topic: str, data: Fields) -> None:
         """
@@ -743,9 +761,14 @@ class HostedSession:  # noqa: PLR0904
         """What a client arriving late needs to know."""
         snapshot = dict(self.snapshot)
         if self.engine.cube is not None:
+            cube = self.engine.cube
+            if self.passing:
+                # Told before this client came, it would miss it
+                cube = FollowedCube(cube.facelets)
+                cube.follow(self.passing)
             snapshot[FACELETS_TOPIC] = {
                 **snapshot.get(FACELETS_TOPIC, {}),
-                'facelets': self.engine.cube.facelets,
+                'facelets': cube.facelets,
             }
 
         return {'sid': self.sid, 'src': KIND, 'snapshot': snapshot}

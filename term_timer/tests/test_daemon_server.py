@@ -358,6 +358,53 @@ class TestSessions(ServerTestCase):
 
         self.serve(scenario)
 
+    def test_observer_hears_how_the_cube_stands(self) -> None:
+        """One there before the cube is told its state, not its source."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client('term', 'cube.') as term, self.client(
+                    'cast', 'cube.',
+            ) as cast_client:
+                await cubed(term)
+                facelets = await cast_client.wait_for('cube.facelets')
+                self.assertEqual(
+                    facelets, {'facelets': SOLVED_FACELETS_3x3x3},
+                )
+
+                await term.request('daemon.status')
+                while not term.events.empty():
+                    event = term.events.get_nowait()
+                    self.assertNotEqual(
+                        event and event['topic'], 'cube.facelets',
+                    )
+
+        self.serve(scenario)
+
+    def test_move_told_to_no_one_is_in_the_snapshot(self) -> None:
+        """Arriving between a move and the engine misses neither."""
+        async def scenario(daemon: Daemon) -> None:
+            async with self.client() as term:
+                await cubed(term)
+                await term.request('daemon.status')
+                session = next(iter(daemon.sessions.values()))
+                async with session.lock:
+                    await term.send('cube.move', move='F', clock=10**12)
+                    while not session.passing:  # noqa: ASYNC110
+                        await asyncio.sleep(0)
+                    async with self.client('cast') as cast_client:
+                        early = cast_client.welcome['sessions'][0]
+
+                await term.request('daemon.status')
+                self.assertEqual(session.passing, '')
+                async with self.client('late') as late_client:
+                    late = late_client.welcome['sessions'][0]
+
+                self.assertEqual(
+                    early['snapshot']['cube.facelets'],
+                    late['snapshot']['cube.facelets'],
+                )
+
+        self.serve(scenario)
+
     def test_manual_solve(self) -> None:
         """Keys only, and the time in the answer."""
         async def scenario(_: Daemon) -> None:
