@@ -102,15 +102,40 @@ class SeriesReporter:
         if stats.total <= 1:
             return ''
 
-        parts = [format_delta(stats.delta)]
+        return cls.series_line(
+            stats.delta,
+            [
+                (kind, size, getattr(stats, kind)(size, stats.stack_time))
+                for kind, size in series
+                if stats.total >= size
+            ],
+            suffix=suffix,
+        )
 
-        for kind, size in series:
-            if stats.total < size:
-                continue
+    @classmethod
+    def series_line(
+            cls,
+            delta: int,
+            averages: list[tuple[str, int, int]],
+            *,
+            suffix: str = '',
+    ) -> str:
+        """
+        Spell the delta and the averages following a solve.
 
-            value = getattr(stats, kind)(size, stats.stack_time)
-            token = f'{ kind }{ size }'
-            style = cls.series_style(token)
+        Args:
+            delta: Difference with the previous solve.
+            averages: Kind, size and value of each average.
+            suffix: Extra markup appended at the end of the line.
+
+        Returns:
+            Rich-formatted line.
+
+        """
+        parts = [format_delta(delta)]
+
+        for kind, size, value in averages:
+            style = cls.series_style(f'{ kind }{ size }')
             label = cls.series_label(kind, size)
             parts.append(
                 f'[{ style }]{ label } { format_time(value) }[/{ style }]',
@@ -121,6 +146,32 @@ class SeriesReporter:
             line += f' { suffix }'
 
         return line
+
+    def print_record(self, kind: str, value: int, previous: int) -> None:
+        """
+        Print the line celebrating a record.
+
+        Args:
+            kind: ``single``, or the token of an average.
+            value: The new record.
+            previous: The former one.
+
+        """
+        if kind == 'single':
+            emoji, label = ':rocket:', 'New PB !'
+        else:
+            series = (kind[:2], int(kind[2:]))
+            emoji = SERIES_RECORD_EMOJI.get(
+                series, SERIES_RECORD_EMOJI_FALLBACK,
+            )
+            label = f'Best { self.series_label(*series) }'
+
+        self.console.print(
+            f'[record]{ emoji }'
+            f'{ label.center(9 + len(str(self.counter))) }[/record]',
+            f'[best]{ format_time(value) }[/best]',
+            format_delta(value - previous),
+        )
 
     def print_best_record(
             self,
@@ -148,13 +199,7 @@ class SeriesReporter:
         if new_stats.total <= 1 or new_stats.best >= old_stats.best:
             return []
 
-        mc = 9 + len(str(self.counter))
-
-        self.console.print(
-            f'[record]:rocket:{ "New PB !".center(mc) }[/record]',
-            f'[best]{ format_time(new_stats.best) }[/best]',
-            format_delta(new_stats.best - old_stats.best),
-        )
+        self.print_record('single', new_stats.best, old_stats.best)
 
         return [('single', new_stats.best, old_stats.best)]
 
@@ -190,8 +235,6 @@ class SeriesReporter:
         if new_stats.total <= 1:
             return records
 
-        mc = 9 + len(str(self.counter))
-
         for kind, size in series:
             if new_stats.total < size:
                 continue
@@ -204,15 +247,7 @@ class SeriesReporter:
 
             records.append((f'{ kind }{ size }', value, best))
 
-            emoji = SERIES_RECORD_EMOJI.get(
-                (kind, size), SERIES_RECORD_EMOJI_FALLBACK,
-            )
-            label = f'Best { self.series_label(kind, size) }'
-            self.console.print(
-                f'[record]{ emoji }{ label.center(mc) }[/record]',
-                f'[best]{ format_time(value) }[/best]',
-                format_delta(value - best),
-            )
+            self.print_record(f'{ kind }{ size }', value, best)
 
         return records
 

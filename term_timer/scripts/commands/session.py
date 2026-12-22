@@ -286,7 +286,6 @@ def build_race_timer(  # noqa: PLR0913
         x_cross=False,
         edges_oriented=False,
         scramble=scramble,
-        scrambles=[],
         session=session,
         free_play=options.free_play,
         show_highlights=options.show_highlights,

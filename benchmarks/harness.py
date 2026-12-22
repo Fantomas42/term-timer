@@ -56,7 +56,6 @@ def build_timer(*, show_steps: bool = False) -> Timer:
         x_cross=False,
         edges_oriented=False,
         scramble=SCRAMBLE,
-        scrambles=[],
         session='benchmark',
         free_play=False,
         show_cube=False,

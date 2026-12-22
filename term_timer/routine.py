@@ -228,7 +228,6 @@ def build_solve_instance(session_config: SessionConfig) -> Timer:
         x_cross=session_config.get('x_cross', False),
         edges_oriented=session_config.get('edges_oriented', False),
         scramble=session_config.get('scramble', ''),
-        scrambles=[],
         session=session_name,
         free_play=free_play,
         show_highlights=display_flag(

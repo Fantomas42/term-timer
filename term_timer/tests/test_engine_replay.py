@@ -76,7 +76,7 @@ class FormerSession:
         self.timer = Timer(
             cube_size=3, iterations=0,
             easy_cross=False, x_cross=False, edges_oriented=False,
-            scramble=replay['solves'][0]['scramble'], scrambles=[],
+            scramble=replay['solves'][0]['scramble'],
             session=SESSION, free_play=False,
             show_highlights=False, show_doctor=False, show_cube=False,
             show_reconstruction=False, show_tps_graph=False,

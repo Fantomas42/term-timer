@@ -93,6 +93,8 @@ class Bluetooth:
         self.bluetooth_hardware: dict[str, str | int] = {}
         self.bluetooth_replay: ReplayPayload | None = None
         self.bluetooth_device = CubeDevice.discovered(prefer_known=True)
+        # What a session does without its cube, said when none answers
+        self.bluetooth_fallback = 'Running in manual mode.'
 
         self.facelets_received_event = asyncio.Event()
         self.hardware_received_event = asyncio.Event()
@@ -205,7 +207,7 @@ class Bluetooth:
                 self.console.print(
                     '[bluetooth]😱Bluetooth:[/bluetooth] '
                     '[warning]Cube could not be initialized properly. '
-                    'Running in manual mode.[/warning]',
+                    f'{ self.bluetooth_fallback }[/warning]',
                 )
                 return False
 
@@ -222,7 +224,7 @@ class Bluetooth:
             self.console.print(
                 '[bluetooth]😥Bluetooth:[/bluetooth] '
                 '[warning]No Bluetooth cube could be found. '
-                'Running in manual mode.[/warning]',
+                f'{ self.bluetooth_fallback }[/warning]',
             )
             return False
         else:
@@ -423,14 +425,7 @@ class Bluetooth:
                             size=3,
                         )
                         if not self.bluetooth_cube_is_solved:
-                            self.clear_line(full=True)
-                            self.console.print(
-                                '[bluetooth]🫤Bluetooth:[/bluetooth] '
-                                '[warning]'
-                                'Cube is not in solved state. '
-                                'Run "term-timer reset" if needed.'
-                                '[/warning]',
-                            )
+                            self.unsolved_line()
 
                         self.facelets_received_event.set()
 
@@ -480,6 +475,17 @@ class Bluetooth:
 
                 else:
                     logger.debug('Unhandled event %s', event_name)
+
+    def unsolved_line(self) -> None:
+        """Warn that the cube just met is not solved."""
+        self.clear_line(full=True)
+        self.console.print(
+            '[bluetooth]🫤Bluetooth:[/bluetooth] '
+            '[warning]'
+            'Cube is not in solved state. '
+            'Run "term-timer reset" if needed.'
+            '[/warning]',
+        )
 
     def handle_hardware_event(self, event: EventDict) -> None:
         """

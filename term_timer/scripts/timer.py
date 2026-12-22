@@ -47,13 +47,15 @@ BANNER_MODES = {
     'scramble': 'Scrambles',
 }
 
-# Commands running a session, hence the only ones publishing anything.
+# Commands running a session of their own, hence the only ones publishing
+# anything on ZeroMQ. The sessions of ``solve`` are the ones of the daemon,
+# which tells them to its clients.
 # The stream is bound for the whole life of the process, as the session
 # identifier of the protocol says it is: it starts before the first
 # state transition and outlives the cube, a session solved without one
 # publishing its states just the same.
 PUBLISHED_COMMANDS = frozenset(
-    {'solve', 'ghost', 'daily', 'train', 'drill', 'routine'},
+    {'ghost', 'daily', 'train', 'drill', 'routine'},
 )
 
 

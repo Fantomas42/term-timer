@@ -22,7 +22,6 @@ def build_timer(
         stack: list[Solve] | None = None,
         *,
         scramble: str = '',
-        scrambles: list[Algorithm] | None = None,
         free_play: bool = True,
 ) -> Timer:
     """
@@ -39,7 +38,6 @@ def build_timer(
         x_cross=False,
         edges_oriented=False,
         scramble=scramble,
-        scrambles=scrambles or [],
         session='default',
         free_play=free_play,
         show_cube=False,
@@ -72,7 +70,6 @@ class TestTimerModule(unittest.TestCase):
             x_cross=False,
             edges_oriented=False,
             scramble='',
-            scrambles=[],
             session='default',
             free_play=True,
             show_cube=False,
@@ -384,15 +381,6 @@ class TestRetryEnabled(unittest.TestCase):
 
         self.assertFalse(timer.retry_enabled)
 
-    def test_scramble_list_enables_the_retry(self) -> None:
-        """A list moves on after a discard, so a retry stays meaningful."""
-        timer = build_timer(
-            scramble="R U R' U'",
-            scrambles=[parse_moves("F R U R' U' F'")],
-        )
-
-        self.assertTrue(timer.retry_enabled)
-
 
 class TestSaveLine(unittest.TestCase):
     """The save prompt advertises the retry only when it is available."""
@@ -641,7 +629,7 @@ class TestRunAttemptPendingScramble(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     async def drive_to_scramble(
             pending: Algorithm | None,
-            scrambles: list[Algorithm],
+            imposed: str,
     ) -> Timer:
         """
         Drive one attempt up to the scramble phase, then quit there.
@@ -650,8 +638,7 @@ class TestRunAttemptPendingScramble(unittest.IsolatedAsyncioTestCase):
             The timer once the attempt has returned on the quit.
 
         """
-        timer = build_timer()
-        timer.scrambles = scrambles
+        timer = build_timer(scramble=imposed)
         timer.console = MagicMock()
 
         async def quit_scrambling() -> bool:
@@ -666,31 +653,18 @@ class TestRunAttemptPendingScramble(unittest.IsolatedAsyncioTestCase):
         return timer
 
     async def test_pending_scramble_is_replayed(self) -> None:
-        """The pending scramble is used as is, ignoring the pool."""
+        """The pending scramble is used as is, nothing being drawn."""
         pending = parse_moves("R U R' U'")
-        listed = parse_moves("F R U R' U' F'")
 
-        timer = await self.drive_to_scramble(pending, [listed])
+        timer = await self.drive_to_scramble(pending, "F R U R' U' F'")
 
         self.assertEqual(str(timer.scramble), str(pending))
 
-    async def test_pending_scramble_does_not_consume_the_list(self) -> None:
-        """A replay leaves the --scrambles list where it was."""
-        pending = parse_moves("R U R' U'")
-        listed = parse_moves("F R U R' U' F'")
+    async def test_without_pending_a_scramble_is_drawn(self) -> None:
+        """A fresh attempt draws its scramble, here the imposed one."""
+        timer = await self.drive_to_scramble(None, "F R U R' U' F'")
 
-        timer = await self.drive_to_scramble(pending, [listed])
-
-        self.assertEqual(timer.scramble_index, 0)
-
-    async def test_without_pending_the_list_is_consumed(self) -> None:
-        """A fresh attempt draws the next scramble of the list."""
-        listed = parse_moves("F R U R' U' F'")
-
-        timer = await self.drive_to_scramble(None, [listed])
-
-        self.assertEqual(str(timer.scramble), str(listed))
-        self.assertEqual(timer.scramble_index, 1)
+        self.assertEqual(str(timer.scramble), "F R U R' U' F'")
 
 
 class TestStartRetryLoop(unittest.IsolatedAsyncioTestCase):
@@ -775,7 +749,7 @@ class TestSolveDirectory(unittest.IsolatedAsyncioTestCase):
     async def test_solve_inherits_save_directory(self) -> None:
         """The timed solve carries the save directory of the timer."""
         timer = build_timer(
-            scrambles=[parse_moves("R U R' U'")],
+            scramble="R U R' U'",
             free_play=False,
         )
         timer.save_directory = Path('/daily')

@@ -1,0 +1,1201 @@
+"""
+The terminal client of a solving session.
+
+It sees, shows and dates: the daemon decides. Everything that happens
+goes through one queue, read by one task, so that nothing is ever drawn
+over something else: an event of the daemon, a key, a cube that is gone,
+an inspection that is over. Only the moves do not wait for their turn,
+they go straight to the daemon.
+
+Arriving, taking a session back and finding the daemon again are one and
+the same thing: all that was told is reduced to the last word on each
+topic, then drawn once.
+"""
+import asyncio
+import logging
+import signal
+import sys
+import time
+from argparse import Namespace
+from collections.abc import Awaitable
+from collections.abc import Callable
+from contextlib import suppress
+from functools import partial
+from typing import Any
+from typing import Final
+
+from cubing_algs.constants import DEFAULT_CUBE_SIZE
+
+from term_timer.bluetooth.replay import ReplayPayload
+from term_timer.client.connection import DaemonClient
+from term_timer.client.connection import DaemonGoneError
+from term_timer.client.connection import DaemonUnreachableError
+from term_timer.client.cube import CubeSource
+from term_timer.client.keyboard import Key
+from term_timer.client.keyboard import Keyboard
+from term_timer.client.launcher import DaemonLauncher
+from term_timer.client.launcher import LaunchError
+from term_timer.client.screen import SolveScreen
+from term_timer.client.summary import print_session_summary
+from term_timer.constants import ESCAPE_CHAR
+from term_timer.constants import HELP_CHAR
+from term_timer.constants import SECOND
+from term_timer.formatter import format_time
+from term_timer.interface.sounds import SOUND_PLAYER
+from term_timer.logger import spawn
+from term_timer.protocol.frames import INFO_TOPIC
+from term_timer.protocol.frames import LINK_TOPIC
+from term_timer.protocol.frames import RECORD_TOPIC
+from term_timer.protocol.frames import SOLVE_TOPIC
+from term_timer.protocol.frames import STATS_TOPIC
+from term_timer.protocol.frames import STOPPING_TOPIC
+from term_timer.protocol.frames import ErrorCode
+from term_timer.protocol.frames import ProtocolError
+from term_timer.solve import Solve
+from term_timer.wakelock import keep_awake
+
+logger = logging.getLogger(__name__)
+
+NAME: Final = 'term-timer'
+
+QUIT_KEYS: Final = frozenset({'q', ESCAPE_CHAR})
+
+MANUAL_KEY: Final = 'm'
+
+# Verdict of the keys deciding of an attempt, any other one keeping it.
+# A verdict the daemon does not offer makes its key any other one.
+VERDICT_KEYS: Final[dict[str, str]] = {
+    'd': 'dnf',
+    '2': 'plus_two',
+    'r': 'retry',
+    'z': 'discard',
+    'k': 'discard',
+}
+
+CLOSING_KEYS: Final = QUIT_KEYS | {'k'}
+
+VERDICT_MESSAGES: Final[dict[str, str]] = {
+    'DNF': 'Solve marked as DNF',
+    '+2': 'Solve marked as +2',
+}
+
+# Reasons of a cancelled attempt that make it one of the attempts asked
+# for on the command line
+COUNTED_REASONS: Final = frozenset({'discarded', 'skipped', 'misfire'})
+
+LOST_MESSAGES: Final[dict[str, str]] = {
+    'source_lost': 'The attempt is cancelled, its cube is gone.',
+    'pilot_lost': 'The attempt is cancelled, it was started elsewhere.',
+}
+
+# What a session taken back was asked, for it to be the same one
+ALWAYS_TOLD: Final = frozenset({
+    'solves', 'countdown', 'method', 'orientation', 'show_steps',
+})
+
+# Daemons started one after the other before giving up
+RETURNS: Final = 3
+
+# Seconds left to the daemon to end the session of a client leaving
+LEAVE_DELAY: Final = 3.0
+
+# A date further away than this is not on the clock of this machine
+CLOCK_REACH: Final = 3600 * SECOND
+
+# Under this age, an inspection starts from its full length
+FRESH: Final = SECOND // 10
+
+HISTORY_PAGE: Final = 1000
+
+Step = Callable[[], Awaitable[None]]
+
+
+class SolveClient:  # noqa: PLR0904
+    """A solving session, seen from a terminal."""
+
+    def __init__(
+            self,
+            options: Namespace,
+            request: dict[str, Any],
+            replay: ReplayPayload | None = None,
+            launcher: DaemonLauncher | None = None,
+    ) -> None:
+        """
+        Prepare a session, nothing being started yet.
+
+        Args:
+            options: The command line.
+            request: Options of the session, as the daemon takes them.
+            replay: What to play instead of a cube.
+            launcher: Where the daemon is.
+
+        """
+        self.options = options
+        self.request = request
+        self.replay = replay
+        self.launcher = launcher or DaemonLauncher()
+
+        self.inbox: asyncio.Queue[Step] = asyncio.Queue()
+        self.screen = SolveScreen(options)
+        self.cube = CubeSource(partial(self.put, self.on_cube_lost))
+        self.cube.free_play = options.free_play
+        self.daemon = DaemonClient(NAME, home=self.launcher.home)
+
+        # What the daemon says
+        self.sid = ''
+        self.info: dict[str, Any] = {}
+        self.state = ''
+        self.accepts: dict[str, list[str]] = {}
+        self.scramble: dict[str, Any] = {}
+        self.stats: dict[str, Any] = {}
+        self.records: list[dict[str, Any]] = []
+        self.snapshot: dict[str, dict[str, Any]] = {}
+
+        # The attempt stopped and not settled yet
+        self.pending: Solve | None = None
+        self.pending_saved = False
+        self.shown = False
+
+        # What was done here
+        self.solves: list[Solve] = []
+        self.attempts = 0
+        self.scrambles_used = 0
+        self.started = time.monotonic_ns()
+
+        # The cube is gone, and waited for
+        self.waiting = False
+        # A key pressed before the question is not its answer
+        self.asked = 0
+        self.inspections = 0
+
+        self.taken_back = False
+        self.stopping = False
+        self.restarting = False
+        self.leaving = False
+        self.reason = ''
+        self.code = 0
+        self.signal = 0
+        self.task: asyncio.Task[Any] | None = None
+
+        self.handlers: dict[
+            str, Callable[[dict[str, Any]], Awaitable[None]],
+        ] = {
+            INFO_TOPIC: self.on_info,
+            'session.scramble': self.on_scramble,
+            'session.progress': self.on_progress,
+            'session.step': self.on_step,
+            'session.state': self.on_state,
+            'session.result': self.on_result,
+            RECORD_TOPIC: self.on_record,
+            STATS_TOPIC: self.on_stats,
+            SOLVE_TOPIC: self.on_solve,
+            'session.cancel': self.on_cancel,
+            'session.end': self.on_end,
+            STOPPING_TOPIC: self.on_stopping,
+        }
+
+    # From the first word to the last
+
+    async def run(self) -> int:
+        """
+        Run the session, and give the terminal back.
+
+        Returns:
+            The exit code of the command.
+
+        Raises:
+            CancelledError: On a Ctrl+C, the session being closed.
+
+        """
+        if not sys.stdin.isatty():
+            self.screen.say('😱 A solving session needs a terminal.')
+            return 1
+
+        self.task = asyncio.current_task()
+        self.watch_signals()
+
+        try:
+            with Keyboard(self.on_typed, self.on_hang_up):
+                return await self.live()
+        except asyncio.CancelledError:
+            if not self.signal:
+                raise
+            return 128 + self.signal
+        finally:
+            # Whatever was interrupted halfway
+            with suppress(OSError):
+                await self.screen.still()
+
+    def watch_signals(self) -> None:
+        """Leave properly when told to, or when the window closes."""
+        if sys.platform == 'win32':
+            return
+
+        loop = asyncio.get_running_loop()
+        for number in (signal.SIGTERM, signal.SIGHUP):
+            loop.add_signal_handler(number, self.interrupt, number)
+
+    def interrupt(self, number: int) -> None:
+        """
+        Leave, as a Ctrl+C does.
+
+        Args:
+            number: The signal received.
+
+        """
+        logger.info('Signal %d received', number)
+        self.signal = number
+        if self.task is not None:
+            self.task.cancel()
+
+    def on_hang_up(self) -> None:
+        """Leave a terminal that is gone."""
+        self.interrupt(1)
+
+    async def live(self) -> int:
+        """
+        Go through the session.
+
+        Returns:
+            The exit code of the command.
+
+        """
+        if self.options.free_play:
+            self.screen.say(
+                '🔒 Mode Free Play is active, '
+                'solves will not be recorded !',
+            )
+
+        try:
+            await self.reach()
+            await self.enter()
+            await self.connect_cube()
+            self.started = time.monotonic_ns()
+            with keep_awake():
+                await self.arrive_or_return()
+                while not self.reason:
+                    step = await self.inbox.get()
+                    await step()
+            await self.summarize()
+        except (LaunchError, DaemonUnreachableError, ProtocolError) as error:
+            logger.warning('Session given up: %s', error)
+            await self.screen.wipe()
+            self.screen.say(f'😱 { error }')
+            return 1
+        else:
+            return self.code
+        finally:
+            await self.leave()
+
+    async def leave(self) -> None:
+        """
+        Leave the session, whatever the reason.
+
+        The daemon is told before anything is drawn: the terminal may be
+        the very thing that is gone.
+        """
+        self.leaving = True
+
+        try:
+            async with asyncio.timeout(LEAVE_DELAY):
+                if self.sid and not self.reason:
+                    await self.daemon.request(
+                        'session.close', sid=self.sid,
+                    )
+                    while not self.reason:
+                        step = await self.inbox.get()
+                        await step()
+        except (TimeoutError, DaemonGoneError, ProtocolError) as error:
+            logger.warning('The session was not closed: %r', error)
+        except OSError as error:
+            logger.info('Nothing can be drawn any more: %s', error)
+
+        with suppress(OSError):
+            await self.screen.still()
+            if self.attempts:
+                elapsed = time.monotonic_ns() - self.started
+                self.screen.clear_line(full=True)
+                self.screen.console.print(
+                    '⏳ [title]Session duration[/title] '
+                    f'[time]{ format_time(elapsed, allow_dnf=False) }[/time]',
+                )
+        with suppress(OSError):
+            await self.cube.leave()
+
+        await self.daemon.close()
+        if self.daemon.refusals:
+            logger.warning('Refused by the daemon: %s', self.daemon.refusals)
+
+    # The daemon
+
+    async def reach(self) -> None:
+        """Find the daemon, or start it."""
+        self.daemon = DaemonClient(NAME, home=self.launcher.home)
+        await self.launcher.connect(self.daemon)
+
+        if self.daemon.outdated:
+            self.screen.say(
+                '😴 The daemon runs an older code: '
+                '[b]term-timer daemon restart[/b]',
+                'caution',
+            )
+
+    async def enter(self) -> None:
+        """Take back the session left here, or open one."""
+        former = self.sid
+        self.taken_back = False
+        self.stopping = self.restarting = False
+
+        for session in self.daemon.welcome.get('sessions', []):
+            if not self.is_ours(session):
+                continue
+            try:
+                taken = await self.daemon.request(
+                    'session.pilot', sid=session['sid'],
+                )
+            except ProtocolError as error:
+                # Taken by another one, or over, in the meantime
+                logger.info('Session not taken back: %s', error)
+                continue
+            self.sid = taken['sid']
+            self.snapshot = taken['snapshot']
+            self.taken_back = True
+            logger.info('Session %s taken back', self.sid)
+            return
+
+        if former:
+            self.close_books()
+
+        request = self.remaining
+        if request is None:
+            self.sid = ''
+            self.reason = 'completed'
+            return
+
+        self.snapshot = {}
+        opened = await self.daemon.request('session.open', options=request)
+        self.sid = opened['sid']
+        logger.info('Session %s opened', self.sid)
+
+    def is_ours(self, session: dict[str, Any]) -> bool:
+        """
+        Tell whether a session under way is the one to go on with.
+
+        It is the one this client had, or the one left by a client
+        killed with the same command line.
+
+        Args:
+            session: The session, as told in the welcome.
+
+        Returns:
+            True when it can be taken back.
+
+        """
+        info = session['snapshot'].get(INFO_TOPIC, {})
+        if info.get('pilot') is not None:
+            return False
+        if self.sid:
+            return bool(session['sid'] == self.sid)
+        if self.replay is not None:
+            # Its moves start over
+            return False
+
+        request = dict(self.request)
+        scrambles = request.pop('scrambles', [])
+        scramble = session['snapshot'].get('session.scramble', {})
+
+        return bool(
+            info.get('kind') == 'solve'
+            and info.get('cube_size') == request.pop('cube_size')
+            and info.get('free_play') == request.pop('free_play')
+            and info.get('options') == {
+                name: value for name, value in request.items()
+                if value or name in ALWAYS_TOLD
+            }
+            and scramble.get('total', 0) == len(scrambles),
+        )
+
+    @property
+    def remaining(self) -> dict[str, Any] | None:
+        """What is left to ask for, None when all was done."""
+        request = dict(self.request)
+
+        if request['solves']:
+            request['solves'] -= self.attempts
+            if request['solves'] <= 0:
+                return None
+
+        if request.get('scrambles'):
+            request['scrambles'] = request['scrambles'][self.scrambles_used:]
+            if not request['scrambles']:
+                return None
+
+        return request
+
+    def close_books(self) -> None:
+        """Say what became of the attempt under way in a lost session."""
+        solve, self.pending = self.pending, None
+
+        if solve is not None:
+            self.attempts += 1
+            self.scrambles_used += 1
+            if self.pending_saved:
+                self.solves.append(solve)
+                self.screen.say(
+                    '💾 The last solve is saved as it was, '
+                    'before your decision.', 'caution',
+                )
+            else:
+                self.screen.say('😱 The last solve could not be saved.')
+        elif self.state == 'solving':
+            self.screen.say('The attempt under way is lost.')
+
+        self.state = ''
+
+    async def arrive(self) -> None:
+        """Bring the cube to the session, then draw where it stands."""
+        self.drain()
+
+        if self.cube.connected:
+            await self.attach()
+        elif self.snapshot['session.state']['state'] == 'init':
+            if self.waiting:
+                logger.info('Still waiting for the cube')
+            else:
+                await self.daemon.request('source.detach', sid=self.sid)
+
+        self.drain()
+        spawn(self.listen(self.daemon), 'daemon-events')
+        await self.restore()
+
+    async def arrive_or_return(self) -> None:
+        """Arrive, on another daemon if this one is gone already."""
+        if self.reason:
+            return
+        try:
+            await self.arrive()
+        except DaemonGoneError:
+            await self.on_gone()
+
+    def drain(self) -> None:
+        """
+        Reduce what was told so far to the last word on each topic.
+
+        Raises:
+            DaemonGoneError: There is nobody to hear any more.
+
+        """
+        while not self.daemon.events.empty():
+            event = self.daemon.events.get_nowait()
+            if event is None:
+                msg = 'The daemon left'
+                raise DaemonGoneError(msg)
+
+            topic, data = event['topic'], event['data']
+            if topic == STOPPING_TOPIC:
+                self.stopping = True
+                self.restarting = data['restart']
+            if topic == 'session.scramble':
+                self.snapshot.pop('session.progress', None)
+            self.snapshot[topic] = data
+
+    async def restore(self) -> None:
+        """Draw the session as it stands."""
+        snapshot = self.snapshot
+        state = snapshot['session.state']
+        self.info = snapshot[INFO_TOPIC]
+        self.stats = snapshot[STATS_TOPIC]
+        self.scramble = snapshot.get('session.scramble', {})
+        self.screen.counter = state['counter']
+
+        if self.taken_back:
+            self.screen.say('🔁 Session taken back where it was.', 'success')
+
+        if 'session.end' in snapshot:
+            await self.on_end(snapshot['session.end'])
+            return
+
+        if state['state'] == 'saving':
+            await self.on_result(snapshot['session.result'])
+            await self.show_result()
+        else:
+            self.pending = None
+
+        if state['state'] == 'scrambled':
+            await self.show_scramble(
+                cubed=self.info.get('source') is not None,
+            )
+
+        await self.on_state(state)
+
+        if state['state'] in {'scrambling', 'scrambled'} and (
+                progress := snapshot.get('session.progress')
+        ):
+            await self.on_progress(progress)
+
+    async def listen(self, daemon: DaemonClient) -> None:
+        """
+        Queue what the daemon tells, up to its last word.
+
+        Args:
+            daemon: The connection.
+
+        """
+        while (event := await daemon.events.get()) is not None:
+            if event['sid'] in {'', self.sid}:
+                handler = self.handlers.get(event['topic'])
+                if handler is not None:
+                    self.put(partial(handler, event['data']))
+
+        self.put(self.on_gone)
+
+    def put(self, step: Step) -> None:
+        """
+        Queue something to handle.
+
+        Args:
+            step: What handles it.
+
+        """
+        self.inbox.put_nowait(step)
+
+    async def ask(self, command: str, **args: Any) -> None:  # noqa: ANN401
+        """
+        Command the session.
+
+        A refusal is no accident: the cube stopped the attempt while the
+        key was on its way. What changes comes as events anyway.
+
+        Args:
+            command: What to do.
+            args: How.
+
+        """
+        try:
+            await self.daemon.request(command, sid=self.sid, **args)
+        except DaemonGoneError:
+            logger.info('%s not heard, the daemon is gone', command)
+        except ProtocolError as error:
+            logger.info('%s refused: %s %s', command, error.code, error)
+            if error.code in {ErrorCode.STORAGE_FAILED, ErrorCode.INTERNAL}:
+                await self.screen.wipe()
+                self.screen.say(f'😱 { error }')
+                await self.prompt()
+
+    async def on_gone(self) -> None:
+        """
+        Go on without the daemon that left.
+
+        Told to come back, or killed, it is found again or started: the
+        session goes on in a new one, unless this one still has it.
+        Stopped on purpose, it is not started against the will of whoever
+        did it.
+
+        Raises:
+            LaunchError: No daemon stays.
+
+        """
+        if self.reason:
+            return
+        if self.leaving:
+            self.reason = 'gone'
+            return
+
+        self.cube.send = None
+        await self.screen.wipe()
+
+        if self.stopping and not self.restarting:
+            self.close_books()
+            self.screen.say(
+                '🛑 The daemon was stopped, the session ends with it.',
+            )
+            self.sid = ''
+            self.reason = 'stopped'
+            self.code = 1
+            return
+
+        self.screen.say(
+            '🔌 The daemon restarts...' if self.restarting
+            else '🔌 The daemon is gone, starting it again...', 'caution',
+        )
+
+        for _ in range(RETURNS):
+            with suppress(DaemonGoneError):
+                await self.reach()
+                await self.enter()
+                if not self.reason:
+                    await self.arrive()
+                return
+            await self.daemon.close()
+
+        msg = 'The daemon keeps leaving, see its log.'
+        raise LaunchError(msg)
+
+    # The cube
+
+    async def connect_cube(self) -> None:
+        """Look for the cube, when the session has one."""
+        wanted = self.replay is not None or self.options.bluetooth
+        if not wanted or self.options.cube != DEFAULT_CUBE_SIZE:
+            return
+
+        await self.look_for_cube()
+
+    async def look_for_cube(self, **options: Any) -> bool:  # noqa: ANN401
+        """
+        Look for the cube, the observers being told.
+
+        Args:
+            options: What changes from the first time.
+
+        Returns:
+            Whether it is there.
+
+        """
+        await self.tell_link('scanning')
+        found = await self.cube.connect(
+            self.options.bluetooth,
+            replay=self.replay,
+            use_gyroscope=self.options.use_gyroscope,
+            **options,
+        )
+        if not found:
+            await self.tell_link('failed')
+
+        return found
+
+    async def tell_link(self, reason: str) -> None:
+        """
+        Tell where the search of the cube stands.
+
+        Args:
+            reason: How it goes.
+
+        """
+        if self.sid:
+            with suppress(DaemonGoneError):
+                await self.daemon.send(
+                    LINK_TOPIC, connected=False, reason=reason,
+                )
+
+    async def attach(self) -> None:
+        """
+        Make the cube the source of the session.
+
+        Raises:
+            ProtocolError: The daemon does not take it.
+
+        """
+        if self.cube.followed is None:
+            return
+
+        self.waiting = False
+        # From here on, what the cube does follows the request on the
+        # same connection
+        self.cube.send = self.daemon.send
+        try:
+            await self.daemon.request(
+                'source.attach',
+                sid=self.sid,
+                device=self.cube.device,
+                facelets=self.cube.followed.facelets,
+            )
+        except ProtocolError:
+            self.cube.send = None
+            raise
+
+        await self.cube.describe()
+
+    async def on_cube_lost(self) -> None:
+        """Say that the cube is gone, the daemon being told already."""
+        self.waiting = True
+        SOUND_PLAYER.cube_disconnected()
+        await self.screen.wipe()
+        self.screen.say(
+            '[bluetooth]😱Bluetooth:[/bluetooth] The cube is gone.',
+        )
+        await self.prompt()
+
+    async def replace_cube(self, char: str) -> None:
+        """
+        Look for the lost cube again, or go on by hand.
+
+        Args:
+            char: The key answering the question.
+
+        """
+        await self.screen.wipe()
+        if char == MANUAL_KEY:
+            self.waiting = False
+            await self.ask('source.detach')
+            return
+
+        found = await self.look_for_cube(fallback='')
+        if found:
+            try:
+                await self.attach()
+            except DaemonGoneError:
+                logger.info('The daemon left while the cube came back')
+        else:
+            await self.prompt()
+
+    # The keys
+
+    def on_typed(self, key: Key) -> None:
+        """
+        Queue a key.
+
+        Args:
+            key: The key, dated.
+
+        """
+        self.put(partial(self.on_key, key))
+
+    async def on_key(self, key: Key) -> None:
+        """
+        Do what a key means where the session stands.
+
+        Args:
+            key: The key.
+
+        """
+        if key.clock < self.asked or self.leaving:
+            logger.info('Key %r pressed too early', key.char)
+            return
+
+        quitting = key.char in QUIT_KEYS
+
+        if self.state == 'saving':
+            await self.settle(key.char)
+        elif self.state == 'solving':
+            await self.ask('attempt.stop', clock=key.clock)
+        elif quitting:
+            await self.ask('session.close')
+        elif self.state == 'init' and self.waiting:
+            await self.replace_cube(key.char)
+        elif self.state == 'scrambling':
+            await self.end_scramble(key.clock)
+        elif self.state in {'scrambled', 'inspecting'}:
+            await self.ask('attempt.start', clock=key.clock, cause='key')
+
+    async def end_scramble(self, clock: int) -> None:
+        """
+        Do what a key means in front of a scramble.
+
+        On a cube it asks for another one. By hand it says that the
+        scramble is applied, and starts the time as well when there is
+        no inspection.
+
+        Args:
+            clock: Date of the key.
+
+        """
+        if 'attempt.scrambled' not in self.accepts:
+            await self.ask('attempt.skip')
+            return
+
+        await self.ask('attempt.scrambled', clock=clock)
+        if not self.options.countdown:
+            await self.ask('attempt.start', clock=clock, cause='key')
+
+    async def settle(self, char: str) -> None:
+        """
+        Answer the prompt of an attempt.
+
+        Args:
+            char: The key pressed.
+
+        """
+        if char == HELP_CHAR:
+            self.screen.clear_line(full=True)
+            self.screen.help_lines()
+            self.asked = time.perf_counter_ns()
+            return
+
+        verdict = VERDICT_KEYS.get(char, 'save')
+        if verdict not in self.accepts['attempt.settle']:
+            verdict = 'save'
+
+        await self.ask(
+            'attempt.settle',
+            verdict=verdict,
+            then='close' if char in CLOSING_KEYS else 'next',
+        )
+
+    async def on_timeout(self, number: int) -> None:
+        """
+        Start the solve, the inspection being over.
+
+        Args:
+            number: The inspection it is about.
+
+        """
+        if self.state == 'inspecting' and number == self.inspections:
+            SOUND_PLAYER.la_4()
+            await self.ask(
+                'attempt.start',
+                clock=time.perf_counter_ns(), cause='timeout',
+            )
+
+    async def prompt(self) -> None:
+        """Ask again what the session waits for."""
+        if self.state == 'saving' and self.shown:
+            self.screen.settle_line(self.accepts['attempt.settle'])
+        elif self.state == 'init' and self.waiting:
+            self.screen.console.print(
+                'Press any key to look for the cube, '
+                f'[[key]{ MANUAL_KEY }[/key]] to go on by hand or '
+                '[[key]q[/key]] to quit.',
+                style='consign', end='',
+            )
+        self.asked = time.perf_counter_ns()
+
+    # The events
+
+    async def on_info(self, data: dict[str, Any]) -> None:
+        """
+        Note who takes part in the session.
+
+        Args:
+            data: What it is.
+
+        """
+        self.info = data
+
+    async def on_scramble(self, data: dict[str, Any]) -> None:
+        """
+        Note the scramble, shown once it can be applied.
+
+        Args:
+            data: The scramble.
+
+        """
+        self.scramble = data
+
+    async def on_progress(self, data: dict[str, Any]) -> None:
+        """
+        Show how the scramble goes.
+
+        Args:
+            data: The progress.
+
+        """
+        self.screen.progress_line(data)
+
+    async def on_step(self, data: dict[str, Any]) -> None:
+        """
+        Leave a step to the next frame of the stopwatch.
+
+        Args:
+            data: The step.
+
+        """
+        self.screen.steps.append(data)
+
+    async def on_state(self, data: dict[str, Any]) -> None:
+        """
+        Show the state the attempt enters.
+
+        Args:
+            data: The state.
+
+        """
+        self.state = data['state']
+        self.accepts = data['accepts']
+        at = self.local_date(data.get('at'))
+        self.cube.set_state(self.state, at)
+
+        if self.state == 'scrambling':
+            await self.show_scramble(
+                cubed='attempt.scrambled' not in self.accepts,
+            )
+        elif self.state == 'inspecting':
+            await self.screen.still()
+            self.inspect(data['countdown'], at)
+        elif self.state == 'inspected':
+            await self.screen.still()
+        elif self.state == 'solving':
+            await self.screen.still()
+            self.screen.start_stopwatch(at)
+        elif self.state == 'stop':
+            await self.screen.stop_stopwatch(at)
+
+        await self.prompt()
+
+    @staticmethod
+    def local_date(at: int | None) -> int:
+        """
+        Read a date of the daemon on the clock of this client.
+
+        Args:
+            at: The date, which another client may have given.
+
+        Returns:
+            The date, or now when it is on another clock.
+
+        """
+        now = time.perf_counter_ns()
+        if at is None or not 0 <= now - at < CLOCK_REACH:
+            return now
+
+        return at
+
+    async def show_scramble(self, *, cubed: bool) -> None:
+        """
+        Show the scramble to apply.
+
+        Args:
+            cubed: Whether a cube tells how it goes.
+
+        """
+        await self.screen.wipe()
+        self.screen.bluetooth_interface = (
+            self.cube.bluetooth_interface if cubed else None
+        )
+        self.screen.scramble_line(self.scramble)
+
+    def inspect(self, countdown: float, at: int) -> None:
+        """
+        Run the inspection, whose end is this client's to tell.
+
+        Args:
+            countdown: Its length.
+            at: Its start.
+
+        """
+        age = time.perf_counter_ns() - at
+        if age > FRESH:
+            countdown = max(countdown - age / SECOND, 0)
+
+        self.inspections += 1
+        self.screen.start_inspection(countdown)
+        asyncio.get_running_loop().call_later(
+            countdown, self.put,
+            partial(self.on_timeout, self.inspections),
+        )
+
+    async def on_result(self, data: dict[str, Any]) -> None:
+        """
+        Note what the attempt is worth, shown with its averages.
+
+        Args:
+            data: The result.
+
+        """
+        self.pending = self.build_solve(data['solve'], data['counter'])
+        self.pending_saved = data['saved']
+        self.records = []
+        self.shown = False
+
+    async def on_record(self, data: dict[str, Any]) -> None:
+        """
+        Note a record.
+
+        Args:
+            data: The record.
+
+        """
+        self.records.append(data)
+
+    async def on_stats(self, data: dict[str, Any]) -> None:
+        """
+        Note the averages, and show the result they go with.
+
+        Args:
+            data: The averages.
+
+        """
+        self.stats = data
+        if self.pending is not None and not self.shown:
+            await self.show_result()
+
+    async def show_result(self) -> None:
+        """Show the attempt that just stopped."""
+        if self.pending is None:
+            return
+
+        await self.screen.wipe()
+        self.screen.result_line(self.pending, self.stats, self.records)
+        self.shown = True
+
+        if not self.pending_saved and not self.options.free_play:
+            self.screen.say(
+                '😱 This solve is not saved, deciding tries again.',
+            )
+
+    def build_solve(self, data: dict[str, Any], rank: int) -> Solve:
+        """
+        Make a solve of what is stored.
+
+        Args:
+            data: The solve, as it is stored.
+            rank: Its rank in the session.
+
+        Returns:
+            The solve, analysed the way the command line asks.
+
+        """
+        name = self.info['name']
+        solve = Solve(
+            **data,
+            session='' if name == 'default' else name,
+            cube_size=self.options.cube,
+            solve_id=rank,
+        )
+        solve.method_name = self.options.method
+        solve.orientation = self.options.orientation
+
+        return solve
+
+    async def on_solve(self, data: dict[str, Any]) -> None:
+        """
+        Note an attempt nothing can change any more.
+
+        Args:
+            data: The solve.
+
+        """
+        solve, self.pending = self.pending, None
+        self.attempts += 1
+        self.scrambles_used += 1
+        if solve is None:
+            return
+
+        changed = data['flag'] != solve.flag
+        if changed:
+            # Another solve, the figures of this one being read already
+            solve = self.build_solve(
+                {**solve.as_save, 'flag': data['flag']}, solve.solve_id,
+            )
+
+        self.solves.append(solve)
+        if self.options.free_play:
+            return
+
+        await self.screen.wipe()
+        if changed:
+            self.screen.verdict_line(
+                VERDICT_MESSAGES.get(solve.flag, 'Solve kept'), 'caution',
+            )
+        elif self.leaving:
+            self.screen.verdict_line('Solve saved', 'success')
+        SOUND_PLAYER.save_confirmed()
+
+    async def on_cancel(self, data: dict[str, Any]) -> None:
+        """
+        Forget an attempt.
+
+        Args:
+            data: Why it is.
+
+        """
+        reason = data['reason']
+        self.pending = None
+        await self.screen.wipe()
+
+        if reason == 'retried':
+            self.screen.verdict_line('Retrying scramble')
+            SOUND_PLAYER.save_discarded()
+            return
+
+        self.scrambles_used += 1
+        if reason in COUNTED_REASONS:
+            self.attempts += 1
+        if reason == 'discarded':
+            self.screen.verdict_line('Solve discarded')
+            SOUND_PLAYER.save_discarded()
+        elif reason in LOST_MESSAGES:
+            self.screen.say(LOST_MESSAGES[reason])
+
+    async def on_end(self, data: dict[str, Any]) -> None:
+        """
+        End the session, unless it goes on with another daemon.
+
+        Args:
+            data: Why it ends.
+
+        """
+        await self.screen.wipe()
+        self.state = ''
+
+        if data['reason'] == 'stopped' and not self.leaving:
+            # The connection closes next, and tells whether the daemon
+            # comes back
+            return
+
+        self.reason = data['reason']
+
+        if self.reason == 'completed' and not (
+                self.options.solves and self.attempts >= self.options.solves
+        ):
+            self.screen.say('All scrambles completed!', 'success')
+        elif self.reason == 'crashed':
+            self.code = 1
+            self.screen.say(
+                '😱 The session crashed in the daemon, see its log.',
+            )
+
+    async def on_stopping(self, data: dict[str, Any]) -> None:
+        """
+        Note that the daemon leaves.
+
+        Args:
+            data: Whether it comes back.
+
+        """
+        self.stopping = True
+        self.restarting = data['restart']
+
+    # Once it is over
+
+    async def summarize(self) -> None:
+        """Say what the session was worth."""
+        await self.screen.wipe()
+        print_session_summary(
+            self.options, self.solves, await self.earlier_solves(),
+        )
+
+    async def earlier_solves(self) -> list[Solve]:
+        """
+        Ask for the solves done before this session.
+
+        Returns:
+            The solves, oldest first, none when the daemon is gone.
+
+        """
+        if self.options.free_play or not self.info:
+            return []
+
+        name = self.info['name']
+        stored: list[dict[str, Any]] = []
+        total = 1
+        try:
+            while len(stored) < total:
+                page = await self.daemon.request(
+                    'solves.list',
+                    cube_size=self.options.cube,
+                    session='' if name == 'default' else name,
+                    offset=len(stored),
+                    limit=HISTORY_PAGE,
+                )
+                total = page['total']
+                stored += page['solves']
+                if not page['solves']:
+                    break
+        except (DaemonGoneError, ProtocolError) as error:
+            logger.warning('No history: %s', error)
+            self.screen.say(
+                'The former solves are out of reach, '
+                'only this session is summed up.', 'caution',
+            )
+
+        done = {
+            (solve.date, solve.time, str(solve.raw_scramble))
+            for solve in self.solves
+        }
+
+        return [
+            self.build_solve(data, rank)
+            for rank, data in enumerate(stored, 1)
+            if (data['date'], data['time'], data['scramble']) not in done
+        ]

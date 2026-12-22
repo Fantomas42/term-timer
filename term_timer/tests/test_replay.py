@@ -336,11 +336,7 @@ def build_replay_timer(replay: ReplayFileDict) -> Timer:
         easy_cross=False,
         x_cross=False,
         edges_oriented=False,
-        scramble='',
-        scrambles=[
-            parse_moves(solve['scramble'])
-            for solve in replay['solves']
-        ],
+        scramble=replay['solves'][0]['scramble'],
         session='replay-test',
         free_play=False,
         show_cube=False,
@@ -762,6 +758,8 @@ class TestReplayInterfaceFlow(unittest.IsolatedAsyncioTestCase):
         """Pressing 'r' at the save prompt asks to replay the scramble."""
         replay = validate_replay(deepcopy(VALID_REPLAY))
         timer = build_replay_timer(replay)
+        # The scramble stands for a drawn one
+        timer.retry_enabled = True
         counter = timer.counter
 
         keep_going, pending = await self.drive_attempt(timer, 'r')
@@ -870,9 +868,7 @@ class TestReplayInterfaceFlow(unittest.IsolatedAsyncioTestCase):
             # Only the last solve's save prompt has no gesture to answer
             # it; every other prompt blocks and lets the schedule drive.
             # 'q' mirrors the D D' gesture used elsewhere: save & quit.
-            if mode == 'save' and timer.scramble_index >= len(
-                    timer.scrambles,
-            ):
+            if mode == 'save' and len(timer.stack_done) == 2:
                 return 'q'
             await asyncio.sleep(3600)
             return ''

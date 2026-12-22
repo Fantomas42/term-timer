@@ -3,8 +3,8 @@ import unittest
 from typing import cast
 from unittest import mock
 
+from term_timer.client.summary import print_session_doctor
 from term_timer.constants import DOCTOR_SESSION_BASELINE_MIN
-from term_timer.scripts.commands.timer import print_session_doctor
 from term_timer.solve import Solve
 from term_timer.tests.test_aggregator import analysed_short_solves
 
@@ -44,11 +44,11 @@ def report_previous(round_size: int, history_size: int) -> object:
     history = analysable_solves(history_size)
 
     with mock.patch(
-            'term_timer.scripts.commands.timer.SolvesDoctorAggregator',
+            'term_timer.client.summary.SolvesDoctorAggregator',
     ) as aggregator_cls, mock.patch(
-            'term_timer.scripts.commands.timer.DoctorReporter',
+            'term_timer.client.summary.DoctorReporter',
     ) as reporter_cls, mock.patch(
-            'term_timer.scripts.commands.timer.console',
+            'term_timer.client.summary.console',
     ):
         aggregator_cls.return_value.results = {
             'total': round_size, 'findings': [],
@@ -102,7 +102,7 @@ class TestPrintSessionDoctorOnRealSolves(unittest.TestCase):
         stack_done = analysed_short_solves()
 
         with mock.patch(
-                'term_timer.scripts.commands.timer.console',
+                'term_timer.client.summary.console',
         ) as console:
             print_session_doctor('cfop', stack_done, [])
 

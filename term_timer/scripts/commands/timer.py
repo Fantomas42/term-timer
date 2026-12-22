@@ -1,66 +1,57 @@
-"""Timer command."""
+"""Timer command: the terminal client of the daemon."""
 from argparse import Namespace
 from pathlib import Path
-from random import Random
+from typing import Any
 
-from cubing_algs.parsing import parse_moves
-
-from term_timer.aggregator import SolvesDoctorAggregator
 from term_timer.bluetooth.replay import load_replay
-from term_timer.constants import DOCTOR_SESSION_BASELINE_MIN
+from term_timer.client.solve import SolveClient
+from term_timer.config import CUBE_ORIENTATION
 from term_timer.exceptions import ReplayError
 from term_timer.in_out import load_scrambles
-from term_timer.in_out import load_solves
 from term_timer.interface.console import console
-from term_timer.interface.doctor import DoctorReporter
-from term_timer.scripts.commands.session import solve_session
-from term_timer.solve import Solve
-from term_timer.stats import SolveStatisticsReporter
-from term_timer.timer import Timer
 
 
-def print_session_doctor(
-    method_name: str,
-    stack_done: list[Solve],
-    history: list[Solve],
-) -> None:
+def session_request(
+        options: Namespace, session: str, scrambles: list[str],
+) -> dict[str, Any]:
     """
-    Print the aggregated doctor report of the solves just done.
+    Spell the command line the way the daemon takes a session.
 
-    Displayed when the round has more than two analysable solves. Trend
-    markers compare the round against a baseline of the analysable solves
-    preceding it, sized as max(round size, DOCTOR_SESSION_BASELINE_MIN).
-    When fewer than DOCTOR_SESSION_BASELINE_MIN prior solves are
-    available the baseline is too thin, so no trend is shown.
+    Everything is said, the configuration of this command being the one
+    the solver sees: the daemon may have read its own before a change.
 
     Args:
-        method_name: Method used to analyse the solves.
-        stack_done: Solves of the round that just ended.
-        history: Solves of the session preceding the round.
+        options: The command line.
+        session: Name of the session.
+        scrambles: The scrambles to go through, if any.
+
+    Returns:
+        The options of the session.
 
     """
-    analysable_done = [solve for solve in stack_done if solve.analysable]
-    if len(analysable_done) <= 2:
-        return
+    return {
+        'cube_size': options.cube,
+        'free_play': options.free_play,
+        'session': session,
+        'solves': options.solves,
+        'countdown': options.countdown,
+        'method': options.method,
+        'orientation': (
+            CUBE_ORIENTATION if options.orientation == 'auto'
+            else options.orientation
+        ),
+        'show_steps': options.show_steps,
+        'scramble': options.scramble,
+        'scrambles': scrambles,
+        'seed': options.seed,
+        'iterations': options.iterations,
+        'easy_cross': options.easy_cross,
+        'x_cross': options.x_cross,
+        'edges_oriented': options.edges_oriented,
+    }
 
-    aggregator = SolvesDoctorAggregator(method_name, analysable_done)
-    if not aggregator.results['total']:
-        return
 
-    previous = None
-    earlier_analysable = [solve for solve in history if solve.analysable]
-    baseline_size = max(len(analysable_done), DOCTOR_SESSION_BASELINE_MIN)
-    previous_window = earlier_analysable[-baseline_size:]
-    if len(previous_window) >= DOCTOR_SESSION_BASELINE_MIN:
-        previous = SolvesDoctorAggregator(
-            method_name, previous_window,
-        ).results
-
-    reporter = DoctorReporter(aggregator.results)
-    console.print(reporter.report(previous))
-
-
-async def timer(options: Namespace) -> int:  # noqa: C901, PLR0912, PLR0915
+async def timer(options: Namespace) -> int:
     """
     Run speedcubing timer with scrambles and solve tracking.
 
@@ -68,110 +59,30 @@ async def timer(options: Namespace) -> int:  # noqa: C901, PLR0912, PLR0915
         Exit code (0 for success).
 
     """
-    cube = options.cube
-
     replay = None
+    scrambles: list[str] = []
+    session = options.session
+
     if options.replay:
         try:
             replay = load_replay(options.replay)
         except ReplayError as error:
             console.print('😱', str(error), style='warning')
             return 1
-
-    session_parts = []
-    if options.session:
-        session_parts.append(options.session)
-
-    scrambles = []
-    if replay is not None:
-        scrambles = [
-            parse_moves(solve['scramble'])
-            for solve in replay['solves']
-        ]
+        scrambles = [solve['scramble'] for solve in replay['solves']]
     elif options.scrambles_file:
-        scrambles_file = Path(options.scrambles_file)
-        scrambles = load_scrambles(scrambles_file)
+        path = Path(options.scrambles_file)
+        scrambles = [str(moves) for moves in load_scrambles(path)]
         if not scrambles:
             console.print(
-                f'🤔 No scrambles in { scrambles_file.name }.',
-                style='warning',
+                f'🤔 No scrambles in { path.name }.', style='warning',
             )
             return 0
-        session_parts.append(f'scrambles-{ scrambles_file.stem }')
-    elif not options.scramble:
-        if options.seed:
-            session_parts.append(f'seed-{ options.seed }')
-        if options.easy_cross:
-            session_parts.append('easy-cross')
-        elif options.x_cross:
-            session_parts.append('x-cross')
-        elif options.edges_oriented:
-            session_parts.append('edges-oriented')
-        elif options.iterations:
-            session_parts.append(f'iterations-{ options.iterations }')
+        session = '-'.join(
+            part for part in (session, f'scrambles-{ path.stem }')
+            if part
+        )
 
-    session = '-'.join(session_parts)
-
-    stack = [] if options.free_play else load_solves(cube, session)
-
-    rng = Random(options.seed) if options.seed else Random()  # noqa: S311
-
-    instance = Timer(
-        cube_size=cube,
-        iterations=options.iterations,
-        easy_cross=options.easy_cross,
-        x_cross=options.x_cross,
-        edges_oriented=options.edges_oriented,
-        scramble=options.scramble,
-        scrambles=scrambles,
-        session=session,
-        free_play=options.free_play,
-        show_highlights=options.show_highlights,
-        show_doctor=options.show_doctor,
-        show_cube=options.show_cube,
-        show_reconstruction=options.show_reconstruction,
-        show_tps_graph=options.show_tps_graph,
-        show_time_graph=options.show_time_graph,
-        show_fluency_graph=options.show_fluency_graph,
-        show_recognition_graph=options.show_recognition_graph,
-        show_steps=options.show_steps,
-        method=options.method,
-        orientation=options.orientation,
-        countdown=options.countdown,
-        metronome=options.metronome,
-        stack=stack,
-        rng=rng,
-    )
-
-    if replay is not None:
-        instance.bluetooth_replay = replay
-
-    async with solve_session(instance, options) as outcome:
-        while 42:
-            done = await instance.start()
-
-            if done:
-                outcome.attempts += 1
-
-                if options.solves and outcome.attempts >= options.solves:
-                    break
-            else:
-                break
-
-        if len(instance.stack) > len(instance.stack_done):
-            session_stats = SolveStatisticsReporter(cube, instance.stack)
-            session_stats.print_summary('Session ')
-
-        if len(instance.stack_done) > 1:
-            round_stats = SolveStatisticsReporter(cube, instance.stack_done)
-            round_stats.print_summary(
-                'Free Play ' if options.free_play else 'Current ',
-                'round',
-            )
-
-        if options.show_doctor:
-            print_session_doctor(
-                options.method, instance.stack_done, stack,
-            )
-
-    return outcome.code
+    return await SolveClient(
+        options, session_request(options, session, scrambles), replay,
+    ).run()

@@ -66,7 +66,6 @@ def build_timer(scramble: str) -> Timer:
         x_cross=False,
         edges_oriented=False,
         scramble=scramble,
-        scrambles=[],
         session='test',
         free_play=False,
         show_cube=False,

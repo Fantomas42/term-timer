@@ -222,19 +222,6 @@ class ScrambleTestCase(unittest.TestCase):
         self.assertEqual(data['facelets'], 'U' * 54)
         self.assertEqual(data['cube_size'], 3)
 
-    def test_an_imposed_list_says_where_the_attempt_sits(self) -> None:
-        """A session running a scramble file publishes its progress."""
-        scrambles = [parse_moves('R'), parse_moves('U'), parse_moves('F')]
-        timer = build_timer(scrambles=scrambles)
-        timer.counter = 2
-
-        timer.publish_scramble()
-
-        data = self.publisher.only(SCRAMBLE_TOPIC)
-
-        self.assertEqual(data['index'], 2)
-        self.assertEqual(data['total'], 3)
-
     def test_an_endless_session_has_no_total(self) -> None:
         """Drawing a scramble every time bounds nothing."""
         timer = build_timer()
@@ -568,7 +555,7 @@ class AttemptCounterTestCase(unittest.IsolatedAsyncioTestCase):
         slower = make_solve(time=20_000_000_000, moves=None)
         timer = build_timer(
             [slower],
-            scrambles=[parse_moves("R U R' U'")],
+            scramble="R U R' U'",
             free_play=free_play,
         )
         timer.stack_done = [slower]

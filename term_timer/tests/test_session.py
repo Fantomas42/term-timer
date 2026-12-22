@@ -313,7 +313,6 @@ class TestBuildRaceTimer(unittest.TestCase):
         instance = self.built(self.parse(), [])
 
         self.assertEqual(instance.iterations, 0)
-        self.assertEqual(instance.scrambles, [])
 
     def test_imposed_scramble_disables_the_retry(self) -> None:
         """Every attempt races the same scramble, a discard already replays."""

@@ -17,20 +17,19 @@ from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import SolveFlag
 from term_timer.formatter import format_time
 from term_timer.interface import SolveInterface
+from term_timer.interface.report import SolveReporter
 from term_timer.interface.sounds import SOUND_PLAYER
-from term_timer.printer import print_cube_scrambled
 from term_timer.publisher import PUBLISHER
 from term_timer.publisher import SCRAMBLE_TOPIC
 from term_timer.publisher import SOLVE_TOPIC
 from term_timer.scrambler import scrambler
 from term_timer.solve import Solve
-from term_timer.stats import TARGET_ALWAYS
 from term_timer.stats import SolveStatisticsReporter
 
 logger = logging.getLogger(__name__)
 
 
-class Timer(SolveInterface):
+class Timer(SolveReporter, SolveInterface):
     """
     Main timer interface for recording and analyzing cube solves.
 
@@ -46,7 +45,6 @@ class Timer(SolveInterface):
             x_cross: bool,
             edges_oriented: bool,
             scramble: str,
-            scrambles: list[Algorithm],
             session: str,
             free_play: bool,
             show_highlights: bool,
@@ -78,11 +76,9 @@ class Timer(SolveInterface):
         self.x_cross = x_cross
         self.edges_oriented = edges_oriented
         self.raw_scramble = scramble
-        self.scrambles = scrambles
-        self.scramble_index = 0
         # A retry only differs from a discard when the next attempt would
         # draw another scramble: an imposed one is already replayed.
-        self.retry_enabled = bool(scrambles) or not scramble
+        self.retry_enabled = not scramble
         self.show_highlights = show_highlights
         self.show_doctor = show_doctor
         self.show_cube = show_cube
@@ -164,7 +160,8 @@ class Timer(SolveInterface):
                 'facelets': self.facelets_scrambled,
                 'cube_size': self.cube_size,
                 'index': self.counter,
-                'total': len(self.scrambles),
+                # Bounded lists are run by the daemon
+                'total': 0,
             },
         )
 
@@ -264,50 +261,6 @@ class Timer(SolveInterface):
         if self.stack and self.stack[-1] is solve:
             self.publish_solve(solve, counter)
 
-    def start_line(self, cube: VCube) -> None:
-        """Display scramble information and instructions to start solve."""
-        if self.show_cube:
-            print_cube_scrambled(cube, self.orientation_faces, self.scramble)
-
-        scramble_line = f'[scramble]Scramble #{ self.counter }:[/scramble] '
-        if self.cube_orientation_moves:
-            scramble_line += (
-                f'[rotation]{ self.cube_orientation_moves }[/rotation] '
-            )
-        scramble_line += f'[moves]{ self.scramble_oriented }[/moves]'
-
-        self.console.print(scramble_line)
-
-        if self.bluetooth_interface:
-            if self.countdown:
-                self.console.print(
-                    'Apply the scramble on the cube to start the inspection or',
-                    '[[key]q[/key]] to quit.',
-                    style='consign',
-                    end='',
-                )
-            else:
-                self.console.print(
-                    'Apply the scramble on the cube to init the timer or',
-                    '[[key]q[/key]] to quit.',
-                    style='consign',
-                    end='',
-                )
-        elif self.countdown:
-            self.console.print(
-                'Press any key once scrambled to start the inspection or',
-                '[[key]q[/key]] to quit.',
-                style='consign',
-                end='',
-            )
-        else:
-            self.console.print(
-                'Press any key once scrambled to start/stop the timer or',
-                '[[key]q[/key]] to quit.',
-                style='consign',
-                end='',
-            )
-
     def save_line(self) -> None:
         """Display instructions for saving or canceling the solve."""
         tokens: list[str] = []
@@ -328,7 +281,7 @@ class Timer(SolveInterface):
             tokens,
         )
 
-    def solve_line(self, solve: Solve) -> None:  # noqa: C901
+    def solve_line(self, solve: Solve) -> None:
         """Display solve results, statistics, and record achievements."""
         old_stats = SolveStatisticsReporter(self.cube_size, self.stack)
 
@@ -345,31 +298,7 @@ class Timer(SolveInterface):
 
         if solve.advanced:
             if solve.flag != DNF:
-                if self.show_reconstruction:
-                    self.console.print(solve.method_line, end='')
-                if self.show_time_graph:
-                    solve.time_graph()
-                if self.show_tps_graph:
-                    solve.tps_graph()
-                if self.show_fluency_graph:
-                    solve.fluency_graph()
-                if self.show_recognition_graph:
-                    solve.recognition_graph()
-                if self.show_highlights:
-                    self.console.print(solve.highlights())
-                if self.show_doctor:
-                    self.console.print(solve.diagnostics(1))
-
-                link = (
-                    solve.link_term_timer
-                    if not self.free_play
-                    else solve.link_alg_cubing
-                )
-                self.console.print(
-                    f'[localhost][link={ link }]'
-                    f'Analysis #{ self.counter }:[/link][/localhost] '
-                    f'{ solve.report_line }',
-                )
+                self.analysis_line(solve)
             else:
                 self.console.print(
                     f'[duration]Duration #{ self.counter }:[/duration]',
@@ -424,22 +353,7 @@ class Timer(SolveInterface):
         if not rows:
             return
 
-        width = max(len(f'Ao{ limit }') for limit, *_ in rows)
-        for limit, bpa, wpa, target in rows:
-            style = f'ao{ limit }' if limit in {5, 12, 100, 1000} else 'result'
-            label = f'Ao{ limit }'.ljust(width)
-            low = format_time(bpa).strip()
-            high = format_time(wpa).strip()
-            line = (
-                f'[estimate]Estimate #{ self.counter + 1 }:[/estimate] '
-                f'[{ style }]{ label }[/{ style }] '
-                f'[result]\\[{ low } - { high }][/result]'
-            )
-            if target == TARGET_ALWAYS:
-                line += ' [record]PB any[/record]'
-            elif target >= 0:
-                line += f' [best]PB ≤ { format_time(target).strip() }[/best]'
-            self.console.print(line)
+        self.print_projections(rows)
 
     async def start(self) -> bool:
         """
@@ -480,19 +394,6 @@ class Timer(SolveInterface):
 
         if pending is not None:
             self.scramble = pending
-
-            cube = VCube(size=self.cube_size)
-            cube.rotate(self.scramble)
-        elif self.scrambles:
-            if self.scramble_index >= len(self.scrambles):
-                self.console.print(
-                    'All scrambles completed!',
-                    style='success',
-                )
-                return False, None
-
-            self.scramble = self.scrambles[self.scramble_index]
-            self.scramble_index += 1
 
             cube = VCube(size=self.cube_size)
             cube.rotate(self.scramble)
