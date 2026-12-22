@@ -23,11 +23,15 @@ from term_timer.analysis import spell_analysis
 from term_timer.annotations import ListingFilters
 from term_timer.annotations import SessionReport
 from term_timer.config import parse_series
+from term_timer.daemon.cases import open_pool
 from term_timer.daemon.options import CUBE_SIZES
+from term_timer.daemon.options import TrainingOptions
 from term_timer.daemon.options import read_reference
+from term_timer.daemon.options import read_training_options
 from term_timer.daemon.options import session_name
 from term_timer.daemon.storage import SolveStore
 from term_timer.daemon.storage import StorageError
+from term_timer.daemon.storage import TrainingStore
 from term_timer.daemon.storage import kind_directory
 from term_timer.engine.race import elect_ghost
 from term_timer.in_out import load_all_daily_solves
@@ -58,6 +62,11 @@ DOCTOR_WINDOW: Final = 50
 # Characters naming the scramble of a race, at least, and on a screen
 KEY_MINIMUM: Final = 4
 KEY_SHORT: Final = 8
+
+# Kinds whose attempts are solves
+SOLVED_KINDS: Final = frozenset({Kind.SOLVE, Kind.DAILY, Kind.GHOST})
+
+TRAININGS_QUERY: Final = 'trainings.list'
 
 SORTS: Final = frozenset({'date', 'time'})
 
@@ -249,7 +258,7 @@ def read_query(  # noqa: C901, PLR0911
                 'cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES,
             ),
             'kind': Kind(read_choice(
-                args, 'kind', Kind.SOLVE, set(Kind).__contains__,
+                args, 'kind', Kind.SOLVE, SOLVED_KINDS.__contains__,
             )),
             'session': session_name(args.text('session', '')),
             'offset': args.integer('offset', 0, 0),
@@ -271,6 +280,9 @@ def read_query(  # noqa: C901, PLR0911
                 'cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES,
             ),
         })
+
+    if command == TRAININGS_QUERY:
+        return Query(command, {'training': read_training_options(args)})
 
     selection = read_selection(args)
 
@@ -804,6 +816,31 @@ def get_doctor(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def list_trainings(_solves: Path, args: dict[str, Any]) -> dict[str, Any]:
+    """
+    Read what was trained of a step, in the cases a session would take.
+
+    Returns:
+        The codes of the cases, in their order, with how many match and
+        how many there are, and the ones trained as they are stored.
+
+    """
+    training: TrainingOptions = args['training']
+    store = TrainingStore(training.step, directory=args['directory'])
+    store.load()
+    pool = open_pool(training, store.known)
+    codes = [chosen.case.code for chosen in pool.cases]
+    trained = store.known.cases
+
+    return {
+        **pool.as_info,
+        'cases': codes,
+        'trainings': {
+            code: trained[code].as_save for code in codes if code in trained
+        },
+    }
+
+
 QUERIES: Final[dict[
     str, Callable[[Path, dict[str, Any]], dict[str, Any]],
 ]] = {
@@ -818,4 +855,5 @@ QUERIES: Final[dict[
     'dailies.list': list_dailies,
     'ghosts.list': list_ghosts,
     'ghosts.get': get_ghost,
+    TRAININGS_QUERY: list_trainings,
 }

@@ -16,7 +16,10 @@ from cubing_algs.exceptions import CubingAlgsError
 from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
 
+from term_timer import config
 from term_timer.engine.session import SessionOptions
+from term_timer.engine.training import METHOD
+from term_timer.engine.training import STEP_CONFIGS
 from term_timer.methods import METHOD_ANALYSERS
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
@@ -37,6 +40,11 @@ CUBE_SIZES: Final = (2, 7)
 MAX_ITERATIONS: Final = 1000
 
 MAX_COUNTDOWN: Final = 3600
+
+# Cases never seen a session introduces when nobody says how many
+NEW_CASES: Final = 5
+
+RATING_MODES: Final = ('auto', 'manual')
 
 DATE_RE: Final = re.compile(r'\d{4}-\d{2}-\d{2}', re.ASCII)
 
@@ -86,6 +94,62 @@ class DrawOptions:
 
 
 @dataclass(frozen=True)
+class TrainingOptions:
+    """
+    What a training session goes through, and how it is rated.
+
+    Attributes:
+        step: The step trained.
+        cases: Codes of the cases asked for, all of them when empty.
+        filters: Families and groups the cases are taken in.
+        states: States of the cards the cases are taken in.
+        oldest: Number of the least practiced cases to keep, 0 for all.
+        slowest: Number of the slowest cases to keep, 0 for all.
+        random: Number of cases to keep at random, -1 for all of them
+            without any schedule, 0 for no random.
+        new_cases: Cases never seen the session may introduce.
+        seed: Seed of the draw, for the same setups every time.
+        fsrs: Whether the attempts are rated, and the cases scheduled.
+        rating: ``auto`` to rate what is made on a cube, ``manual`` to
+            leave it to the solver.
+
+    """
+
+    step: str
+    cases: tuple[str, ...] = ()
+    filters: tuple[str, ...] = ()
+    states: tuple[str, ...] = ()
+    oldest: int = 0
+    slowest: int = 0
+    random: int = 0
+    new_cases: int = NEW_CASES
+    seed: str = ''
+    fsrs: bool = True
+    rating: str = 'auto'
+
+    @property
+    def as_options(self) -> dict[str, Any]:
+        """Spell them the way ``session.info`` carries them."""
+        said = {
+            'cases': [*self.cases],
+            'filter': [*self.filters],
+            'state': [*self.states],
+            'oldest': self.oldest,
+            'slowest': self.slowest,
+            'random': self.random,
+            'seed': self.seed,
+        }
+
+        return {
+            'step': self.step,
+            'new_cases': self.new_cases,
+            'fsrs': self.fsrs,
+            'rating': self.rating,
+            **{name: value for name, value in said.items() if value},
+        }
+
+
+@dataclass(frozen=True)
 class Race:
     """
     What the attempts of a race have in common.
@@ -116,6 +180,7 @@ class SessionRequest:
         routine: Whether it is the step of a routine.
         target: What is raced, as the client named it.
         race: What is raced, once it is found.
+        training: What is trained, by a training only.
 
     """
 
@@ -127,6 +192,7 @@ class SessionRequest:
     routine: bool = False
     target: dict[str, Any] = field(default_factory=dict)
     race: Race | None = None
+    training: TrainingOptions | None = None
 
     def racing(self, name: str, race: Race) -> 'SessionRequest':
         """
@@ -149,6 +215,14 @@ class SessionRequest:
     def as_options(self) -> dict[str, Any]:
         """Spell the options the way ``session.info`` carries them."""
         rules, draw = self.rules, self.draw
+
+        if self.training is not None:
+            return {
+                'solves': rules.solves,
+                'orientation': rules.orientation,
+                **({'routine': True} if self.routine else {}),
+                **self.training.as_options,
+            }
 
         options: dict[str, Any] = {
             'solves': rules.solves,
@@ -327,6 +401,9 @@ def read_request(
         BadRequestError: An option means nothing.
 
     """
+    if kind is Kind.TRAIN:
+        return read_training(options, settings)
+
     cube_size = options.integer('cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES)
 
     method = options.text('method', settings.method)
@@ -334,10 +411,7 @@ def read_request(
         msg = f'Unknown method { method!r }'
         raise BadRequestError(msg)
 
-    orientation = options.text('orientation', settings.orientation)
-    if orientation not in ORIENTATION_FACE_MOVES:
-        msg = f'Unknown orientation { orientation!r }'
-        raise BadRequestError(msg)
+    orientation = read_orientation(options, settings)
 
     countdown = options.number('countdown', settings.countdown)
     if countdown > MAX_COUNTDOWN:
@@ -377,6 +451,127 @@ def read_request(
     )
 
 
+def read_orientation(options: Fields, settings: 'Settings') -> str:
+    """
+    Read how the cube is held.
+
+    Args:
+        options: What the client sent.
+        settings: Configuration standing for what it left out.
+
+    Returns:
+        The faces on the top and in front.
+
+    Raises:
+        BadRequestError: They cannot be there together.
+
+    """
+    orientation = options.text('orientation', settings.orientation)
+    if orientation not in ORIENTATION_FACE_MOVES:
+        msg = f'Unknown orientation { orientation!r }'
+        raise BadRequestError(msg)
+
+    return orientation
+
+
+def read_seed(options: Fields) -> str:
+    """
+    Read the seed of a draw.
+
+    Args:
+        options: What the client sent.
+
+    Returns:
+        The seed, a text as on the command line of version 1.
+
+    """
+    seed = options.data.get('seed', '')
+    if isinstance(seed, int) and not isinstance(seed, bool):
+        seed = str(seed)
+
+    return Fields({'seed': seed}).text('seed')
+
+
+def read_training_options(options: Fields) -> TrainingOptions:
+    """
+    Read what a training goes through.
+
+    Args:
+        options: What the client sent.
+
+    Returns:
+        The options, those left out being the ones of the configuration.
+
+    Raises:
+        BadRequestError: One of them means nothing.
+
+    """
+    step = options.text('step', config.TRAINER_STEP or 'oll')
+    if step not in STEP_CONFIGS:
+        msg = f'Unknown step { step[:20]!r }'
+        raise BadRequestError(msg)
+
+    rating = options.text(
+        'rating',
+        'manual' if config.TRAINER_FSRS_RATING == 'manual' else 'auto',
+    )
+    if rating not in RATING_MODES:
+        msg = f'rating cannot be { rating[:20]!r }'
+        raise BadRequestError(msg)
+
+    training = TrainingOptions(
+        step=step,
+        cases=tuple(options.texts('cases')),
+        filters=tuple(options.texts('filter')),
+        states=tuple(options.texts('state')),
+        oldest=options.integer('oldest', 0),
+        slowest=options.integer('slowest', 0),
+        random=options.integer('random', 0),
+        new_cases=options.integer('new_cases', NEW_CASES),
+        seed=read_seed(options),
+        fsrs=options.flag('fsrs', default=bool(config.TRAINER_FSRS)),
+        rating=rating,
+    )
+    if training.cases and training.filters:
+        msg = 'cases and filter cannot be used together'
+        raise BadRequestError(msg)
+
+    return training
+
+
+def read_training(
+        options: Fields, settings: 'Settings',
+) -> SessionRequest:
+    """
+    Read the options of a training session.
+
+    Args:
+        options: What the client sent.
+        settings: Configuration standing for what it left out.
+
+    Returns:
+        The session to open, named after its step.
+
+    """
+    training = read_training_options(options)
+
+    return SessionRequest(
+        name=training.step,
+        asked='',
+        rules=SessionOptions(
+            free_play=options.flag('free_play'),
+            solves=options.integer('solves', 0, 0),
+            method=METHOD.lower(),
+            orientation=read_orientation(options, settings),
+            show_steps=False,
+        ),
+        draw=DrawOptions(),
+        kind=Kind.TRAIN,
+        routine=options.flag('routine'),
+        training=training,
+    )
+
+
 def read_draw(options: Fields, cube_size: int) -> DrawOptions:
     """
     Read how the scrambles are drawn.
@@ -389,15 +584,10 @@ def read_draw(options: Fields, cube_size: int) -> DrawOptions:
         The way to draw them, the scrambles given being checked.
 
     """
-    # A seed is a text on the command line of version 1
-    seed = options.data.get('seed', '')
-    if isinstance(seed, int) and not isinstance(seed, bool):
-        seed = str(seed)
-
     draw = DrawOptions(
         scramble=options.text('scramble', '').strip(),
         scrambles=tuple(options.texts('scrambles')),
-        seed=Fields({'seed': seed}).text('seed'),
+        seed=read_seed(options),
         iterations=options.integer('iterations', 0, 0, MAX_ITERATIONS),
         easy_cross=options.flag('easy_cross'),
         x_cross=options.flag('x_cross'),

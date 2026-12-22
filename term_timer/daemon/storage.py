@@ -1,5 +1,5 @@
 """
-Solves of a session on the disk.
+Solves and trainings of a session on the disk.
 
 The file is read again before every write: version 1, the web server or
 another session may have written it in between, and nothing of theirs is
@@ -17,13 +17,18 @@ from typing import TYPE_CHECKING
 from term_timer.constants import DAILY_DIRECTORY
 from term_timer.constants import GHOSTS_DIRECTORY
 from term_timer.constants import SOLVES_DIRECTORY
+from term_timer.constants import TRAININGS_DIRECTORY
 from term_timer.engine.race import join_reference
+from term_timer.engine.training import METHOD
+from term_timer.fsrs.storage import Trainings
+from term_timer.in_out import trainings_from_data
 from term_timer.in_out import write_atomically
 from term_timer.protocol.frames import Kind
 from term_timer.solve import Solve
 
 if TYPE_CHECKING:
     from cubing_algs.annotations import CubeOrientation
+    from fsrs import Card
 
     from term_timer.constants import SolveFlag
     from term_timer.solve import SolveData
@@ -270,3 +275,111 @@ class RaceStore(SolveStore):
         self.opened = True
         if self.reference is not None:
             self.known = join_reference(self.known, self.reference)
+
+
+class TrainingStore:
+    """
+    Training file of a step, or its memory in free play.
+
+    The file is read again before every write: another session, or the
+    hand of the user choosing a solution, may have changed it in between.
+    A free play reads it once, for its averages, and writes nothing.
+    """
+
+    def __init__(
+            self, step: str, *,
+            free_play: bool = False,
+            directory: Path = TRAININGS_DIRECTORY,
+    ) -> None:
+        """
+        Aim at the file of a step, not read yet.
+
+        Args:
+            step: The step trained.
+            free_play: Whether nothing is written.
+            directory: Where the training files are.
+
+        """
+        self.step = step.upper()
+        self.free_play = free_play
+        self.path = directory / METHOD / f'{ self.step }.json'
+        # Last known content, all there is in free play
+        self.known = Trainings(method=METHOD, step=self.step, cases={})
+        self.opened = False
+
+    def load(self) -> None:
+        """
+        Read the file.
+
+        Raises:
+            StorageError: The file is there, and is not one of trainings.
+
+        """
+        if self.free_play and self.opened:
+            return
+
+        try:
+            raw = json.loads(self.path.read_text(encoding='utf-8'))
+            self.known = trainings_from_data(METHOD, self.step, raw)
+        except FileNotFoundError:
+            self.known = Trainings(method=METHOD, step=self.step, cases={})
+        except (
+                OSError, ValueError, KeyError, TypeError, AttributeError,
+        ) as error:
+            msg = f'{ self.path.name } cannot be read: { error!r }'
+            raise StorageError(msg) from error
+
+        self.opened = True
+
+    def save(self, trainings: Trainings) -> None:
+        """
+        Write the file.
+
+        Args:
+            trainings: What it is to hold.
+
+        Raises:
+            StorageError: Nothing could be written, the file is intact.
+
+        """
+        if not self.free_play:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                write_atomically(self.path, json.dumps(
+                    trainings.as_save(), indent=1, sort_keys=True,
+                ))
+            except OSError as error:
+                msg = f'{ self.path.name } cannot be written: { error }'
+                raise StorageError(msg) from error
+
+        self.known = trainings
+
+    def card(self, code: str) -> 'Card | None':
+        """
+        Look for the card of a case.
+
+        Args:
+            code: Code of the case.
+
+        Returns:
+            The card, None for a case never rated.
+
+        """
+        case = self.known.cases.get(code)
+
+        return None if case is None else case.fsrs_card
+
+    def timings(self, code: str) -> list[int]:
+        """
+        Look for the times of a case.
+
+        Args:
+            code: Code of the case.
+
+        Returns:
+            The times in milliseconds, oldest first.
+
+        """
+        case = self.known.cases.get(code)
+
+        return [] if case is None else case.timings

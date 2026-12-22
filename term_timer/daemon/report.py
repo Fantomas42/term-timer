@@ -5,8 +5,11 @@ from typing import Any
 from typing import Final
 
 from term_timer import config
+from term_timer.engine.events import Event
+from term_timer.protocol.frames import RECORD_TOPIC
 from term_timer.stats import TARGET_ALWAYS
 from term_timer.stats import SolveStatistics
+from term_timer.stats import Statistics
 
 if TYPE_CHECKING:
     from term_timer.solve import Solve
@@ -33,7 +36,7 @@ def known(value: int) -> int | None:
 
 
 def projection(
-        stats: SolveStatistics, size: int,
+        stats: Statistics, size: int,
 ) -> dict[str, Any] | None:
     """
     Tell what the next solve can do to an average.
@@ -74,14 +77,26 @@ def stats_report(cube_size: int, solves: list['Solve']) -> dict[str, Any]:
         The payload of ``session.stats``.
 
     """
-    if not solves:
+    return statistics_report(SolveStatistics(cube_size, solves))
+
+
+def statistics_report(stats: Statistics) -> dict[str, Any]:
+    """
+    Spell the averages of a list of times.
+
+    Args:
+        stats: Its statistics.
+
+    Returns:
+        The payload of ``session.stats``.
+
+    """
+    if not stats.total:
         return {
             'count': 0, 'best': None, 'mean': None,
             **{f'ao{ size }': None for size in AVERAGES},
             'delta': None, 'series': [], 'projections': [],
         }
-
-    stats = SolveStatistics(cube_size, solves)
 
     return {
         'count': stats.total,
@@ -125,11 +140,28 @@ def broken_records(
         The kind, the value and the former value of each record.
 
     """
-    if not before:
+    return find_records(
+        SolveStatistics(cube_size, before), SolveStatistics(cube_size, after),
+    )
+
+
+def find_records(
+        former: Statistics, latter: Statistics,
+) -> list[tuple[str, int, int]]:
+    """
+    Find the records the last of some times broke.
+
+    Args:
+        former: Statistics of the times without it.
+        latter: Statistics of the times with it.
+
+    Returns:
+        The kind, the value and the former value of each record.
+
+    """
+    if not former.total:
         return []
 
-    former = SolveStatistics(cube_size, before)
-    latter = SolveStatistics(cube_size, after)
     records = []
 
     if latter.best < former.best:
@@ -145,6 +177,36 @@ def broken_records(
             records.append((f'{ kind }{ size }', value, best))
 
     return records
+
+
+def record_event(
+        scope: str, record: tuple[str, int, int], counter: int,
+        **details: Any,  # noqa: ANN401
+) -> Event:
+    """
+    Spell a record.
+
+    Args:
+        scope: What the value was read against.
+        record: The kind, the value and the former value.
+        counter: Rank of the attempt in the session.
+        details: What else there is to say of it.
+
+    Returns:
+        The event announcing it.
+
+    """
+    kind, value, previous = record
+
+    return Event(RECORD_TOPIC, {
+        'kind': kind,
+        'scope': scope,
+        'value': value,
+        'previous': previous,
+        'delta': value - previous,
+        'counter': counter,
+        **details,
+    })
 
 
 def solve_steps(solve: 'Solve') -> list[dict[str, Any]]:

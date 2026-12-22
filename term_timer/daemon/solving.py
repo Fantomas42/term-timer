@@ -10,6 +10,7 @@ from term_timer.constants import SOLVES_DIRECTORY
 from term_timer.daemon.options import ScrambleDrawer
 from term_timer.daemon.options import SessionRequest
 from term_timer.daemon.report import broken_records
+from term_timer.daemon.report import record_event
 from term_timer.daemon.report import solve_report
 from term_timer.daemon.report import stats_report
 from term_timer.daemon.session import HostedSession
@@ -24,7 +25,6 @@ from term_timer.engine.events import Settle
 from term_timer.engine.race import elect_ghost
 from term_timer.engine.steps import GhostSplits
 from term_timer.engine.steps import tracked_groups
-from term_timer.protocol.frames import RECORD_TOPIC
 from term_timer.protocol.frames import SOLVE_TOPIC
 from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.protocol.frames import Kind
@@ -186,15 +186,8 @@ class SolvingSession(HostedSession):
         solves = self.store.solves()
         size = self.store.cube_size
         events = [
-            Event(RECORD_TOPIC, {
-                'kind': kind,
-                'scope': 'session',
-                'value': value,
-                'previous': previous,
-                'delta': value - previous,
-                'counter': result.counter,
-            })
-            for kind, value, previous in broken_records(
+            record_event('session', record, result.counter)
+            for record in broken_records(
                 size, solves[:-1], solves,
             )
         ]

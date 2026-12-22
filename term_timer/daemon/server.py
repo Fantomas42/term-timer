@@ -26,6 +26,7 @@ from websockets.http11 import Response
 
 from term_timer import __version__
 from term_timer.constants import SOLVES_DIRECTORY
+from term_timer.constants import TRAININGS_DIRECTORY
 from term_timer.constants import TT_DIRECTORY
 from term_timer.daemon.calculator import Calculator
 from term_timer.daemon.clients import QUEUE_SIZE
@@ -35,6 +36,7 @@ from term_timer.daemon.options import SessionRequest
 from term_timer.daemon.options import daily_scramble
 from term_timer.daemon.options import read_request
 from term_timer.daemon.queries import QUERIES
+from term_timer.daemon.queries import TRAININGS_QUERY
 from term_timer.daemon.queries import Query
 from term_timer.daemon.queries import ghost_query
 from term_timer.daemon.queries import read_query
@@ -45,6 +47,7 @@ from term_timer.daemon.settings import InvalidConfigError
 from term_timer.daemon.settings import SettingsReader
 from term_timer.daemon.solving import SolvingSession
 from term_timer.daemon.storage import kind_directory
+from term_timer.daemon.training import TrainingSession
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import RESULT_TOPIC
 from term_timer.engine.events import End
@@ -84,6 +87,9 @@ FLUSH_DELAY: Final = 2.0
 # whole budget between a move and its event
 SWITCH_INTERVAL: Final = 0.0005
 
+# Kinds hosted otherwise than as a session of solves
+HOSTS: Final = {Kind.TRAIN: TrainingSession}
+
 Handler = Callable[[Client, Fields], Awaitable[dict[str, Any]]]
 
 
@@ -95,6 +101,7 @@ class DaemonOptions:
     Attributes:
         home: Where it says where it listens.
         solves: Where the session files are.
+        trainings: Where the training files are.
         pilot_delay: Seconds a session waits for a pilot.
         hello_delay: Seconds a connection has to say who it is.
         queue_size: Frames a client may be late by.
@@ -103,6 +110,7 @@ class DaemonOptions:
 
     home: Path = TT_DIRECTORY
     solves: Path = SOLVES_DIRECTORY
+    trainings: Path = TRAININGS_DIRECTORY
     pilot_delay: float = PILOT_DELAY
     hello_delay: float = HELLO_DELAY
     queue_size: int = QUEUE_SIZE
@@ -506,6 +514,8 @@ class Daemon:  # noqa: PLR0904
         query = read_query(
             command, Fields(frame.get('args')), self.settings.current,
         )
+        if command == TRAININGS_QUERY:
+            query.args['directory'] = self.options.trainings
         client.waits_for(
             self.reply(client, frame.get('id'), query), command,
         )
@@ -750,12 +760,15 @@ class Daemon:  # noqa: PLR0904
         # Finding a race takes a while
         self.refuse_to_stay()
 
-        session = SolvingSession(
+        session = HOSTS.get(request.kind, SolvingSession)(
             uuid4().hex[:8],
             request,
             worker=self.worker,
             publish=self.publish,
-            directory=self.options.solves,
+            directory=(
+                self.options.trainings if request.kind is Kind.TRAIN
+                else self.options.solves
+            ),
             pilot_delay=self.options.pilot_delay,
         )
         self.sessions[session.sid] = session
@@ -782,7 +795,7 @@ class Daemon:  # noqa: PLR0904
                 can be raced.
 
         """
-        if request.kind is Kind.SOLVE:
+        if request.kind in {Kind.SOLVE, Kind.TRAIN}:
             return request
 
         cube_size = request.rules.cube_size
@@ -980,7 +993,10 @@ class Daemon:  # noqa: PLR0904
         session = self.piloted(client, args)
         verdict = args.text('verdict')
         then = args.text('then', 'next')
-        await session.act(lambda: session.engine.settle(verdict, then))
+        rating = args.integer('rating', 0, 0)
+        await session.act(
+            lambda: session.engine.settle(verdict, then, rating),
+        )
 
         return {'counter': session.engine.counter}
 
