@@ -13,7 +13,6 @@ from term_timer.daemon.settings import InvalidConfigError
 from term_timer.daemon.settings import SettingsReader
 from term_timer.daemon.settings import apply_module
 from term_timer.daemon.settings import load_module
-from term_timer.interface import stopwatch
 
 FORMER = config.DEFAULT_CONFIG
 
@@ -108,9 +107,6 @@ class TestSettingsReader(unittest.TestCase):
         self.assertEqual(config.CUBE_METHOD, 'cfop')
         self.assertEqual(vars(solve)['CUBE_METHOD'], 'cfop')
         self.assertEqual(solve.Solve(0, 1, 'R').orientation, 'UF')
-        self.assertEqual(
-            vars(stopwatch)['CUBE_ORIENTATION'], 'UF',
-        )
         self.assertFalse(vars(scrambler)['CUBE_RIGHT_HANDED'])
         self.assertEqual(vars(scrambler)['TRAINER_ECROSS_DIFFICULTY'], 'hard')
         self.assertEqual(vars(stats)['STATS_TRIM'], '1')

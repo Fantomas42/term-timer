@@ -1,9 +1,9 @@
 """
 Benchmarks of the moves received from a Bluetooth cube.
 
-Each benchmark feeds the moves of the recorded solve to the handlers the
-consumer of the Bluetooth queue dispatches them to, the queue itself
-being measured by the session benchmark. Run them with:
+Each benchmark feeds the moves of the recorded solve to the engine that
+decides of them, the way there being measured by the benchmark of the
+daemon. Run them with:
 
     pytest benchmarks --benchmark-autosave
     pytest benchmarks --benchmark-compare
@@ -11,92 +11,132 @@ being measured by the session benchmark. Run them with:
 import math
 import os
 from contextlib import redirect_stdout
+from functools import partial
 from pathlib import Path
+from typing import Any
 
 import pytest
-from cubing_algs.vcube import VCube
 from pytest_benchmark.fixture import BenchmarkFixture
+from rich.console import Console as RichConsole
 
+from benchmarks.harness import METHOD
 from benchmarks.harness import SCRAMBLE
 from benchmarks.harness import SOLUTION
-from benchmarks.harness import build_timer
-from benchmarks.harness import move_event
+from benchmarks.harness import SOLUTION_TIME
+from benchmarks.harness import build_engine
+from benchmarks.harness import build_screen
+from benchmarks.harness import build_solve
 from term_timer.bluetooth.annotations import QuaternionDict
 from term_timer.bluetooth.gyroscope import RotationDetector
 from term_timer.constants import MS_TO_NS_FACTOR
-from term_timer.timer import Timer
+from term_timer.engine.events import PROGRESS_TOPIC
+from term_timer.engine.events import Event
+from term_timer.engine.events import State
+from term_timer.engine.session import SessionEngine
+from term_timer.engine.steps import tracked_groups
 
 ROUNDS = 50
 
 GYRO_EVENTS = 1_000
 
+# A move of the scramble every 300ms
+SCRAMBLE_MOVES = [
+    (move, index * 300) for index, move in enumerate(SCRAMBLE.split())
+]
+
 # Fractional steps of an additive recurrence, irrational and independent
 SEQUENCE_STEPS = (math.sqrt(2), math.sqrt(3), math.sqrt(5))
 
 
-def feed(timer: Timer, moves: list[tuple[str, int]]) -> None:
-    """Hand moves to the handlers, as the Bluetooth consumer does."""
+def feed(
+        engine: SessionEngine, moves: list[tuple[str, int]],
+) -> list[Event]:
+    """
+    Hand moves to the engine, as the daemon does.
+
+    Returns:
+        What it makes of them.
+
+    """
+    events = []
     for move, milliseconds in moves:
-        timer.handle_bluetooth_cube_move(move)
-        timer.handle_bluetooth_move(
-            move_event(move, milliseconds * MS_TO_NS_FACTOR),
-        )
+        events += engine.move(move, milliseconds * MS_TO_NS_FACTOR)
+
+    return events
 
 
-def solving_timer() -> tuple[tuple[Timer], dict[str, object]]:
+def scrambling_engine(
+        **options: Any,  # noqa: ANN401
+) -> tuple[tuple[SessionEngine], dict[str, object]]:
     """
-    Build a timer solving the recorded scramble, its first move received.
+    Build an engine whose solved cube waits for the scramble moves.
 
     Returns:
         The arguments of one round.
 
     """
-    timer = build_timer()
-    timer.set_state('solving')
-    return (timer,), {}
+    return (build_engine(**options),), {}
 
 
-def scrambling_timer() -> tuple[tuple[Timer], dict[str, object]]:
+def solving_engine(
+        **options: Any,  # noqa: ANN401
+) -> tuple[tuple[SessionEngine], dict[str, object]]:
     """
-    Build a timer whose solved cube waits for the scramble moves.
+    Build an engine whose cube is scrambled.
 
     Returns:
         The arguments of one round.
 
     """
-    timer = build_timer()
-    timer.bluetooth_cube = VCube(size=3)
-    timer.set_state('scrambling')
-    return (timer,), {}
+    engine = build_engine(**options)
+    feed(engine, SCRAMBLE_MOVES)
+
+    return (engine,), {}
+
+
+def solve(engine: SessionEngine) -> None:
+    """Solve the cube of an engine."""
+    feed(engine, SOLUTION)
+    if engine.demand is None:
+        pytest.fail('the recorded solution never solves the cube')
 
 
 def test_solving_moves(benchmark: BenchmarkFixture) -> None:
     """The 70 moves of the solve, until the cube is solved."""
+    benchmark.pedantic(solve, setup=solving_engine, rounds=ROUNDS)
 
-    def solve(timer: Timer) -> None:
-        feed(timer, SOLUTION)
-        if not timer.solve_completed_event.is_set():
-            pytest.fail('the recorded solution never solves the cube')
 
-    benchmark.pedantic(solve, setup=solving_timer, rounds=ROUNDS)
+def test_raced_moves(benchmark: BenchmarkFixture) -> None:
+    """The same moves, their steps being raced against a ghost."""
+    splits = build_solve(SOLUTION_TIME, 1).ghost_splits(
+        tracked_groups(METHOD),
+    )
+    benchmark.pedantic(
+        solve, setup=partial(solving_engine, show_steps=True, splits=splits),
+        rounds=ROUNDS,
+    )
 
 
 def test_scramble_moves(benchmark: BenchmarkFixture) -> None:
     """The 20 moves of the scramble, its progress redrawn at every move."""
-    moves = [(move, index * 300) for index, move in enumerate(
-        SCRAMBLE.split(),
-    )]
+    with (
+        Path(os.devnull).open('w', encoding='utf-8') as null,
+        redirect_stdout(null),
+    ):
+        screen = build_screen(RichConsole(file=null, force_terminal=True))
 
-    def scramble(timer: Timer) -> None:
-        with (
-            Path(os.devnull).open('w', encoding='utf-8') as null,
-            redirect_stdout(null),
-        ):
-            feed(timer, moves)
-        if not timer.scramble_completed_event.is_set():
-            pytest.fail('the scramble is never completed')
+        def scramble(engine: SessionEngine) -> None:
+            screen.applied = ''
+            screen.reset_scramble_frame()
+            for event in feed(engine, SCRAMBLE_MOVES):
+                if event.topic == PROGRESS_TOPIC:
+                    screen.progress_line(event.data)
+            if engine.state is not State.SCRAMBLED:
+                pytest.fail('the scramble is never completed')
 
-    benchmark.pedantic(scramble, setup=scrambling_timer, rounds=ROUNDS)
+        benchmark.pedantic(
+            scramble, setup=scrambling_engine, rounds=ROUNDS,
+        )
 
 
 def spread_quaternion(index: int) -> QuaternionDict:

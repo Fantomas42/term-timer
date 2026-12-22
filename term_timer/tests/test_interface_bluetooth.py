@@ -1,16 +1,9 @@
-"""
-Bluetooth Timer scenario tests.
-
-Drives Timer.start() with a simulated Bluetooth cube, reusing the fake
-BT helpers from test_trainer_bluetooth. Focuses on the interaction
-between keyboard start/stop and the Bluetooth cube state.
-"""
+"""Tests for the connection of a cube to what listens to it."""
 import asyncio
 import logging
 import unittest
 from datetime import UTC
 from datetime import datetime
-from random import Random
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
@@ -26,326 +19,39 @@ from term_timer.bluetooth.annotations import GyroConfigEventDict
 from term_timer.bluetooth.annotations import HardwareEventNameOnlyDict
 from term_timer.bluetooth.interface import BluetoothInterface
 from term_timer.config import CubeDevice
-from term_timer.constants import DNF
-from term_timer.constants import MS_TO_NS_FACTOR
-from term_timer.constants import PLUS_TWO
-from term_timer.constants import SECOND
-from term_timer.constants import SolveFlag
 from term_timer.exceptions import CubeDisconnectedError
 from term_timer.exceptions import CubeNotFoundError
+from term_timer.interface import SolveInterface
 from term_timer.logger import spawn
-from term_timer.solve import Solve
 from term_timer.tests.test_trainer_bluetooth import FakeBluetoothClient
 from term_timer.tests.test_trainer_bluetooth import FakeBluetoothInterface
-from term_timer.tests.test_trainer_bluetooth import make_move_event
 from term_timer.tests.test_trainer_bluetooth import wait_until
-from term_timer.timer import Timer
 
 if TYPE_CHECKING:
     from bleak import BleakClient
 
 
-def build_timer(scramble: str) -> Timer:
+def build_host() -> SolveInterface:
     """
-    Build a Timer with a fake Bluetooth cube and a fixed raw scramble.
+    Build what a cube is connected to, its connection being open.
 
     Mirrors what bluetooth_connect() wires up in production: a real
     asyncio.Queue, a solved BT cube and a truthy interface stub.
 
-    Args:
-        scramble: Raw scramble string used instead of a generated one.
-
     Returns:
-        Configured Timer ready for testing.
+        The host.
 
     """
-    instance = Timer(
-        cube_size=3,
-        iterations=0,
-        easy_cross=False,
-        x_cross=False,
-        edges_oriented=False,
-        scramble=scramble,
-        session='test',
-        free_play=False,
-        show_cube=False,
-        show_highlights=False,
-        show_doctor=False,
-        show_reconstruction=False,
-        show_time_graph=False,
-        show_tps_graph=False,
-        show_fluency_graph=False,
-        show_recognition_graph=False,
-        show_steps=False,
-        countdown=0,
-        metronome=0,
-        orientation='UF',
-        method='raw',
-        stack=[],
-        rng=Random(42),  # noqa: S311
-    )
+    host = SolveInterface()
+    host.orientation_faces = 'UF'
 
-    instance.bluetooth_queue = asyncio.Queue()
-    instance.bluetooth_cube = VCube(size=3)
-    instance.bluetooth_interface = FakeBluetoothInterface()  # type: ignore[assignment]
-    instance.facelets_received_event.set()
-    instance.hardware_received_event.set()
+    host.bluetooth_queue = asyncio.Queue()
+    host.bluetooth_cube = VCube(size=3)
+    host.bluetooth_interface = FakeBluetoothInterface()  # type: ignore[assignment]
+    host.facelets_received_event.set()
+    host.hardware_received_event.set()
 
-    return instance
-
-
-async def inject_timer_moves(
-        timer: Timer,
-        moves: list[str],
-        *,
-        clock_start: int = 0,
-        clock_step: int = 100 * MS_TO_NS_FACTOR,
-) -> None:
-    """
-    Feed a sequence of BT move events into the timer queue.
-
-    Yields to the event loop after each move so the BT consumer can
-    process it before the next one arrives.
-
-    Args:
-        timer: Target Timer instance (must have bluetooth_queue set).
-        moves: Ordered list of move strings, e.g. ['R', 'U', "R'"].
-        clock_start: Nanosecond clock value for the first move.
-        clock_step: Nanosecond increment between consecutive moves.
-
-    """
-    queue = cast(
-        'asyncio.Queue[list[EventDict] | None]', timer.bluetooth_queue,
-    )
-    for i, move_str in enumerate(moves):
-        clock = clock_start + i * clock_step
-        await queue.put(make_move_event(move_str, clock))
-        await asyncio.sleep(0)
-
-
-class TestTimerKeyboardStopBluetooth(unittest.IsolatedAsyncioTestCase):
-    """Timer behavior when keyboard start/stop is used with a BT cube."""
-
-    def setUp(self) -> None:
-        """Patch solve persistence and sound playback for each test."""
-        save_patcher = patch('term_timer.interface.save_solves')
-        self.save_solves_mock = save_patcher.start()
-        self.addCleanup(save_patcher.stop)
-
-        sound_patcher = patch(
-            'term_timer.interface.sounds.SoundPlayer.post',
-        )
-        sound_patcher.start()
-        self.addCleanup(sound_patcher.stop)
-
-    @staticmethod
-    async def run_keyboard_cycle(
-            timer: Timer,
-            solve_moves: list[str],
-            getch_modes: list[str],
-    ) -> bool:
-        """
-        Run one cycle where the timer is started and stopped by keyboard.
-
-        The scramble is applied on the BT cube, then the timer is
-        started with a key press, solve_moves (possibly none) are
-        injected, and the timer is stopped with another key press.
-
-        Args:
-            timer: Target Timer instance with fake BT attached.
-            solve_moves: Cube moves injected during the solving phase.
-            getch_modes: Output list collecting the getch modes requested.
-
-        Returns:
-            The bool returned by start() (True = continue, False = quit).
-
-        """
-        stop_event = asyncio.Event()
-
-        async def getch_keyboard(mode: str, *_: object) -> str:
-            getch_modes.append(mode)
-            if mode == 'start':
-                return ' '
-            if mode == 'stop':
-                await stop_event.wait()
-                return ' '
-            if mode == 'save':
-                return ''
-            await asyncio.sleep(3600)
-            return ''
-
-        consumer = asyncio.create_task(timer.bluetooth_consumer())
-        timer.bluetooth_consumer_ref = consumer
-        try:
-            with patch.object(timer, 'getch', side_effect=getch_keyboard):
-                run_task = asyncio.create_task(timer.start())
-                await wait_until(lambda: timer.state == 'scrambling')
-
-                s_moves = [str(m) for m in timer.scramble]
-                await inject_timer_moves(timer, s_moves, clock_start=0)
-                await asyncio.wait_for(
-                    timer.scramble_completed_event.wait(),
-                    timeout=2.0,
-                )
-                await wait_until(lambda: timer.state == 'scrambled')
-
-                if solve_moves:
-                    solve_clock = (
-                        len(s_moves) * (100 * MS_TO_NS_FACTOR) + SECOND
-                    )
-                    await inject_timer_moves(
-                        timer,
-                        solve_moves,
-                        clock_start=solve_clock,
-                    )
-                    await wait_until(
-                        lambda: not timer.bluetooth_queue
-                        or timer.bluetooth_queue.empty(),
-                    )
-
-                stop_event.set()
-                return await asyncio.wait_for(run_task, timeout=2.0)
-        finally:
-            queue = cast(
-                'asyncio.Queue[list[EventDict] | None]',
-                timer.bluetooth_queue,
-            )
-            await queue.put(None)
-            await consumer
-
-    async def test_keyboard_start_stop_without_moves_discards(self) -> None:
-        """
-        Keyboard start + stop with zero cube moves discards the attempt.
-
-        The scramble is applied on the BT cube, then the timer is
-        started and stopped from the keyboard without any cube move.
-        The cube is still scrambled: this is a misfire, not a solve.
-        Nothing must be recorded - no solve in the stack, no save - and
-        the save prompt must not be shown.
-        """
-        t = build_timer("R U R' U'")
-        getch_modes: list[str] = []
-
-        result = await self.run_keyboard_cycle(t, [], getch_modes)
-
-        self.assertTrue(result, 'timing must continue after a misfire')
-        self.assertEqual(len(t.moves), 0)
-        self.assertFalse(t.bluetooth_scramble_is_completed)
-        self.assertEqual(
-            t.stack_done, [],
-            'a keyboard-only attempt with no cube move must not '
-            'record a solve',
-        )
-        self.assertEqual(t.stack, [])
-        self.save_solves_mock.assert_not_called()
-        self.assertNotIn(
-            'save', getch_modes,
-            'a discarded misfire must not show the save prompt',
-        )
-
-    @staticmethod
-    async def run_save_solve(
-            char: str,
-            *,
-            flag: SolveFlag = '',
-            bluetooth: bool = True,
-    ) -> Timer:
-        """
-        Run save_solve() on a Timer holding one solve with the given flag.
-
-        Args:
-            char: Character returned by the mocked getch at the prompt.
-            flag: Initial flag of the solve in the stack.
-            bluetooth: Keep the fake BT interface attached or strip it
-                to emulate manual mode.
-
-        Returns:
-            The Timer after save_solve() has returned.
-
-        """
-        t = build_timer("R U R' U'")
-        if not bluetooth:
-            t.bluetooth_interface = None
-            t.bluetooth_cube = None
-            t.bluetooth_queue = None
-
-        solve = Solve(1000000000, 1012345678, "R U R'", flag=flag)
-        t.stack = [solve]
-        t.stack_done = [solve]
-
-        with patch.object(t, 'getch', new=AsyncMock(return_value=char)):
-            await t.save_solve()
-
-        return t
-
-    async def test_bluetooth_dnf_cannot_be_marked_ok(self) -> None:
-        """
-        In bluetooth mode 'o' is a plain save key, the DNF flag stays.
-
-        With a BT cube the flag is derived from the cube state: a DNF
-        cannot be whitewashed into a valid solve at the save prompt.
-        """
-        t = await self.run_save_solve('o', flag=DNF)
-
-        self.assertEqual(t.stack[-1].flag, DNF)
-        self.assertEqual(t.stack_done[-1].flag, DNF)
-        self.save_solves_mock.assert_called()
-
-    async def test_bluetooth_ignores_manual_flag_keys(self) -> None:
-        """In bluetooth mode 'd' and '2' are plain save keys, no flag set."""
-        for char in ('d', '2'):
-            with self.subTest(char=char):
-                t = await self.run_save_solve(char)
-
-                self.assertEqual(t.stack[-1].flag, '')
-                self.assertEqual(len(t.stack), 1, 'solve must be saved')
-
-    async def test_manual_flag_keys_still_work(self) -> None:
-        """In manual mode 'd' and '2' still set the DNF and +2 flags."""
-        for char, expected in (('d', DNF), ('2', PLUS_TWO)):
-            with self.subTest(char=char):
-                t = await self.run_save_solve(char, bluetooth=False)
-
-                self.assertEqual(t.stack[-1].flag, expected)
-                self.assertEqual(t.stack_done[-1].flag, expected)
-
-    async def test_manual_o_is_a_plain_save_key(self) -> None:
-        """
-        The 'o' override is gone: in manual mode it is a plain save key.
-
-        A manual solve is never DNF before the prompt, so there is no
-        flag left to clear - 'o' saves like any other key.
-        """
-        t = await self.run_save_solve('o', bluetooth=False)
-
-        self.assertEqual(t.stack[-1].flag, '')
-        self.assertEqual(len(t.stack), 1, 'solve must be saved')
-
-    async def test_keyboard_stop_with_moves_is_dnf(self) -> None:
-        """
-        Keyboard stop after real cube moves flags the solve as DNF.
-
-        The scramble is applied on the BT cube, the user makes moves
-        without solving the cube, then stops the timer from the
-        keyboard. This is a genuine failed attempt: the solve is
-        recorded and flagged DNF.
-        """
-        t = build_timer("R U R' U'")
-        getch_modes: list[str] = []
-
-        result = await self.run_keyboard_cycle(
-            t, ['F', 'B'], getch_modes,
-        )
-
-        self.assertTrue(result)
-        self.assertGreater(len(t.moves), 0)
-        self.assertFalse(t.bluetooth_scramble_is_completed)
-        self.assertEqual(len(t.stack_done), 1)
-        self.assertEqual(
-            t.stack_done[0].flag, DNF,
-            'an interrupted attempt with cube moves must be a DNF',
-        )
-        self.save_solves_mock.assert_called()
+    return host
 
 
 class TestBluetoothScanFilter(unittest.IsolatedAsyncioTestCase):
@@ -371,7 +77,7 @@ class TestBluetoothScanFilter(unittest.IsolatedAsyncioTestCase):
             The positional arguments the scan was called with.
 
         """
-        timer = build_timer("R U R' U'")
+        host = build_host()
         interface = FakeBluetoothInterface()
         interface.scan_timeout = 0  # type: ignore[attr-defined]
         scan_mock = AsyncMock(return_value=None)
@@ -385,7 +91,7 @@ class TestBluetoothScanFilter(unittest.IsolatedAsyncioTestCase):
                 'term_timer.interface.bluetooth.BluetoothInterface',
                 return_value=interface,
         ):
-            await timer.bluetooth_connect(device)
+            await host.bluetooth_connect(device)
 
         return cast('tuple[Any, ...]', scan_mock.call_args.args)
 
@@ -422,19 +128,19 @@ class TestBluetoothDisconnect(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(sound_patcher.stop)
 
     @staticmethod
-    def start_consumer(timer: Timer) -> asyncio.Task[None]:
+    def start_consumer(host: SolveInterface) -> asyncio.Task[None]:
         """
-        Run the Bluetooth consumer of a timer, parked on its queue.
+        Run the Bluetooth consumer of a host, parked on its queue.
 
         Args:
-            timer: Timer whose consumer is started.
+            host: SolveInterface whose consumer is started.
 
         Returns:
-            The consumer task, referenced by the timer as in production.
+            The consumer task, referenced by the host as in production.
 
         """
-        consumer = asyncio.create_task(timer.bluetooth_consumer())
-        timer.bluetooth_consumer_ref = consumer
+        consumer = asyncio.create_task(host.bluetooth_consumer())
+        host.bluetooth_consumer_ref = consumer
         return consumer
 
     @staticmethod
@@ -458,26 +164,26 @@ class TestBluetoothDisconnect(unittest.IsolatedAsyncioTestCase):
 
     async def test_disconnect_stops_consumer_when_link_is_down(self) -> None:
         """A cube gone before the exit does not hold the application."""
-        timer = build_timer("R U R' U'")
-        timer.bluetooth_interface = self.disconnect_interface()  # type: ignore[assignment]
-        consumer = self.start_consumer(timer)
+        host = build_host()
+        host.bluetooth_interface = self.disconnect_interface()  # type: ignore[assignment]
+        consumer = self.start_consumer(host)
         await asyncio.sleep(0)
 
-        await asyncio.wait_for(timer.bluetooth_disconnect(), timeout=1.0)
+        await asyncio.wait_for(host.bluetooth_disconnect(), timeout=1.0)
 
         self.assertTrue(consumer.done())
 
     async def test_disconnect_stops_consumer_when_connected(self) -> None:
         """The normal exit still stops the consumer."""
-        timer = build_timer("R U R' U'")
+        host = build_host()
         exit_mock = AsyncMock()
-        timer.bluetooth_interface.__aexit__ = (  # type: ignore[method-assign,union-attr]
+        host.bluetooth_interface.__aexit__ = (  # type: ignore[method-assign,union-attr]
             exit_mock
         )
-        consumer = self.start_consumer(timer)
+        consumer = self.start_consumer(host)
         await asyncio.sleep(0)
 
-        await asyncio.wait_for(timer.bluetooth_disconnect(), timeout=1.0)
+        await asyncio.wait_for(host.bluetooth_disconnect(), timeout=1.0)
 
         self.assertTrue(consumer.done())
         exit_mock.assert_awaited_once()
@@ -486,17 +192,17 @@ class TestBluetoothDisconnect(unittest.IsolatedAsyncioTestCase):
             self,
     ) -> None:
         """A consumer deaf to the sentinel is cancelled, not awaited."""
-        timer = build_timer("R U R' U'")
-        timer.bluetooth_interface = self.disconnect_interface()  # type: ignore[assignment]
+        host = build_host()
+        host.bluetooth_interface = self.disconnect_interface()  # type: ignore[assignment]
         deaf: asyncio.Task[None] = asyncio.create_task(asyncio.sleep(3600))
-        timer.bluetooth_consumer_ref = deaf
+        host.bluetooth_consumer_ref = deaf
 
         with patch(
                 'term_timer.interface.bluetooth.'
                 'BLUETOOTH_CONSUMER_STOP_TIMEOUT',
                 0.01,
         ):
-            await asyncio.wait_for(timer.bluetooth_disconnect(), timeout=1.0)
+            await asyncio.wait_for(host.bluetooth_disconnect(), timeout=1.0)
 
         self.assertTrue(deaf.cancelled())
 
@@ -507,16 +213,16 @@ class TestBluetoothDisconnect(unittest.IsolatedAsyncioTestCase):
         The interface exit used to post one of its own, so a plain
         session exit left a second one in the queue.
         """
-        timer = build_timer("R U R' U'")
-        timer.bluetooth_interface.__aexit__ = AsyncMock()  # type: ignore[method-assign,union-attr]
-        consumer = self.start_consumer(timer)
+        host = build_host()
+        host.bluetooth_interface.__aexit__ = AsyncMock()  # type: ignore[method-assign,union-attr]
+        consumer = self.start_consumer(host)
         await asyncio.sleep(0)
 
-        await asyncio.wait_for(timer.bluetooth_disconnect(), timeout=1.0)
+        await asyncio.wait_for(host.bluetooth_disconnect(), timeout=1.0)
 
         self.assertTrue(consumer.done())
         queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', timer.bluetooth_queue,
+            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
         )
         self.assertTrue(queue.empty())
 
@@ -525,14 +231,14 @@ def make_battery_event(level: int) -> list[EventDict]:
     """
     Build a BT queue payload for a battery report.
 
-    A state free event: whatever the timer is doing, consuming it is
+    A state free event: whatever the host is doing, consuming it is
     visible on bluetooth_hardware and nowhere else.
 
     Args:
         level: Battery percentage carried by the event.
 
     Returns:
-        A one-element list ready to put into timer.bluetooth_queue.
+        A one-element list ready to put into host.bluetooth_queue.
 
     """
     event: BatteryEventDict = {
@@ -560,22 +266,22 @@ class TestBluetoothHandoff(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(sound_patcher.stop)
 
     @staticmethod
-    def start_consumer(timer: Timer) -> asyncio.Task[None]:
+    def start_consumer(host: SolveInterface) -> asyncio.Task[None]:
         """
-        Run the Bluetooth consumer of a timer, parked on its queue.
+        Run the Bluetooth consumer of a host, parked on its queue.
 
         Args:
-            timer: Timer whose consumer is started.
+            host: SolveInterface whose consumer is started.
 
         Returns:
-            The consumer task, referenced by the timer as in production.
+            The consumer task, referenced by the host as in production.
 
         """
-        consumer = asyncio.create_task(timer.bluetooth_consumer())
-        timer.bluetooth_consumer_ref = consumer
+        consumer = asyncio.create_task(host.bluetooth_consumer())
+        host.bluetooth_consumer_ref = consumer
         return consumer
 
-    async def assert_target_consumes(self, target: Timer) -> None:
+    async def assert_target_consumes(self, target: SolveInterface) -> None:
         """
         Check that the consumer of the target is alive and draining.
 
@@ -603,8 +309,8 @@ class TestBluetoothHandoff(unittest.IsolatedAsyncioTestCase):
             self,
     ) -> None:
         """The living consumer is stopped, the target one takes over."""
-        source = build_timer("R U R' U'")
-        target = build_timer("R U R' U'")
+        source = build_host()
+        target = build_host()
         consumer = self.start_consumer(source)
         await asyncio.sleep(0)
 
@@ -622,8 +328,8 @@ class TestBluetoothHandoff(unittest.IsolatedAsyncioTestCase):
         consumer started on the target read it at once and stopped, the
         cube events piling up in a queue nobody drained any more.
         """
-        source = build_timer("R U R' U'")
-        target = build_timer("R U R' U'")
+        source = build_host()
+        target = build_host()
         consumer = self.start_consumer(source)
         queue = cast(
             'asyncio.Queue[list[EventDict] | None]', source.bluetooth_queue,
@@ -649,8 +355,8 @@ class TestBluetoothHandoff(unittest.IsolatedAsyncioTestCase):
         Left in the queue it is the very same orphan, one turn later:
         the consumer of the target would read it and stop.
         """
-        source = build_timer("R U R' U'")
-        target = build_timer("R U R' U'")
+        source = build_host()
+        target = build_host()
         deaf: asyncio.Task[None] = asyncio.create_task(asyncio.sleep(3600))
         source.bluetooth_consumer_ref = deaf
 
@@ -669,8 +375,8 @@ class TestBluetoothHandoff(unittest.IsolatedAsyncioTestCase):
 
     async def test_handoff_keeps_the_events_of_a_deaf_consumer(self) -> None:
         """Taking the sentinel back does not drop the cube events."""
-        source = build_timer("R U R' U'")
-        target = build_timer("R U R' U'")
+        source = build_host()
+        target = build_host()
         deaf: asyncio.Task[None] = asyncio.create_task(asyncio.sleep(3600))
         source.bluetooth_consumer_ref = deaf
         queue = cast(
@@ -702,7 +408,7 @@ def make_disconnect_event() -> list[EventDict]:
     Build a BT queue payload for a cube announcing its disconnection.
 
     Returns:
-        A one-element list ready to put into timer.bluetooth_queue.
+        A one-element list ready to put into host.bluetooth_queue.
 
     """
     event: DisconnectEventDict = {
@@ -726,33 +432,33 @@ class TestBluetoothDisconnectEvent(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(sound_patcher.stop)
 
     @staticmethod
-    def start_consumer(timer: Timer) -> asyncio.Task[None]:
+    def start_consumer(host: SolveInterface) -> asyncio.Task[None]:
         """
-        Run the Bluetooth consumer of a timer, parked on its queue.
+        Run the Bluetooth consumer of a host, parked on its queue.
 
         Args:
-            timer: Timer whose consumer is started.
+            host: SolveInterface whose consumer is started.
 
         Returns:
-            The consumer task, referenced by the timer as in production.
+            The consumer task, referenced by the host as in production.
 
         """
-        consumer = asyncio.create_task(timer.bluetooth_consumer())
-        timer.bluetooth_consumer_ref = consumer
+        consumer = asyncio.create_task(host.bluetooth_consumer())
+        host.bluetooth_consumer_ref = consumer
         return consumer
 
     async def test_disconnect_event_stops_the_consumer(self) -> None:
         """Nothing more will come, the consumer does not wait for it."""
-        timer = build_timer("R U R' U'")
-        consumer = self.start_consumer(timer)
+        host = build_host()
+        consumer = self.start_consumer(host)
         queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', timer.bluetooth_queue,
+            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
         )
 
         await queue.put(make_disconnect_event())
 
         await asyncio.wait_for(consumer, timeout=1.0)
-        self.assertTrue(timer.bluetooth_lost_event.is_set())
+        self.assertTrue(host.bluetooth_lost_event.is_set())
 
     async def test_a_lost_link_ends_the_session_too(self) -> None:
         """
@@ -763,10 +469,10 @@ class TestBluetoothDisconnectEvent(unittest.IsolatedAsyncioTestCase):
         announcing itself does. This is the join between the two, the
         rest of the chain being the same from here on.
         """
-        timer = build_timer("R U R' U'")
-        consumer = self.start_consumer(timer)
+        host = build_host()
+        consumer = self.start_consumer(host)
         queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', timer.bluetooth_queue,
+            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
         )
         interface = BluetoothInterface(queue)
         waiting: asyncio.Task[object] = spawn(
@@ -777,19 +483,19 @@ class TestBluetoothDisconnectEvent(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(CubeDisconnectedError):
             await asyncio.wait_for(
-                timer.wait_control([waiting]), timeout=1.0,
+                host.wait_control([waiting]), timeout=1.0,
             )
 
         await asyncio.wait_for(consumer, timeout=1.0)
-        self.assertTrue(timer.bluetooth_lost_event.is_set())
+        self.assertTrue(host.bluetooth_lost_event.is_set())
         self.assertTrue(waiting.cancelled())
 
     async def test_disconnect_event_ends_the_waiting_phase(self) -> None:
         """The phase waiting for a move it will never get gives up."""
-        timer = build_timer("R U R' U'")
-        self.start_consumer(timer)
+        host = build_host()
+        self.start_consumer(host)
         queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', timer.bluetooth_queue,
+            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
         )
         waiting: asyncio.Task[object] = spawn(
             asyncio.sleep(3600), 'getch-scrambled',
@@ -799,16 +505,16 @@ class TestBluetoothDisconnectEvent(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(CubeDisconnectedError):
             await asyncio.wait_for(
-                timer.wait_control([waiting]), timeout=1.0,
+                host.wait_control([waiting]), timeout=1.0,
             )
         self.assertTrue(waiting.cancelled())
 
     async def test_unhandled_event_is_logged(self) -> None:
         """An event no branch claims leaves a trace and nothing else."""
-        timer = build_timer("R U R' U'")
-        consumer = self.start_consumer(timer)
+        host = build_host()
+        consumer = self.start_consumer(host)
         queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', timer.bluetooth_queue,
+            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
         )
         reset: list[EventDict] = [
             cast('EventDict', {
@@ -829,21 +535,21 @@ class TestBluetoothDisconnectEvent(unittest.IsolatedAsyncioTestCase):
 
         consumer.cancel()
 
-    async def test_disconnect_event_ends_a_running_solve(self) -> None:
-        """The whole attempt gives up, through the real phases."""
-        timer = build_timer("R U R' U'")
-        self.start_consumer(timer)
+    async def test_disconnect_event_ends_a_running_phase(self) -> None:
+        """The phase under way gives up."""
+        host = build_host()
+        self.start_consumer(host)
         queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', timer.bluetooth_queue,
+            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
         )
 
         async def getch_silent(*_: object) -> str:
             await asyncio.sleep(3600)
             return ''
 
-        with patch.object(timer, 'getch', side_effect=getch_silent):
-            run_task = asyncio.create_task(timer.start())
-            await wait_until(lambda: timer.state == 'scrambling')
+        with patch.object(host, 'getch', side_effect=getch_silent):
+            run_task = asyncio.create_task(host.scramble_solve())
+            await wait_until(lambda: host.state == 'scrambling')
 
             await queue.put(make_disconnect_event())
 
@@ -957,11 +663,11 @@ class TestGyroscopeReconciliation(unittest.IsolatedAsyncioTestCase):
 
     def build(self, *, use_gyroscope: bool,
               gyroscope_controllable: bool = True) -> tuple[
-                  Timer, RecordingBluetoothInterface,
+                  SolveInterface, RecordingBluetoothInterface,
                   'asyncio.Queue[list[EventDict] | None]',
     ]:
         """
-        Build a timer whose consumer runs against a recording interface.
+        Build a host whose consumer runs against a recording interface.
 
         Args:
             use_gyroscope: Preference carried by the fake driver.
@@ -969,31 +675,31 @@ class TestGyroscopeReconciliation(unittest.IsolatedAsyncioTestCase):
                 driver.
 
         Returns:
-            The timer, its interface and its queue.
+            The host, its interface and its queue.
 
         """
-        timer = build_timer("R U R' U'")
+        host = build_host()
         interface = RecordingBluetoothInterface(
             use_gyroscope=use_gyroscope,
             gyroscope_controllable=gyroscope_controllable,
         )
-        timer.bluetooth_interface = interface  # type: ignore[assignment]
+        host.bluetooth_interface = interface  # type: ignore[assignment]
 
-        consumer = asyncio.create_task(timer.bluetooth_consumer())
-        timer.bluetooth_consumer_ref = consumer
+        consumer = asyncio.create_task(host.bluetooth_consumer())
+        host.bluetooth_consumer_ref = consumer
         self.addCleanup(consumer.cancel)
 
         queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', timer.bluetooth_queue,
+            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
         )
 
-        return timer, interface, queue
+        return host, interface, queue
 
     async def test_gen4_disables_a_gyroscope_announced_after_hardware(
             self,
     ) -> None:
         """The Gen4 states its gyroscope once the hardware event is past."""
-        _timer, interface, queue = self.build(use_gyroscope=False)
+        _host, interface, queue = self.build(use_gyroscope=False)
 
         await queue.put(make_gen4_hardware_event())
         await wait_until(queue.empty)
@@ -1009,7 +715,7 @@ class TestGyroscopeReconciliation(unittest.IsolatedAsyncioTestCase):
             self,
     ) -> None:
         """A cube starting on a cut gyroscope is asked to stream again."""
-        _timer, interface, queue = self.build(use_gyroscope=True)
+        _host, interface, queue = self.build(use_gyroscope=True)
 
         await queue.put(make_gyro_config_event(enabled=False))
         await wait_until(queue.empty)
@@ -1018,7 +724,7 @@ class TestGyroscopeReconciliation(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_aligned_state_sends_nothing(self) -> None:
         """The answer of the cube to a command does not bounce back."""
-        _timer, interface, queue = self.build(use_gyroscope=False)
+        _host, interface, queue = self.build(use_gyroscope=False)
 
         await queue.put(make_gyro_config_event(enabled=True))
         await wait_until(queue.empty)
@@ -1031,7 +737,7 @@ class TestGyroscopeReconciliation(unittest.IsolatedAsyncioTestCase):
         """A V1 announcing a live gyroscope is not asked to cut it."""
         # The state disagrees with the preference, so the only thing
         # keeping the command from being written is the capability.
-        _timer, interface, queue = self.build(
+        _host, interface, queue = self.build(
             use_gyroscope=False,
             gyroscope_controllable=False,
         )
@@ -1041,12 +747,12 @@ class TestGyroscopeReconciliation(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(interface.commands, [])
 
-    async def test_the_gyroscope_state_is_kept_on_the_timer(self) -> None:
+    async def test_the_gyroscope_state_is_kept_on_the_host(self) -> None:
         """The event feeds the hardware panel as much as the command."""
-        timer, _interface, queue = self.build(use_gyroscope=True)
+        host, _interface, queue = self.build(use_gyroscope=True)
 
         await queue.put(make_gyro_config_event(enabled=True))
         await wait_until(queue.empty)
 
-        self.assertTrue(timer.bluetooth_hardware['gyroscope_enabled'])
-        self.assertTrue(timer.bluetooth_hardware['gyroscope_ready'])
+        self.assertTrue(host.bluetooth_hardware['gyroscope_enabled'])
+        self.assertTrue(host.bluetooth_hardware['gyroscope_ready'])

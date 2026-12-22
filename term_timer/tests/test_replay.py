@@ -32,7 +32,6 @@ from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.replay import HUMAN_SCRAMBLE_PACE_MS
 from term_timer.bluetooth.replay import ReplayFileDict
 from term_timer.bluetooth.replay import ReplayInterface
-from term_timer.bluetooth.replay import ReplaySolveDict
 from term_timer.bluetooth.replay import TrainerReplayDict
 from term_timer.bluetooth.replay import TrainerReplayFileDict
 from term_timer.bluetooth.replay import TrainerReplayInterface
@@ -51,7 +50,6 @@ from term_timer.tests.test_bluetooth_interface import RecordingPublisher
 from term_timer.tests.test_trainer_bluetooth import SaveTrainingsPatchedTestCase
 from term_timer.tests.test_trainer_bluetooth import build_trainer
 from term_timer.tests.test_trainer_bluetooth import wait_until
-from term_timer.timer import Timer
 from term_timer.trainer import Trainer
 
 EventQueue = asyncio.Queue[list[EventDict] | None]
@@ -316,57 +314,6 @@ class TestReplayMoveTiming(unittest.TestCase):
         )
 
 
-def build_replay_timer(replay: ReplayFileDict) -> Timer:
-    """
-    Build a Timer wired with a ReplayInterface and a solved BT cube.
-
-    Mirrors what bluetooth_connect() sets up, but without running the
-    schedule so the solve can be driven deterministically from the test.
-
-    Args:
-        replay: A validated replay payload.
-
-    Returns:
-        A Timer ready for a replay-driven start() run.
-
-    """
-    instance = Timer(
-        cube_size=3,
-        iterations=0,
-        easy_cross=False,
-        x_cross=False,
-        edges_oriented=False,
-        scramble=replay['solves'][0]['scramble'],
-        session='replay-test',
-        free_play=False,
-        show_cube=False,
-        show_highlights=False,
-        show_doctor=False,
-        show_reconstruction=False,
-        show_time_graph=False,
-        show_tps_graph=False,
-        show_fluency_graph=False,
-        show_recognition_graph=False,
-        show_steps=False,
-        countdown=0,
-        metronome=0,
-        orientation='UF',
-        method='raw',
-        stack=[],
-        rng=Random(42),  # noqa: S311
-    )
-
-    queue: EventQueue = asyncio.Queue()
-    instance.bluetooth_queue = queue
-    instance.bluetooth_replay = replay
-    instance.bluetooth_interface = ReplayInterface(queue, replay, instance)
-    instance.bluetooth_cube = VCube(size=3)
-    instance.facelets_received_event.set()
-    instance.hardware_received_event.set()
-
-    return instance
-
-
 async def getch_blocked(*_: object) -> str:
     """
     Getch stub that never answers, so gestures drive every transition.
@@ -402,7 +349,7 @@ def make_getch_save(char: str = '') -> Callable[..., Awaitable[str]]:
 
 
 @asynccontextmanager
-async def replay_consumer_running(timer: Timer) -> AsyncIterator[None]:
+async def replay_consumer_running(timer: Trainer) -> AsyncIterator[None]:
     """Run the BT event consumer for the duration of the block."""
     queue = cast('EventQueue', timer.bluetooth_queue)
     consumer = asyncio.create_task(timer.bluetooth_consumer())
@@ -651,248 +598,6 @@ class TestReplayPublication(unittest.IsolatedAsyncioTestCase):
             publisher.links,
             [(True, 'opened'), (False, 'closed')],
         )
-
-
-class TestReplayInterfaceFlow(unittest.IsolatedAsyncioTestCase):
-    """Full Timer.start() run driven deterministically by a ReplayInterface."""
-
-    def setUp(self) -> None:
-        """Patch solve persistence, sound playback and pacing."""
-        save_patcher = patch('term_timer.interface.save_solves')
-        self.save_solves_mock = save_patcher.start()
-        self.addCleanup(save_patcher.stop)
-
-        # The pause before the save gesture is cosmetic pacing, and the
-        # phases are state-gated: waiting for it only costs wall-clock.
-        delay_patcher = patch(
-            'term_timer.bluetooth.replay.DEFAULT_SAVE_DELAY', 0.0,
-        )
-        delay_patcher.start()
-        self.addCleanup(delay_patcher.stop)
-
-        sound_patcher = patch(
-            'term_timer.interface.sounds.SoundPlayer.post',
-        )
-        sound_patcher.start()
-        self.addCleanup(sound_patcher.stop)
-
-    @staticmethod
-    async def drive_solve(timer: Timer, solve: ReplaySolveDict) -> bool:
-        """
-        Drive one full solve end to end through the real replay schedule.
-
-        The schedule now gates every phase on the timer's own state
-        transitions (see ReplayInterface.wait_for_state), so this only
-        starts the consumer, the timer, and the schedule, and waits for
-        them to finish; no manual phase-by-phase gating is needed.
-
-        Args:
-            timer: A Timer wired with a ReplayInterface.
-            solve: The replay solve; only used to pick the getch stub,
-                since a solve without finish_moves needs the save prompt
-                answered from the keyboard (no gesture will do it).
-
-        Returns:
-            The bool returned by Timer.start().
-
-        """
-        interface = cast('ReplayInterface', timer.bluetooth_interface)
-
-        getch_stub = (
-            getch_blocked if solve.get('finish_moves') else make_getch_save()
-        )
-
-        async with replay_consumer_running(timer):
-            with patch.object(timer, 'getch', side_effect=getch_stub):
-                run_task = asyncio.create_task(timer.start())
-                await interface.send_init_commands()
-
-                return await asyncio.wait_for(run_task, timeout=TASK_TIMEOUT)
-
-    @staticmethod
-    async def drive_attempt(
-            timer: Timer, save_char: str,
-    ) -> tuple[bool, Algorithm | None]:
-        """
-        Drive a single run_attempt(), without the retry loop of start().
-
-        A retry asks start() for a second attempt, but the replay schedule
-        only holds the events of one solve, so the loop would wait
-        forever: the retry is observed on run_attempt() instead.
-
-        Args:
-            timer:     A Timer wired with a ReplayInterface.
-            save_char: The key answering the save prompt.
-
-        Returns:
-            The (keep going, scramble to replay) pair run_attempt()
-            returned.
-
-        """
-        interface = cast('ReplayInterface', timer.bluetooth_interface)
-
-        async with replay_consumer_running(timer):
-            with patch.object(
-                    timer, 'getch', side_effect=make_getch_save(save_char),
-            ):
-                run_task = asyncio.create_task(timer.run_attempt())
-                await interface.send_init_commands()
-
-                return await asyncio.wait_for(run_task, timeout=TASK_TIMEOUT)
-
-    async def test_full_replay_records_solve(self) -> None:
-        """A replay drives scramble, solve and save without hardware."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertTrue(result)
-        self.assertEqual(len(timer.moves), 4)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-        self.assertTrue(timer.bluetooth_scramble_is_completed)
-        self.save_solves_mock.assert_called()
-
-    async def test_retry_replays_the_same_scramble(self) -> None:
-        """Pressing 'r' at the save prompt asks to replay the scramble."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        timer = build_replay_timer(replay)
-        # The scramble stands for a drawn one
-        timer.retry_enabled = True
-        counter = timer.counter
-
-        keep_going, pending = await self.drive_attempt(timer, 'r')
-
-        self.assertTrue(keep_going)
-        self.assertIsNotNone(pending)
-        self.assertEqual(str(pending), str(timer.scramble))
-
-        # The attempt is forgotten: nothing recorded, nothing counted
-        self.assertEqual(timer.stack, [])
-        self.assertEqual(timer.stack_done, [])
-        self.assertEqual(timer.counter, counter)
-
-    async def test_save_closes_the_attempt(self) -> None:
-        """Without a retry, run_attempt() asks for no replay at all."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        timer = build_replay_timer(replay)
-        counter = timer.counter
-
-        keep_going, pending = await self.drive_attempt(timer, '')
-
-        self.assertTrue(keep_going)
-        self.assertIsNone(pending)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.counter, counter + 1)
-        self.save_solves_mock.assert_called()
-
-    async def test_full_replay_synthesized_scramble(self) -> None:
-        """A replay without scramble_moves synthesizes them and still runs."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        del replay['solves'][0]['scramble_moves']
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertTrue(result)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-
-    async def test_save_gesture_saves_and_quits(self) -> None:
-        """A D D' finish gesture answers the save prompt with save & quit."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        replay['solves'][0]['finish_moves'] = "D@0 D'@250"
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertFalse(result)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-        self.save_solves_mock.assert_called()
-
-    async def test_save_gesture_saves_and_continues(self) -> None:
-        """A U U' finish gesture saves and moves on to the next solve."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        replay['solves'][0]['finish_moves'] = "U@0 U'@250"
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertTrue(result)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-        self.save_solves_mock.assert_called()
-
-    async def test_zero_delay_no_leaked_moves(self) -> None:
-        """
-        Explicit 0.0 delays don't leak moves once phases are state-gated.
-
-        In v1 this raced: the first scramble or solution move could be
-        consumed before the timer reached the expected state. v2 gates
-        each phase on the real state transition instead, so 0 is safe.
-        """
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        replay['solves'][0]['finish_moves'] = "U@0 U'@10"
-        replay['solves'][0]['save_delay'] = 0.0
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertTrue(result)
-        self.assertEqual(len(timer.moves), 4)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-
-    async def test_multi_solve_end_to_end(self) -> None:
-        """
-        Two solves chained by finish_moves both complete via the schedule.
-
-        Deterministic in v2 only: the schedule waits for the timer to be
-        back in 'scrambling' for the second solve instead of racing it.
-        """
-        data: dict[str, Any] = deepcopy(VALID_REPLAY)
-        data['solves'].append(deepcopy(data['solves'][0]))
-        data['solves'][0]['finish_moves'] = "U@0 U'@250"
-        replay = validate_replay(data)
-        timer = build_replay_timer(replay)
-
-        interface = cast('ReplayInterface', timer.bluetooth_interface)
-        queue = cast('EventQueue', timer.bluetooth_queue)
-
-        consumer = asyncio.create_task(timer.bluetooth_consumer())
-        timer.bluetooth_consumer_ref = consumer
-
-        async def getch_stub(mode: str, *_: object) -> str:
-            # Only the last solve's save prompt has no gesture to answer
-            # it; every other prompt blocks and lets the schedule drive.
-            # 'q' mirrors the D D' gesture used elsewhere: save & quit.
-            if mode == 'save' and len(timer.stack_done) == 2:
-                return 'q'
-            await asyncio.sleep(3600)
-            return ''
-
-        try:
-            with patch.object(timer, 'getch', side_effect=getch_stub):
-                await interface.send_init_commands()
-
-                first_result = await asyncio.wait_for(
-                    timer.start(), timeout=TASK_TIMEOUT,
-                )
-                second_result = await asyncio.wait_for(
-                    timer.start(), timeout=TASK_TIMEOUT,
-                )
-        finally:
-            await queue.put(None)
-            await consumer
-
-        self.assertTrue(first_result)
-        self.assertFalse(second_result)
-        self.assertEqual(len(timer.stack_done), 2)
-        self.assertEqual(timer.stack_done[0].flag, '')
-        self.assertEqual(timer.stack_done[1].flag, '')
-        self.save_solves_mock.assert_called()
 
 
 VALID_TRAINER_REPLAY: dict[str, Any] = {

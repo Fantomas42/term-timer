@@ -4,14 +4,8 @@ import time
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
-from cubing_algs.constants import DEFAULT_CUBE_SIZE
-from cubing_algs.constants import ORIENTATION_FACE_MOVES
-from cubing_algs.parsing import parse_moves
-from cubing_algs.transform.optimize import optimize_double_moves
-from cubing_algs.vcube import VCube
 from rich.markup import escape
 
-from term_timer.config import CUBE_ORIENTATION
 from term_timer.config import TIMER_MOTTO
 from term_timer.constants import GHOST_EMOJI
 from term_timer.constants import GHOST_SPLIT_WIDTH
@@ -22,19 +16,12 @@ from term_timer.formatter import format_duration
 from term_timer.formatter import format_ghost_delta
 from term_timer.formatter import format_time
 from term_timer.interface.sounds import SOUND_PLAYER
-from term_timer.methods import get_method_analyser
-from term_timer.methods.annotations import TrackedStep
-from term_timer.methods.base import FaceletAnalyser
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from contextlib import contextmanager
 
-    from cubing_algs.annotations import CubeOrientation
     from rich.console import Console as RichConsole
-
-    from term_timer.bluetooth.annotations import MoveInfo
-    from term_timer.solve import Solve
 
 STYLE_THRESHOLDS = (
     (50, 'timer_50'),
@@ -72,15 +59,6 @@ class StopWatch:
         # Attributes from Console mixin
         console: RichConsole
 
-        # Attributes from Bluetooth mixin
-        bluetooth_cube: VCube | None
-        bluetooth_cube_state: str
-        moves: list[MoveInfo]
-
-        # Attributes from Cube mixin
-        orientation_faces: CubeOrientation
-        method: str
-
         # Methods from State mixin
         def set_state(self, state: str, timestamp: int | None = None) -> None:
             """Set the current state and log the transition."""
@@ -109,22 +87,11 @@ class StopWatch:
         self.elapsed_time: int = 0
 
         self.metronome: float = 0.0
-        self.show_steps: bool = False
         self.step_width: int = 0
 
-        self.facelet_analyser: FaceletAnalyser | None = None
-        self.groups_to_track: tuple[tuple[TrackedStep, ...], ...] = ()
-        self.group_progress: int = 0
-        self.completed_in_group: set[str] = set()
-        self.last_facelets: str = ''
-        self.previous_step_time: int = 0
-        self.previous_move_index: int = 0
-        self.first_step: bool = True
         self.previous_style: str = ''
         self.time_codes: tuple[str, str] | None = None
 
-        self.ghost: Solve | None = None
-        self.ghost_splits: tuple[tuple[int, ...], ...] = ()
         self.ghost_emoji: str = GHOST_EMOJI
         self.motto: str = TIMER_MOTTO
 
@@ -201,116 +168,9 @@ class StopWatch:
             else:
                 SOUND_PLAYER.solve_step_behind()
 
-    def build_oriented_facelets(self) -> tuple[str, 'CubeOrientation']:
-        """
-        Build oriented facelets and orientation from bluetooth state.
-
-        Returns:
-            A tuple of (facelets string, orientation).
-
-        """
-        orientation = (
-            CUBE_ORIENTATION
-            if self.orientation_faces == 'auto'
-            else self.orientation_faces
-        )
-        cube = VCube(
-            self.bluetooth_cube_state,
-            size=DEFAULT_CUBE_SIZE,
-            check=False,
-        )
-        orientation_moves = ORIENTATION_FACE_MOVES[orientation]
-
-        if orientation_moves:
-            cube.rotate(orientation_moves)
-
-        return cube.state, orientation
-
     def init_step_tracking(self) -> None:
-        """Initialize step tracking state for a new solve."""
-        self.facelet_analyser = None
-        self.groups_to_track = ()
-        self.group_progress = 0
-        self.completed_in_group = set()
-        self.last_facelets = ''
-        self.previous_step_time = 0
-        self.previous_move_index = 0
-        self.first_step = True
+        """Prepare the line of a new solve."""
         self.previous_style = ''
-        self.step_width = 0
-        self.ghost_splits = ()
-
-        if not self.show_steps:
-            return
-
-        analyser_class = get_method_analyser(self.method)
-        self.facelet_analyser = FaceletAnalyser()
-        self.groups_to_track = analyser_class.step_groups or tuple(
-            (TrackedStep(step, None),)
-            for step in analyser_class.step_list
-        )
-        self.step_width = max(
-            (
-                len(display_name or step_name)
-                for group in self.groups_to_track
-                for step_name, display_name in group
-            ),
-            default=0,
-        )
-
-        if self.ghost is not None:
-            self.ghost_splits = self.ghost.ghost_splits(self.groups_to_track)
-
-    def current_ghost_split(self, index: int) -> int | None:
-        """
-        Give the ghost split racing the index-th checkpoint of the group.
-
-        Checkpoints are aligned by position inside the group, not by step
-        name: the F2L slots are solved in a different order from one
-        solve to the next, so your n-th pair races the ghost's n-th pair
-        rather than the same slot solved at another moment of its solve.
-        Groups keep their own ordinal alignment, so Cross / OLL / PLL
-        always face their counterpart.
-
-        Args:
-            index: Position of the checkpoint inside the current group.
-
-        Returns:
-            The cumulative ghost time in ns, or None when no ghost is
-            active or it has no checkpoint at that position.
-
-        """
-        if self.group_progress >= len(self.ghost_splits):
-            return None
-
-        group = self.ghost_splits[self.group_progress]
-        if index >= len(group):
-            return None
-
-        return group[index]
-
-    def checkpoint_time(self, elapsed_time: int) -> int:
-        """
-        Give the elapsed time of a checkpoint on the move timeline.
-
-        A step is detected by the display loop, up to one REFRESH after
-        the move that actually completed it, while a ghost split is the
-        clock of that move. Anchoring the checkpoint on the last move
-        received removes that bias, and matches how the final checkpoint
-        is measured (``end_time - start_time``, both move clocks).
-
-        Args:
-            elapsed_time: The time sampled by the display loop, used as
-                a fallback while no move has been received yet.
-
-        Returns:
-            The elapsed time in ns of the last move received.
-
-        """
-        if not self.moves:
-            return elapsed_time
-
-        return self.moves[-1]['time'] - self.start_time
 
     def check_and_print_steps(
             self,
@@ -319,60 +179,15 @@ class StopWatch:
             *,
             final: bool = False,
     ) -> None:
-        """Detect completed steps and print them."""
-        if (
-            self.facelet_analyser is None
-            or self.group_progress >= len(self.groups_to_track)
-            or self.bluetooth_cube is None
-        ):
-            return
-        if not final and self.bluetooth_cube_state == self.last_facelets:
-            return
+        """
+        Print the steps done since the last frame, where they are followed.
 
-        if not final:
-            self.last_facelets = self.bluetooth_cube_state
+        Args:
+            elapsed_time: Time of the frame.
+            style: Style of that time.
+            final: Whether the time is stopped.
 
-        facelets, orientation = self.build_oriented_facelets()
-        current_group = self.groups_to_track[self.group_progress]
-        step_time = (
-            elapsed_time if final else self.checkpoint_time(elapsed_time)
-        )
-
-        for step_name, display_name in current_group:
-            if (
-                step_name not in self.completed_in_group
-                and self.facelet_analyser.check_step(
-                    step_name, facelets, orientation,
-                )
-            ):
-                delta_time = step_time - self.previous_step_time
-                step_htm = parse_moves(
-                    [m['move'] for m in self.moves[self.previous_move_index:]],
-                ).transform(optimize_double_moves).metrics.htm
-
-                ghost_split = self.current_ghost_split(
-                    len(self.completed_in_group),
-                )
-
-                show_delta = final or not self.first_step
-                self.print_step(
-                    style,
-                    step_time,
-                    display_name or step_name,
-                    delta_time=delta_time if show_delta else None,
-                    htm=step_htm,
-                    last=final,
-                    ghost_split=ghost_split,
-                )
-                self.first_step = False
-                self.previous_step_time = step_time
-                self.previous_move_index = len(self.moves)
-                self.completed_in_group.add(step_name)
-                self.previous_style = ''
-
-        if not final and len(self.completed_in_group) == len(current_group):
-            self.group_progress += 1
-            self.completed_in_group = set()
+        """
 
     def render_time_codes(self) -> tuple[str, str]:
         """

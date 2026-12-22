@@ -24,7 +24,7 @@ from term_timer.panic import install_panic
 from term_timer.panic import panic_handler
 from term_timer.panic import report
 from term_timer.tests.test_bluetooth_interface import EventDriver
-from term_timer.tests.test_timer_bluetooth import build_timer
+from term_timer.tests.test_interface_bluetooth import build_host
 
 if TYPE_CHECKING:
     from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -459,11 +459,11 @@ class HeartbeatCallSiteTestCase(unittest.IsolatedAsyncioTestCase):
             'charging_state': 0,
         }
 
-        timer = build_timer("R U R' U'")
-        consumer = spawn(timer.bluetooth_consumer(), 'bluetooth-consumer')
+        host = build_host()
+        consumer = spawn(host.bluetooth_consumer(), 'bluetooth-consumer')
 
         queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', timer.bluetooth_queue,
+            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
         )
         await queue.put([battery])
         await queue.put(None)

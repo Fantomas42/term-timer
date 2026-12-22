@@ -3,16 +3,11 @@ import logging
 import time
 from datetime import datetime
 from datetime import timezone
-from typing import TYPE_CHECKING
 
 from cubing_algs.algorithm import Algorithm
 
-from term_timer.constants import DNF
 from term_timer.constants import ESCAPE_CHAR
 from term_timer.constants import HELP_CHAR
-from term_timer.constants import PLUS_TWO
-from term_timer.constants import SOLVES_DIRECTORY
-from term_timer.in_out import save_solves
 from term_timer.interface.bluetooth import Bluetooth
 from term_timer.interface.commands import CommandPrompt
 from term_timer.interface.console import Console
@@ -28,9 +23,6 @@ from term_timer.interface.state import State
 from term_timer.interface.stopwatch import StopWatch
 from term_timer.interface.terminal import Terminal
 from term_timer.logger import spawn
-
-if TYPE_CHECKING:
-    from term_timer.solve import Solve
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +64,6 @@ class SolveInterface(
         date: Timestamp of the current solve in UTC seconds since epoch.
         session: Name of the current solving session.
         cube_size: Size of the cube being solved (2-7).
-        stack: List of completed solves in the current session.
 
     """
 
@@ -83,9 +74,6 @@ class SolveInterface(
         self.date: float = 0.0
         self.session: str = ''
         self.cube_size: int = 3
-        self.stack: list[Solve] = []
-        self.stack_done: list[Solve] = []
-        self.save_directory = SOLVES_DIRECTORY
         self.retry_enabled: bool = True
         self.retry_requested: bool = False
 
@@ -347,72 +335,3 @@ class SolveInterface(
             self.commands_line(title, lead, tokens)
 
         return ''  # pragma: no cover
-
-    async def save_solve(self) -> bool:
-        """
-        Save the completed solve with optional flag modifications.
-
-        Waits for user input to mark the solve with a flag (DNF, +2) or
-        cancel it. Flag keys are only honored in manual mode: with a
-        Bluetooth cube the flag is derived from the cube state and
-        cannot be edited. Persists the solve to storage and displays
-        confirmation. Handles both keyboard and bluetooth gesture input.
-
-        A retry is a discard that replays the same scramble immediately,
-        so it drops the solve like 'z' does and flags the replay instead
-        of quitting. It is only honored where it differs from a discard:
-        an imposed scramble is already replayed by the next attempt, and
-        'r' saves there like any other unrecognised key.
-
-        Returns:
-            True if user quit (pressed 'q', 'k' or ESC), False otherwise.
-
-        """
-        self.set_state('saving')
-
-        char = await self.read_save_input()
-
-        save_string = ''
-        save_style = 'warning'
-        manual = self.bluetooth_interface is None
-        retry = char == 'r' and self.retry_enabled
-        if manual and char == 'd':
-            self.stack[-1].flag = DNF
-            self.stack_done[-1].flag = DNF
-            save_string = 'Solve marked as DNF'
-            save_style = 'caution'
-        elif manual and char == '2':
-            self.stack[-1].flag = PLUS_TWO
-            self.stack_done[-1].flag = PLUS_TWO
-            save_string = 'Solve marked as +2'
-            save_style = 'caution'
-        elif retry or char in {'z', 'k'}:
-            self.stack.pop()
-            self.stack_done.pop()
-            self.retry_requested = retry
-            save_string = (
-                'Retrying scramble'
-                if retry
-                else 'Solve discarded'
-            )
-
-        save_solves(
-            self.cube_size,
-            self.session,
-            self.stack,
-            self.save_directory,
-        )
-
-        if save_string:
-            self.console.print(
-                f'[duration]Duration #{ self.counter }:[/duration] '
-                f'[{ save_style }]{ save_string }[/{ save_style }]',
-            )
-
-        if not retry and char not in {'z', 'k'}:
-            self.counter += 1
-            SOUND_PLAYER.save_confirmed()
-        else:
-            SOUND_PLAYER.save_discarded()
-
-        return char in {'q', 'k', ESCAPE_CHAR}

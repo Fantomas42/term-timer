@@ -62,8 +62,6 @@ CUBE_TOPICS: Final[dict[str, str]] = {
 # mapping to build: a driver event is dispatched, a session event is
 # published where it happens.
 STATE_TOPIC: Final[str] = 'session.state'
-SCRAMBLE_TOPIC: Final[str] = 'session.scramble'
-SOLVE_TOPIC: Final[str] = 'session.solve'
 RECORD_TOPIC: Final[str] = 'session.record'
 TRAIN_TOPIC: Final[str] = 'session.train'
 DRILL_TOPIC: Final[str] = 'session.drill'
@@ -76,8 +74,6 @@ END_TOPIC: Final[str] = 'session.end'
 # asking for the rotations built downstream of the driver events.
 SESSION_TOPICS: Final[tuple[str, ...]] = (
     STATE_TOPIC,
-    SCRAMBLE_TOPIC,
-    SOLVE_TOPIC,
     RECORD_TOPIC,
     TRAIN_TOPIC,
     DRILL_TOPIC,

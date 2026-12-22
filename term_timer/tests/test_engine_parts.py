@@ -26,9 +26,9 @@ from term_timer.engine.gesture import GestureReader
 from term_timer.engine.progress import ScrambleProgress
 from term_timer.engine.progress import Status
 from term_timer.engine.steps import StepTracker
+from term_timer.interface import SolveInterface
 from term_timer.interface.bluetooth import Bluetooth
 from term_timer.solve import Solve
-from term_timer.tests.test_timer import build_timer
 
 MS: Final = 1_000_000
 
@@ -211,7 +211,8 @@ class TestGestureReader(unittest.TestCase):
         ]
 
         for pair in pairs:
-            former = build_timer()
+            former = SolveInterface()
+            former.orientation_faces = 'DF'
             reader = GestureReader(reorient)
             decision = None
 
