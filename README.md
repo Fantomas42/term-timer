@@ -205,12 +205,12 @@ about to forget them.
 
 ### A daemon behind the timer
 
-`term-timer solve` is a client: it reads the cube and the keyboard, draws and
-plays the sounds. A small daemon on your machine decides, times and writes the
-solves. You never have to think about it — it starts with the first session
-that needs it — and it is why a solve survives a closed window or a killed
-terminal: run the same command again within a minute and you are back in front
-of its decision.
+`solve`, `daily`, `ghost` and `routine` are clients: they read the cube and the
+keyboard, draw and play the sounds. A small daemon on your machine decides,
+times and writes the solves. You never have to think about it — it starts with
+the first session that needs it — and it is why a solve survives a closed window
+or a killed terminal: run the same command again within a minute and you are
+back in front of its decision.
 
 `list`, `stats`, `graph`, `cfop`, `detail`, `doctor` and `index` ask it too: it
 computes away from the solve you may be doing in another window, and starts if
@@ -252,8 +252,8 @@ that announces a new personal best. Everything they need is in
 
 #### The commands that are not on the daemon yet
 
-`daily`, `ghost`, `routine`, `train` and `drill` do not run on the daemon yet,
-so the clients above see nothing of them. They can still publish the former
+`train` and `drill` do not run on the daemon yet, alone or in a `routine`, so
+the clients above see nothing of them. They can still publish the former
 stream, over ZeroMQ, for a subscriber of your own ([PROTOCOL.md][protocol-v1],
 version 1). It goes away once they have moved.
 
