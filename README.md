@@ -203,10 +203,27 @@ about to forget them.
 - Interactive **config** editor (Textual TUI)
 - A `bt-info` utility to inspect your Bluetooth cube
 
+### A daemon behind the timer
+
+`term-timer solve` is a client: it reads the cube and the keyboard, draws and
+plays the sounds. A small daemon on your machine decides, times and writes the
+solves. You never have to think about it — it starts with the first session
+that needs it — and it is why a solve survives a closed window or a killed
+terminal: run the same command again within a minute and you are back in front
+of its decision.
+
+```bash
+term-timer daemon status     # what it runs, and whether its code is current
+term-timer daemon restart    # after an update; solve tells you when to
+term-timer daemon stop
+```
+
+It only listens on this machine, with a token only you can read.
+
 ### Live event stream
 
-Term Timer can broadcast what happens during a session, as it happens, over
-ZeroMQ: `cube.*` for everything the cube reports — moves, state, gyroscope,
+The commands other than `solve` can broadcast what happens during a session,
+as it happens, over ZeroMQ: `cube.*` for everything the cube reports — moves, state, gyroscope,
 battery, link — and `session.*` for what only a timer knows — the states of a
 solve, the scramble, the solve itself, the records, the training, and the end
 of the session. There is no broker and no server: a `PUB` socket, and anyone
@@ -253,7 +270,7 @@ command that talks to a cube:
 
 ```bash
 cube-cast                                   # in one terminal
-TERM_TIMER_PUBLISH=1 term-timer solve -b    # in another
+TERM_TIMER_PUBLISH=1 term-timer daily -b    # in another
 ```
 
 Writing your own is short — a tail of the stream, a recorder, a bridge to a

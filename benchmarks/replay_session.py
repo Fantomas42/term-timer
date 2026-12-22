@@ -2,15 +2,19 @@
 Benchmark of a whole Bluetooth solve, replayed in a real session.
 
 Plays ``replay.json`` through ``term-timer solve --replay``, in a pseudo
-terminal and a throwaway home configured by ``config.toml``, publishing
-on a socket of that home, and measures what a micro benchmark cannot:
+terminal and a throwaway home configured by ``config.toml``, with a
+daemon of its own, and measures what a micro benchmark cannot:
 
 - the CPU load of the running stopwatch, and its cost per frame,
 - the worst stall of the event loop, read between two frames,
 - the queue latency, from the emission of a move to its handling,
 - the delay to the save prompt, from the stop of the timer, end sound
   included, and from the emission of the last move of the solve,
-- the startup, up to the scramble prompt, and the CPU of the process.
+- the startup, up to the scramble prompt, and the CPU of the client.
+
+Both prompts are the ones drawn: what the daemon takes to answer is in
+the figures. It runs already, as it does all day; ``--cold`` measures
+the first session, which starts it.
 
 The replay keeps the pacing of the recording, so a run lasts the 27s of
 the solve. Run it with:
@@ -30,6 +34,7 @@ import os
 import pty
 import resource
 import select
+import signal
 import statistics
 import subprocess  # noqa: S404
 import sys
@@ -40,15 +45,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 from term_timer.bluetooth.annotations import EventDict
-from term_timer.bluetooth.annotations import MoveEventDict
-from term_timer.bluetooth.annotations import RotationEventDict
+from term_timer.bluetooth.gyroscope import RotationDetector
 from term_timer.bluetooth.interface import BluetoothInterface
+from term_timer.client.cube import CubeSource
+from term_timer.client.solve import SolveClient
 from term_timer.constants import REFRESH
-from term_timer.interface.bluetooth import Bluetooth
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.interface.sounds import SoundPlayer
 from term_timer.interface.state import State
 from term_timer.interface.stopwatch import StopWatch
+from term_timer.protocol.discovery import DaemonLock
+from term_timer.protocol.discovery import read_address
 from term_timer.scripts.timer import main as term_timer_main
 
 ROOT = Path(__file__).parent.parent
@@ -152,7 +159,7 @@ class Probes:
     def install_queue(self) -> None:
         """Time the moves from their emission to their handling."""
         emit = BluetoothInterface.emit
-        handle_move = Bluetooth.handle_bluetooth_move
+        take = CubeSource.take
 
         async def stamped_emit(
                 interface: BluetoothInterface, events: list[EventDict],
@@ -162,21 +169,22 @@ class Probes:
                 self.emitted[id(event)] = now
             await emit(interface, events)
 
-        def timed_handle_move(
-                bluetooth: Bluetooth,
-                event: MoveEventDict | RotationEventDict,
+        async def timed_take(
+                cube: CubeSource,
+                event: EventDict,
+                detector: RotationDetector,
         ) -> None:
             sent = self.emitted.pop(id(event), None)
-            if sent is not None and bluetooth.state == 'solving':
+            if event['event'] == 'move' and sent is not None and (
+                    cube.state == 'solving'
+            ):
                 latency = time.perf_counter_ns() - sent
                 self.latencies.append(latency)
                 self.last_move = time.monotonic() - latency / 1e9
-            handle_move(bluetooth, event)
+            await take(cube, event, detector)
 
         patch.object(BluetoothInterface, 'emit', stamped_emit).start()
-        patch.object(
-            Bluetooth, 'handle_bluetooth_move', timed_handle_move,
-        ).start()
+        patch.object(CubeSource, 'take', timed_take).start()
 
     def install_states(self) -> None:
         """Record the moment of every state transition."""
@@ -188,7 +196,16 @@ class Probes:
             self.transitions.append((name, time.monotonic()))
             set_state(state, name, timestamp)
 
+        prompt = SolveClient.prompt
+
+        async def logged_prompt(client: SolveClient) -> None:
+            await prompt(client)
+            self.transitions.append(
+                (f'{ client.state } drawn', time.monotonic()),
+            )
+
         patch.object(State, 'set_state', logged_set_state).start()
+        patch.object(SolveClient, 'prompt', logged_prompt).start()
 
     def first(self, state: str) -> float:
         """
@@ -227,12 +244,12 @@ class Probes:
             'latency_p95': latencies[int(len(latencies) * 0.95)] / 1e3,
             'latency_max': latencies[-1] / 1e3,
             'stop_to_prompt': (
-                self.first('saving') - self.first('stop')
+                self.first('saving drawn') - self.first('stop')
             ) * 1e3,
             'move_to_prompt': (
-                self.first('saving') - self.last_move
+                self.first('saving drawn') - self.last_move
             ) * 1e3,
-            'startup': (self.first('scrambling') - spawned) * 1e3,
+            'startup': (self.first('scrambling drawn') - spawned) * 1e3,
             'process_cpu': usage.ru_utime + usage.ru_stime,
         }
 
@@ -270,9 +287,7 @@ def session_environment(home: Path, *, asyncio_debug: bool) -> dict[str, str]:
     """
     config = home / 'config.toml'
     config.write_text(
-        CONFIG_PATH.read_text(encoding='utf-8')
-        + '\n[publisher]\nactive = true\n'
-        + f'endpoints = ["ipc://{ home / "cube.ipc" }"]\n',
+        CONFIG_PATH.read_text(encoding='utf-8'),
         encoding='utf-8',
     )
 
@@ -289,7 +304,7 @@ def session_environment(home: Path, *, asyncio_debug: bool) -> dict[str, str]:
         'TERM_TIMER_DEBUG': '1',
         'TERM_TIMER_ASYNCIO_DEBUG': '1' if asyncio_debug else '0',
         'TERM_TIMER_SOUND': 'audio',
-        'TERM_TIMER_PUBLISH': '1',
+        'TERM_TIMER_UNIT': 'term-timer-test.service',
         'TERM': 'xterm-256color',
         'COLORTERM': 'truecolor',
     })
@@ -297,9 +312,26 @@ def session_environment(home: Path, *, asyncio_debug: bool) -> dict[str, str]:
     return environment
 
 
-def run_session(*, asyncio_debug: bool) -> dict[str, float]:
+def kill_daemon(home: Path) -> None:
+    """
+    Kill the daemon of a throwaway home.
+
+    Args:
+        home: The home.
+
+    """
+    address = read_address(home)
+    if address is not None and not DaemonLock(home).free:
+        os.kill(address.pid, signal.SIGKILL)
+
+
+def run_session(*, asyncio_debug: bool, cold: bool) -> dict[str, float]:
     """
     Run one replayed session in a pseudo terminal, its output discarded.
+
+    Args:
+        asyncio_debug: Whether asyncio watches its callbacks.
+        cold: Whether the session starts the daemon itself.
 
     Returns:
         The measures of the session.
@@ -308,9 +340,23 @@ def run_session(*, asyncio_debug: bool) -> dict[str, float]:
         RuntimeError: The session failed, or never ended.
 
     """
-    with tempfile.TemporaryDirectory(prefix='term-timer-bench-') as tmp:
+    with tempfile.TemporaryDirectory(
+            prefix='term-timer-bench-', ignore_cleanup_errors=True,
+    ) as tmp:
         home = Path(tmp)
         result_path = home / 'result.json'
+
+        environment = session_environment(home, asyncio_debug=asyncio_debug)
+        if not cold:
+            subprocess.run(
+                [
+                    sys.executable, '-c',
+                    'from term_timer.scripts.timer import main; main()',
+                    'daemon', 'start',
+                ],
+                env=environment, cwd=ROOT, check=True,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            )
 
         master, slave = pty.openpty()
         termios.tcsetwinsize(slave, TERMINAL_SIZE)
@@ -324,7 +370,7 @@ def run_session(*, asyncio_debug: bool) -> dict[str, float]:
             stdin=slave,
             stdout=slave,
             stderr=slave,
-            env=session_environment(home, asyncio_debug=asyncio_debug),
+            env=environment,
             cwd=ROOT,
             start_new_session=True,
         )
@@ -346,6 +392,7 @@ def run_session(*, asyncio_debug: bool) -> dict[str, float]:
                 output.extend(data)
         finally:
             os.close(master)
+            kill_daemon(home)
 
         try:
             code = child.wait(timeout=5)
@@ -409,6 +456,11 @@ def get_parser() -> argparse.ArgumentParser:
         help='Run the sessions with the asyncio debug mode on.',
     )
     parser.add_argument(
+        '-c', '--cold',
+        action='store_true',
+        help='Let each session start its daemon.',
+    )
+    parser.add_argument(
         '--child',
         type=Path,
         help=argparse.SUPPRESS,
@@ -440,7 +492,9 @@ def main() -> int:
         sys.stderr.write(
             f'Replaying session { index + 1 }/{ options.runs }...\n',
         )
-        runs.append(run_session(asyncio_debug=options.asyncio_debug))
+        runs.append(run_session(
+            asyncio_debug=options.asyncio_debug, cold=options.cold,
+        ))
 
     print_report(runs, asyncio_debug=options.asyncio_debug)
 
