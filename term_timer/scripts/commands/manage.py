@@ -16,11 +16,6 @@ def manage(command: str, options: Namespace) -> int:
         Exit code (0 for success).
 
     """
-    if command == 'index':
-        session_manager = SessionManager()
-        session_manager.index()
-        return 0
-
     if command == 'merge':
         session_manager = SessionManager()
         session_manager.merge(options.sessions)

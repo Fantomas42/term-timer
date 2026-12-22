@@ -1,0 +1,152 @@
+"""
+Questions asked to the daemon by the commands that only show.
+
+The daemon reads the files and computes; what comes back is data, drawn
+by the command. A daemon that is not there is started.
+"""
+import asyncio
+import logging
+from types import TracebackType
+from typing import Any
+from typing import Final
+from typing import Self
+
+from term_timer.client.connection import DaemonClient
+from term_timer.client.connection import DaemonGoneError
+from term_timer.client.connection import DaemonUnreachableError
+from term_timer.client.launcher import DaemonLauncher
+from term_timer.client.launcher import LaunchError
+from term_timer.interface.console import console
+from term_timer.protocol.frames import ProtocolError
+
+logger = logging.getLogger(__name__)
+
+STOPPING: Final = 'daemon.stopping'
+
+
+class ConsultationError(Exception):
+    """The daemon gives no answer, for a reason to be told."""
+
+
+class Consultation:
+    """A few questions to the daemon, then goodbye."""
+
+    def __init__(self, name: str,
+                 launcher: DaemonLauncher | None = None) -> None:
+        """
+        Prepare to ask.
+
+        Args:
+            name: What is asking, for the others.
+            launcher: What starts the daemon.
+
+        """
+        self.name = name
+        self.launcher = launcher or DaemonLauncher()
+        self.daemon = DaemonClient(name, home=self.launcher.home)
+        self.reaching = asyncio.Lock()
+        self.dismissed = False
+
+    async def reach(self) -> None:
+        """
+        Find the daemon, or start it.
+
+        Raises:
+            ConsultationError: There is none.
+
+        """
+        daemon = DaemonClient(
+            self.name, (STOPPING,), home=self.launcher.home,
+        )
+        try:
+            await self.launcher.connect(daemon)
+        except (LaunchError, DaemonUnreachableError) as error:
+            raise ConsultationError(str(error)) from error
+
+        self.daemon = daemon
+
+    async def ask(
+            self, command: str, *, again: bool = False,
+            **args: Any,  # noqa: ANN401
+    ) -> dict[str, Any]:
+        """
+        Ask something, once more when the daemon died meanwhile.
+
+        Args:
+            command: Name of the question.
+            again: Whether the daemon died already.
+            args: Its arguments.
+
+        Returns:
+            The answer.
+
+        Raises:
+            ConsultationError: There is none.
+
+        """
+        daemon = self.daemon
+        try:
+            return await daemon.request(command, **args)
+        except ProtocolError as error:
+            raise ConsultationError(str(error)) from error
+        except DaemonGoneError as error:
+            logger.warning('No answer to %s: %s', command, error)
+            if again:
+                raise ConsultationError(str(error)) from error
+
+        async with self.reaching:
+            self.dismissed = self.dismissed or self.said_goodbye(daemon)
+            if self.dismissed:
+                msg = 'The daemon was stopped'
+                raise ConsultationError(msg)
+            # Several questions may be waiting: the first one reconnects
+            if self.daemon is daemon:
+                await self.reach()
+
+        return await self.ask(command, again=True, **args)
+
+    @staticmethod
+    def said_goodbye(daemon: DaemonClient) -> bool:
+        """
+        Tell whether a daemon left for good, someone asking it to.
+
+        Args:
+            daemon: The connection it was on.
+
+        Returns:
+            True when nobody is to start it again.
+
+        """
+        while not daemon.events.empty():
+            event = daemon.events.get_nowait()
+            if event is not None and event['topic'] == STOPPING:
+                return not event['data']['restart']
+
+        return False
+
+    async def __aenter__(self) -> Self:
+        """
+        Find the daemon.
+
+        Returns:
+            The consultation, open.
+
+        """
+        await self.reach()
+        if self.daemon.outdated:
+            console.print(
+                '😴 The daemon runs an older code: '
+                '[b]term-timer daemon restart[/b]',
+                style='caution',
+            )
+
+        return self
+
+    async def __aexit__(
+            self,
+            kind: type[BaseException] | None,
+            error: BaseException | None,
+            trace: TracebackType | None,
+    ) -> None:
+        """Leave."""
+        await self.daemon.close()

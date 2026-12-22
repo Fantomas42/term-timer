@@ -6,19 +6,12 @@ from datetime import timezone
 from pathlib import Path
 from random import Random
 
-from rich import box
-from rich.table import Table
-
-from term_timer.constants import CUBE_SIZES
 from term_timer.constants import SolveFlag
 from term_timer.constants import SolveFlagInput
 from term_timer.formatter import format_flag
 from term_timer.formatter import format_float
-from term_timer.formatter import format_session_name
-from term_timer.formatter import format_term_timer_session_url
 from term_timer.formatter import format_time
 from term_timer.formatter import sanitize_markup_text
-from term_timer.in_out import load_all_solves
 from term_timer.in_out import load_solves
 from term_timer.in_out import save_solves
 from term_timer.interface.console import console
@@ -26,7 +19,6 @@ from term_timer.printer import print_cube_scrambled
 from term_timer.scrambler import scrambler
 from term_timer.solve import Solve
 from term_timer.solve import SolveData
-from term_timer.stats import SolveStatistics
 
 
 class SolveManager:
@@ -216,67 +208,6 @@ class SessionManager:
     all cube sizes, displaying aggregated statistics and metadata for each
     session.
     """
-
-    @staticmethod
-    def index() -> None:
-        """
-        Display a summary table of all sessions across all cube sizes.
-
-        For each cube size with recorded solves, display a table showing
-        session names, total solve counts, last solve timestamps, and best
-        times.
-        """
-        sessions: dict[int, dict[str, list[Solve]]] = {}
-
-        for cube in CUBE_SIZES:
-            solves = load_all_solves(cube, [], [], [])
-            sessions[cube] = {}
-            for solve in solves:
-                sessions[cube].setdefault(
-                    solve.session, [],
-                ).append(
-                    solve,
-                )
-
-        for cube, session_solves in sessions.items():
-            if not session_solves:
-                continue
-
-            table = Table(
-                title=f'Cube { cube }x{ cube }x{ cube }',
-                box=box.SIMPLE,
-            )
-            table.add_column('Name', width=30)
-            table.add_column('Total', width=5, justify='right')
-            table.add_column('Bluetooth', width=7, justify='right')
-            table.add_column('Last solve', width=16)
-            table.add_column('Best', width=10)
-
-            names = sorted(session_solves.keys())
-
-            for name in names:
-                session = session_solves[name]
-                stats = SolveStatistics(cube, session)
-                last_solve_date = (
-                    session[-1].datetime.astimezone().strftime(
-                        '%Y-%m-%d %H:%M',
-                    )
-                )
-
-                url = format_term_timer_session_url(cube, name)
-                total = len(session_solves[name])
-                connected_percent = format_float(stats.advanced_solves * 100)
-
-                table.add_row(
-                    f'[localhost][link={ url }]'
-                    f'{ sanitize_markup_text(format_session_name(name)) }'
-                    '[/link][/localhost]',
-                    f'[result]{ total }[/result]',
-                    f'[bluetooth]{ connected_percent }%[/bluetooth]',
-                    f'[date]{ last_solve_date }[/date]',
-                    f'[time]{ format_time(stats.best) }[/time]',
-                )
-            console.print(table)
 
     @staticmethod
     def merge(session_paths: list[str]) -> None:

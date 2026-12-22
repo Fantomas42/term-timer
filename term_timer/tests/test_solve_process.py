@@ -72,7 +72,7 @@ sys.exit(main())
 """
 
 
-class SolveTestCase(unittest.TestCase):
+class ProcessTestCase(unittest.TestCase):
     """A home, its daemon and its terminals, gone at the end."""
 
     def setUp(self) -> None:
@@ -97,16 +97,16 @@ class SolveTestCase(unittest.TestCase):
         if address is not None and not DaemonLock(self.home).free:
             os.kill(address.pid, signal.SIGKILL)
 
-    def run_client(self, *arguments: str, **options: Any) -> PseudoTerminal:  # noqa: ANN401
+    def open_terminal(self, *arguments: str, **options: Any) -> PseudoTerminal:  # noqa: ANN401
         """
-        Run the command in a terminal of its own.
+        Run a command in a terminal of its own.
 
         Returns:
             The terminal.
 
         """
         terminal = PseudoTerminal(
-            ['solve', *arguments], self.home,
+            list(arguments), self.home,
             XDG_CONFIG_HOME=str(self.home), **options,
         )
         self.addCleanup(terminal.close)
@@ -127,6 +127,20 @@ class SolveTestCase(unittest.TestCase):
             check=True, timeout=20, stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, cwd=ROOT,
         )
+
+
+class SolveTestCase(ProcessTestCase):
+    """The same, solving."""
+
+    def run_client(self, *arguments: str, **options: Any) -> PseudoTerminal:  # noqa: ANN401
+        """
+        Solve in a terminal.
+
+        Returns:
+            The terminal.
+
+        """
+        return self.open_terminal('solve', *arguments, **options)
 
     def replay(self, count: int = 1) -> str:
         """

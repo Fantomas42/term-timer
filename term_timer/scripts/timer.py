@@ -16,7 +16,6 @@ from term_timer.logger import configure_logging
 from term_timer.panic import install_panic
 from term_timer.publisher import PUBLISHER
 from term_timer.scripts.commands.daily import daily
-from term_timer.scripts.commands.doctor import doctor
 from term_timer.scripts.commands.driller import driller
 from term_timer.scripts.commands.ghost import ghost
 from term_timer.scripts.commands.manage import manage
@@ -150,8 +149,6 @@ def run_command(  # noqa: C901, PLR0911, PLR0912
 
         Server().run_server(options.host, options.port, debug=DEBUG)
         return 0
-    if command == 'doctor':
-        return doctor(options)
-    if command in {'edit', 'delete', 'index', 'merge', 'scramble'}:
+    if command in {'edit', 'delete', 'merge', 'scramble'}:
         return manage(command, options)
-    return tools(command, options)
+    return asyncio.run(tools(command, options), debug=ASYNCIO_DEBUG)
