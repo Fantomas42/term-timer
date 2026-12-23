@@ -6,9 +6,13 @@ import termios
 import time
 import unittest
 from argparse import Namespace
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import ClassVar
 from unittest.mock import AsyncMock
+from unittest.mock import MagicMock
+from unittest.mock import Mock
 from unittest.mock import patch
 
 from cubing_algs.move import Move
@@ -24,6 +28,7 @@ from term_timer.client.keyboard import Keyboard
 from term_timer.client.request import session_request
 from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import SolveClient
+from term_timer.config import USE_GYROSCOPE
 from term_timer.engine.cube import FollowedCube
 from term_timer.engine.progress import ScrambleProgress
 from term_timer.interface.console import console
@@ -193,9 +198,143 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(self.sent[1][1]['level'], 49)
 
+    async def test_rotations(self) -> None:
+        """The turns of the whole cube are told, once it is known."""
+        path = Path(__file__).parent / 'replays' / 'gan_gen2' / 'Y-UF.json'
+        events = json.loads(path.read_text('utf-8'))
+        self.cube.send = self.send
+
+        for connected in (False, True):
+            with self.subTest(connected=connected):
+                self.detector = RotationDetector(75.0)
+                self.sent.clear()
+                if connected:
+                    self.cube.meet(SOLVED)
+                for event in events:
+                    await self.take(**event)
+
+                gyroscope = [
+                    data['clock'] for topic, data in self.sent
+                    if topic == 'cube.gyro'
+                ]
+                rotations = [
+                    data for topic, data in self.sent
+                    if topic == 'cube.rotation'
+                ]
+                self.assertEqual(
+                    [data['move'] for data in rotations],
+                    ['y'] if connected else [],
+                )
+                # Dated by the gyroscope, to fall among the moves
+                for data in rotations:
+                    self.assertIn(data['clock'], gyroscope)
+
+    async def test_battery(self) -> None:
+        """The level told last is the one of the device."""
+        for level in (50, 12):
+            await self.take(event='battery', level=level, charging_state=1)
+        self.assertEqual(self.cube.device['battery_level'], 12)
+        self.assertEqual(self.cube.device['battery_state'], 1)
+
+    async def test_unsolved(self) -> None:
+        """A cube that is not solved is said so, a solved one is not."""
+        cube = VCube()
+        cube.rotate('R')
+        for facelets, said in ((cube.state, True), (SOLVED, False)):
+            with self.subTest(said=said), console.capture() as capture:
+                self.cube.meet(facelets)
+            self.assertEqual('not in solved state' in capture.get(), said)
+
 
 class TestScreen(unittest.TestCase):
     """The colors and the sounds of an attempt."""
+
+    # Averages of a session, as the daemon tells them
+    STATS: ClassVar[dict[str, Any]] = {
+        'delta': -2 * 10 ** 9,
+        'series': [{'kind': 'ao', 'size': 5, 'value': 11 * 10 ** 9}],
+        'projections': [
+            {
+                'size': 5, 'best': 9 * 10 ** 9, 'worst': 12 * 10 ** 9,
+                'target': 8 * 10 ** 9,
+            },
+            {'size': 12, 'best': None, 'worst': 0, 'target': 'any'},
+        ],
+    }
+
+    @staticmethod
+    def show_result(
+            flag: str, records: list[dict[str, Any]],
+    ) -> tuple[str, Mock]:
+        """
+        Show the result of a solve made on a cube.
+
+        Returns:
+            What is on screen, and the sounds.
+
+        """
+        client = build_client()
+        client.info = {'name': 'default'}
+        client.screen.counter = 7
+        solve = client.build_solve({
+            'date': 1, 'time': 10 ** 10, 'scramble': 'R U', 'flag': flag,
+            'moves': "U'@0 R'@10000",
+        }, 7)
+        with (
+                patch('term_timer.client.screen.SOUND_PLAYER') as sounds,
+                patch.object(client.screen, 'analysis_line'),
+                console.capture() as capture,
+        ):
+            client.screen.result_line(solve, TestScreen.STATS, records)
+
+        return capture.get(), sounds
+
+    def test_result(self) -> None:
+        """The time comes with its averages, its records and what follows."""
+        shown, sounds = self.show_result('', [
+            {'kind': 'single', 'value': 10 ** 10, 'previous': 12 * 10 ** 9},
+            {'kind': 'ao5', 'value': 11 * 10 ** 9, 'previous': 13 * 10 ** 9},
+        ])
+        lines = [line.strip() for line in shown.splitlines()]
+        self.assertEqual(len(lines), 5)
+        for line, parts in zip(lines, (
+                ('Duration #7: 00:10.000', '-2.00', 'Ao5', '00:11.000'),
+                ('New PB !', '00:10.000', '-2.00'),
+                ('Best Ao5', '00:11.000', '-2.00'),
+                ('Estimate #8: Ao5', '00:09.000 - 00:12.000',
+                 'PB ≤ 00:08.000'),
+                ('Estimate #8: Ao12', 'DNF', 'PB any'),
+        ), strict=True):
+            for part in parts:
+                self.assertIn(part, line)
+        sounds.solve_success.assert_called_once_with()
+        sounds.solve_failed.assert_not_called()
+
+    def test_failure(self) -> None:
+        """A DNF has its line and its sound, and no average."""
+        shown, sounds = self.show_result('DNF', [])
+        self.assertRegex(shown, r'^Duration #7: 00:10\.000 DNF\s*$')
+        sounds.solve_failed.assert_called_once_with()
+        sounds.solve_success.assert_not_called()
+
+    def test_verdict_of_a_race(self) -> None:
+        """The last step only says who won, several being left or not."""
+        screen = SolveScreen(parse('-o', 'UF'))
+        screen.init_step_tracking()
+        for index in range(3):
+            screen.steps.append({
+                'name': 'OLL', 'index': index, 'time': (index + 1) * 10 ** 9,
+                'delta': 10 ** 9, 'htm': 5, 'ghost': (index + 1) * 10 ** 9 + 1,
+            })
+        with (
+                patch('term_timer.interface.sounds.SoundPlayer.post'),
+                console.capture() as capture,
+        ):
+            screen.check_and_print_steps(3 * 10 ** 9, 'timing', final=True)
+        self.assertEqual(
+            ['WIN' in line for line in capture.get().splitlines()],
+            [False, False, True],
+        )
 
     def test_color_applied(self) -> None:
         """What follows a mistake is a mistake."""
@@ -408,6 +547,70 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
         self.assertIn('deleted elsewhere', capture.get())
         self.assertEqual((client.attempts, client.scrambles_used), (1, 1))
         self.assertEqual(client.solves, [])
+
+    async def test_awake_while_solving(self) -> None:
+        """The screen stays on from the first scramble to the end."""
+        client = build_client()
+        held: list[bool] = []
+        awake = MagicMock()
+
+        def look() -> None:
+            held.append(
+                awake.__enter__.called and not awake.__exit__.called,
+            )
+
+        async def last_step() -> None:  # noqa: RUF029
+            look()
+            client.reason = 'closed'
+
+        async def arrive() -> None:  # noqa: RUF029
+            look()
+            client.put(last_step)
+
+        with (
+                patch(
+                    'term_timer.client.solve.keep_awake', return_value=awake,
+                ),
+                patch.multiple(
+                    client, reach=AsyncMock(), enter=AsyncMock(),
+                    connect_cube=AsyncMock(), arrive_or_return=arrive,
+                    summarize=AsyncMock(), leave=AsyncMock(),
+                ),
+        ):
+            self.assertEqual(await client.live(), 0)
+        self.assertEqual(held, [True, True])
+        awake.__exit__.assert_called_once()
+
+    async def test_gyroscope_option(self) -> None:
+        """What -g asks for goes to the cube, its absence too."""
+        for arguments, wanted in (((), None), (('-g',), not USE_GYROSCOPE)):
+            with self.subTest(arguments):
+                client = build_client(*arguments)
+                connect = AsyncMock(return_value=True)
+                with patch.object(client.cube, 'connect', connect):
+                    self.assertTrue(await client.look_for_cube())
+                self.assertIs(
+                    connect.call_args.kwargs['use_gyroscope'], wanted,
+                )
+
+    def test_free_play_announced(self) -> None:
+        """Whoever plays for free is told that nothing is kept."""
+        for arguments, said in (((), False), (('-f',), True)):
+            with self.subTest(arguments), console.capture() as capture:
+                self.assertTrue(build_client(*arguments).announce())
+            self.assertEqual('will not be recorded' in capture.get(), said)
+
+    async def test_cube_lost(self) -> None:
+        """A cube gone is heard, and seen."""
+        client = build_client()
+        with (
+                patch('term_timer.client.solve.SOUND_PLAYER') as sounds,
+                console.capture() as capture,
+        ):
+            await client.on_cube_lost()
+        sounds.cube_disconnected.assert_called_once_with()
+        self.assertIn('The cube is gone', capture.get())
+        self.assertTrue(client.waiting)
 
     async def test_history_unreachable(self) -> None:
         """A daemon gone at the end still leaves a summary."""

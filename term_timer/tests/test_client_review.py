@@ -9,6 +9,9 @@ from rich.theme import Theme
 
 from term_timer.arguments import get_parser
 from term_timer.client import review as review_mod
+from term_timer.client.race import DailyClient
+from term_timer.client.race import GhostClient
+from term_timer.client.request import race_request
 from term_timer.client.review import print_scramble_doctor
 from term_timer.client.review import print_scramble_review
 from term_timer.client.review import race_header
@@ -209,3 +212,49 @@ class TestPrintScrambleReview(unittest.TestCase):
             self.review(options),
             ['print_summary', 'attempts_listing'],
         )
+
+
+class TestReviewOfARace(unittest.IsolatedAsyncioTestCase):
+    """When leaving a race shows the review of its scramble."""
+
+    async def test_from_two_attempts(self) -> None:
+        """A lone attempt has nothing to be compared to."""
+        former = {'date': 1, 'time': 10 ** 9, 'scramble': 'R'}
+        latter = {**former, 'date': 2}
+        for kind, client_class in (
+                ('daily', DailyClient), ('ghost', GhostClient),
+        ):
+            for stored, made, reviewed in (
+                    ([], [], []),
+                    ([former], [former], []),
+                    ([former, latter], [latter], [1, 2]),
+                    # In free play, or on a full disk
+                    ([former], [latter], [1, 2]),
+            ):
+                with self.subTest(kind=kind, stored=stored, made=made):
+                    options = get_parser().parse_args(
+                        [kind, *(['1'] if kind == 'ghost' else [])],
+                    )
+                    client = client_class(options, race_request(options))
+                    client.info = {'name': 'x', 'race': {'label': '#1'}}
+                    client.solves = [
+                        client.build_solve(data, 1) for data in made
+                    ]
+                    with (
+                            mock.patch.object(
+                                client, 'read_history',
+                                mock.AsyncMock(return_value=stored),
+                            ),
+                            mock.patch(
+                                'term_timer.client.race'
+                                '.print_scramble_review',
+                            ) as review,
+                    ):
+                        await client.summarize()
+                    self.assertEqual(
+                        [
+                            solve.date for call in review.call_args_list
+                            for solve in call.args[1]
+                        ],
+                        reviewed,
+                    )

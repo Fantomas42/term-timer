@@ -101,6 +101,30 @@ class TestBluetoothScanFilter(unittest.IsolatedAsyncioTestCase):
 
         warm_up.assert_called_once_with()
 
+    async def test_gyroscope_of_the_cube(self) -> None:
+        """The cube decides of its gyroscope, unless the command does."""
+        for configured, asked, wanted in (
+                (True, None, True), (False, None, False),
+                (True, False, False), (False, True, True),
+        ):
+            with self.subTest(configured=configured, asked=asked):
+                interface = FakeBluetoothInterface()
+                enter = AsyncMock(side_effect=CubeNotFoundError)
+                interface.__aenter__ = enter  # type: ignore[attr-defined]
+                interface.__aexit__ = AsyncMock()  # type: ignore[attr-defined]
+                device = CubeDevice(
+                    label='gan12', address='00:11',
+                    use_gyroscope=configured,
+                )
+                with patch(
+                        'term_timer.interface.bluetooth.BluetoothInterface',
+                        return_value=interface,
+                ):
+                    await CubeSource().connect(device, use_gyroscope=asked)
+                self.assertIs(
+                    enter.call_args.kwargs['use_gyroscope'], wanted,
+                )
+
     async def test_display_name_does_not_filter_the_scan(self) -> None:
         """A cube named in the configuration is not looked up by name."""
         device = CubeDevice(
@@ -466,6 +490,19 @@ class TestGyroscopeReconciliation(unittest.IsolatedAsyncioTestCase):
         await wait_until(queue.empty)
 
         self.assertEqual(interface.commands, ['REQUEST_ENABLE_GYRO'])
+
+    async def test_state_told_with_the_hardware(self) -> None:
+        """A cube saying all at once is aligned at once."""
+        _host, interface, queue = self.build(use_gyroscope=False)
+
+        event = make_gen4_hardware_event()
+        cast('dict[str, Any]', event[0]).update(
+            gyroscope_enabled=True, gyroscope_ready=True,
+        )
+        await queue.put(event)
+        await wait_until(lambda: bool(interface.commands))
+
+        self.assertEqual(interface.commands, ['REQUEST_DISABLE_GYRO'])
 
     async def test_an_aligned_state_sends_nothing(self) -> None:
         """The answer of the cube to a command does not bounce back."""
