@@ -216,6 +216,11 @@ back in front of its decision.
 computes away from the solve you may be doing in another window, and starts if
 it is not there.
 
+It is also the only one to write: `edit`, `delete` and the changes made on the
+web pages go through it, so that a correction is never lost to a solve under
+way. When the session moved since you looked at it, nothing is written and you
+are told so.
+
 ```bash
 term-timer daemon status     # what it runs, and whether its code is current
 term-timer daemon restart    # after an update; the commands tell you when to
