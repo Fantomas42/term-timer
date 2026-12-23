@@ -29,11 +29,18 @@ from term_timer.interface.design.plain import plain_heading
 from term_timer.interface.design.plain import plain_sheet
 from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
+from term_timer.interface.screens.findings import draw_diagnostics
+from term_timer.interface.screens.findings import draw_highlights
+from term_timer.interface.screens.findings import plain_diagnostics
+from term_timer.interface.screens.findings import plain_highlights
 from term_timer.interface.screens.reconstruction import NOTHING
 from term_timer.interface.screens.reconstruction import draw_steps
 from term_timer.interface.screens.reconstruction import plain_steps
 from term_timer.interface.screens.scramble import draw_scrambled
 from term_timer.interface.screens.scramble import scrambling
+from term_timer.interface.screens.solve_graphs import GraphsView
+from term_timer.interface.screens.solve_graphs import draw_graphs
+from term_timer.interface.screens.solve_graphs import plain_graphs
 from term_timer.solve import Solve
 
 # Columns of the card next to the reconstruction, and those from which
@@ -51,6 +58,9 @@ class DetailView(NamedTuple):
 
     cube: bool = True
     reconstruction: bool = True
+    graphs: GraphsView = GraphsView()
+    highlights: bool = True
+    doctor: bool = True
 
 
 def identity(solve: Solve) -> Facts:
@@ -331,7 +341,9 @@ def draw_detail(
         solve: Solve, view: DetailView, theme: TerminalTheme, width: int,
 ) -> list[Text]:
     """
-    Draw a solve, its reconstruction next to its card on a large screen.
+    Draw a solve: what is known of it, how it went, what to work on.
+
+    The reconstruction is next to the card on a large screen.
 
     Args:
         solve: The solve, analysed if it has its moves.
@@ -369,29 +381,63 @@ def draw_detail(
                 for name, url in pages(solve)
             ], room),
         ]
+    praise: list[Text] = []
+    if view.highlights and solve.method_applied and solve.highlight_texts:
+        praise = frame(
+            theme, paint(theme, ('Highlights', 'bold text')),
+            draw_highlights(
+                solve.highlight_texts, theme, inner(left, sides=sides),
+            ),
+            left, dot='good', sides=sides,
+        )
     if large:
-        height = max(len(card), len(steps))
-        card += [Text()] * (height - len(card))
+        # Both columns end on the same line
+        height = max(len(card) + len(praise), len(steps))
+        card += [Text()] * (height - len(card) - len(praise))
         steps += [Text()] * (height - len(steps))
 
-    frames = [frame(
+    known = frame(
         theme, title, card, left,
         state=paint(theme, (cube_name(solve.cube_size), 'dim')),
         colour='accent', sides=sides,
-    )]
+    )
+    lines: list[Text] = []
     if rebuilt:
-        frames.append(frame(
+        lines = frame(
             theme,
             paint(
                 theme, ('Reconstruction', 'bold text'),
                 (f' { solve.method_analyser.name }', 'dim'),
             ),
             steps, right, sides=sides,
-        ))
+        )
     if large:
-        return beside(frames, width, gap=1)
+        lines = beside([[*known, *praise], lines], width, gap=1)
+    else:
+        lines = [*known, *lines]
 
-    return [line for drawn in frames for line in drawn]
+    graphs = draw_graphs(solve, view.graphs, theme, inner(width))
+    if graphs:
+        lines += frame(
+            theme,
+            paint(
+                theme, ('Graphs', 'bold text'),
+                (f' { solve.method_analyser.name }', 'dim'),
+            ),
+            graphs, width,
+        )
+    if not large:
+        lines += praise
+    if view.doctor and solve.method_applied:
+        items = solve.diagnostic_items
+        lines += frame(
+            theme, paint(theme, ('Diagnostics', 'bold text')),
+            draw_diagnostics(items, theme, inner(width)), width,
+            state=paint(theme, ('worst first' if items else '', 'dim')),
+            dot='caution' if items else 'good',
+        )
+
+    return lines
 
 
 def plain_facts(facts: Facts) -> list[tuple[str, str]]:
@@ -429,6 +475,25 @@ def plain_cube(solve: Solve) -> list[str]:
     return plain_table([Column(name) for name in FACE_ORDER], rows)
 
 
+def plain_blocks(*blocks: list[str]) -> list[str]:
+    """
+    Part blocks of lines with a blank one.
+
+    Args:
+        blocks: The blocks, one without lines being left out.
+
+    Returns:
+        The lines.
+
+    """
+    lines: list[str] = []
+    for block in blocks:
+        if block:
+            lines += ['', *block] if lines else block
+
+    return lines
+
+
 def plain_detail(solve: Solve, view: DetailView) -> list[str]:
     """
     Write a solve for a file.
@@ -438,7 +503,8 @@ def plain_detail(solve: Solve, view: DetailView) -> list[str]:
         view: What to show of it.
 
     Returns:
-        Its card, its cube, its steps, and the pages playing them.
+        Its card, its cube, its steps, the pages playing them, the figures
+        of its graphs, then what went well and what did not.
 
     """
     facts: Facts = [('Time', [(format_time(solve.time).strip(), '')])]
@@ -447,18 +513,26 @@ def plain_detail(solve: Solve, view: DetailView) -> list[str]:
     facts += [
         *identity(solve), *grades(solve), *measures(solve), *texts(solve),
     ]
-    lines = [plain_heading(
-        'detail', cube_name(solve.cube_size), f'#{ solve.solve_id }',
-    )]
     if view.cube:
         done = scrambling(solve.scramble, solve.cube_size)
         facts.append(('Scrambled', [
             (done.share, ''), (' EO' if done.edges_oriented else '', ''),
         ]))
-    lines += plain_sheet(plain_facts(facts))
+    blocks = [plain_sheet(plain_facts(facts))]
     if view.cube:
-        lines += ['', *plain_cube(solve)]
-    if view.reconstruction and solve.method_applied is not None:
-        lines += ['', *plain_steps(solve), '', *plain_sheet(pages(solve))]
+        blocks.append(plain_cube(solve))
+    if solve.method_applied is not None:
+        if view.reconstruction:
+            blocks += [plain_steps(solve), plain_sheet(pages(solve))]
+        blocks.append(plain_graphs(solve, view.graphs))
+        if view.highlights:
+            blocks.append(plain_highlights(solve.highlight_texts))
+        if view.doctor:
+            blocks.append(plain_diagnostics(solve.diagnostic_items))
 
-    return lines
+    return [
+        plain_heading(
+            'detail', cube_name(solve.cube_size), f'#{ solve.solve_id }',
+        ),
+        *plain_blocks(*blocks),
+    ]

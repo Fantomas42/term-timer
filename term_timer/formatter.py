@@ -814,7 +814,9 @@ def format_alg_pauses(algorithm: str, solve: 'Solve', step: StepSummary,
         Algorithm string with Rich markup tags around pause markers.
 
     """
-    post = int(step['post_pause'] / solve.pause_threshold)
+    post = 0
+    if solve.pause_threshold:
+        post = int(step['post_pause'] / solve.pause_threshold)
     if post:
         algorithm += f' [reco-pause]{ PAUSE_CHAR }[/reco-pause]' * (
             post if multiple else 1
@@ -879,7 +881,7 @@ def format_step_moves(
     source, compressed = (
         algorithm.transform(
             pause_moves(
-                int(solve.move_speed / MS_TO_NS_FACTOR),
+                solve.pause_speed,
                 PAUSE_FACTOR,
                 multiple=multiple,
             ),

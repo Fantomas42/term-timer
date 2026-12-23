@@ -15,8 +15,6 @@ from term_timer.formatter import format_step_moves
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.interface.design.bricks.bar import Split
 from term_timer.interface.design.bricks.bar import step_bar
-from term_timer.interface.design.bricks.frame import frame
-from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.table import Column
 from term_timer.interface.design.bricks.table import Under
 from term_timer.interface.design.bricks.table import table
@@ -25,7 +23,6 @@ from term_timer.interface.design.bricks.text import hold
 from term_timer.interface.design.bricks.text import linked
 from term_timer.interface.design.bricks.text import markup
 from term_timer.interface.design.bricks.text import paint
-from term_timer.interface.design.plain import plain_heading
 from term_timer.interface.design.plain import plain_sheet
 from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
@@ -328,32 +325,6 @@ def draw_steps(
     return [*lines, *table(theme, columns, cells, width)]
 
 
-def draw_analysis(
-        solve: Solve, theme: TerminalTheme, width: int,
-) -> list[Text]:
-    """
-    Draw the reconstruction of the solve just done.
-
-    Args:
-        solve: The solve, analysed.
-        theme: The theme to take the colours from.
-        width: Columns available.
-
-    Returns:
-        The lines, none wider than asked.
-
-    """
-    return frame(
-        theme,
-        paint(
-            theme, ('Analysis', 'bold text'),
-            (f' { solve.method_analyser.name }', 'dim'),
-        ),
-        draw_steps(solve, theme, inner(width)),
-        width,
-    )
-
-
 def plain_steps(solve: Solve) -> list[str]:
     """
     Write the steps of a solve for a file.
@@ -392,20 +363,3 @@ def plain_steps(solve: Solve) -> list[str]:
         ],
         rows,
     )
-
-
-def plain_analysis(solve: Solve) -> list[str]:
-    """
-    Write the reconstruction of the solve just done for a file.
-
-    Args:
-        solve: The solve, analysed.
-
-    Returns:
-        The lines.
-
-    """
-    return [
-        plain_heading('analysis', solve.method_analyser.name),
-        *plain_steps(solve),
-    ]

@@ -16,20 +16,29 @@ from rich.style import Style
 from rich.theme import Theme
 
 from term_timer.constants import SECOND
+from term_timer.doctor import DiagnosticSeverity
 from term_timer.interface.console import theme as console_theme
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.report import SolveReporter
+from term_timer.interface.screens.analysis import draw_analysis
+from term_timer.interface.screens.analysis import plain_analysis
 from term_timer.interface.screens.detail import BESIDE_WIDTH
+from term_timer.interface.screens.detail import CARD_WIDTH
 from term_timer.interface.screens.detail import DetailView
 from term_timer.interface.screens.detail import draw_detail
 from term_timer.interface.screens.detail import plain_detail
-from term_timer.interface.screens.reconstruction import draw_analysis
+from term_timer.interface.screens.findings import draw_diagnostics
+from term_timer.interface.screens.findings import plain_diagnostics
 from term_timer.interface.screens.reconstruction import draw_moves
-from term_timer.interface.screens.reconstruction import plain_analysis
 from term_timer.interface.screens.reconstruction import step_colours
 from term_timer.interface.screens.reconstruction import step_rows
 from term_timer.interface.screens.scramble import draw_scrambled
 from term_timer.interface.screens.scramble import scrambling
+from term_timer.interface.screens.solve_graphs import GraphsView
+from term_timer.interface.screens.solve_graphs import draw_graphs
+from term_timer.interface.screens.solve_graphs import plain_graphs
+from term_timer.interface.screens.solve_graphs import timed_moves
+from term_timer.interface.screens.solve_graphs import turned_rows
 from term_timer.printer import print_cube_scrambled
 from term_timer.solve import Solve
 from term_timer.tests import test_solve_32
@@ -90,6 +99,12 @@ MOVES: Final = {
     'short': ['R F R U R2', '', '', ''],
 }
 
+# The steps and nothing else, for what is told of them
+NO_GRAPH: Final = GraphsView(
+    time=False, tps=False, fluency=False, recognition=False,
+)
+STEPS: Final = DetailView(graphs=NO_GRAPH, highlights=False, doctor=False)
+
 SHARE: Final = re.compile(r'\d\.\d%')
 
 
@@ -131,7 +146,7 @@ class TestReconstruction(ScreenTestCase):
 
     def test_figures(self) -> None:
         """A file has every figure, a step skipped has none."""
-        lines = plain_analysis(sample('cross with all the pairs'))
+        lines = plain_analysis(sample('cross with all the pairs'), STEPS)
 
         self.assertEqual(lines[0], '# analysis, CF4OP')
         self.assertIn('Orientation  z2 // DF', lines)
@@ -151,9 +166,9 @@ class TestReconstruction(ScreenTestCase):
         """A transition losing turns is told, on a screen and in a file."""
         solve = sample('whole')
         drawn = '\n'.join(
-            line.plain for line in draw_analysis(solve, THEMES[0], 100)
+            line.plain for line in draw_analysis(solve, STEPS, THEMES[0], 100)
         )
-        last = plain_analysis(solve)[-1].split()
+        last = plain_analysis(solve, STEPS)[-1].split()
 
         self.assertIn('↳ +2 QTM lost in transition', drawn)
         self.assertEqual((last[0], last[11]), ('PLL', '2'))
@@ -164,7 +179,7 @@ class TestReconstruction(ScreenTestCase):
         for theme in THEMES:
             styles = [
                 (line.plain[span.start:span.end], span.style)
-                for line in draw_analysis(solve, theme, 100)
+                for line in draw_analysis(solve, STEPS, theme, 100)
                 for span in line.spans if isinstance(span.style, Style)
             ]
             underlined = {
@@ -195,7 +210,7 @@ class TestReconstruction(ScreenTestCase):
                 self.assertEqual(
                     [row.name for row in step_rows(solve)], names,
                 )
-                self.assertTrue(draw_analysis(solve, THEMES[0], 60))
+                self.assertTrue(draw_analysis(solve, STEPS, THEMES[0], 60))
 
     def test_without_moves(self) -> None:
         """There is no step in a solve made by hand."""
@@ -213,7 +228,7 @@ class TestDetail(ScreenTestCase):
             The drawings by width.
 
         """
-        view = DetailView()
+        view = STEPS
         rows = step_rows(solve)
         found = scrambling(solve.scramble, solve.cube_size)
         # Read once: only the drawing depends on the width
@@ -227,28 +242,37 @@ class TestDetail(ScreenTestCase):
         lines = plain_detail(solve, view)
         self.assertNotRegex('\n'.join(lines), DRAWN)
 
-        words = {
-            word
-            for line in lines[1:lines.index('')] for word in line.split()
-            if word not in {'Time', 'Flag', 'Scrambled'}
-        } | {
-            word
-            for row in rows
-            for word in draw_moves(row, THEMES[0]).plain.split()
-        }
+        # Whole values, with their labels, and whole steps: a letter alone
+        # would be found anywhere
+        facts = [
+            ''.join(line.split()) for line in lines[1:lines.index('')]
+            if line.split()[0] not in {'Time', 'Flag', 'Scrambled'}
+        ]
+        moves = [
+            ''.join(draw_moves(row, THEMES[0]).plain.split()) for row in rows
+        ]
         for width, text in drawings.items():
-            # A long name is folded after its hyphens
-            whole = ''.join(re.sub(r'[│─╭╮╰╯]', '', text).split())
-            self.assertFalse(
-                {word for word in words if word not in whole}, width,
-            )
+            drawn = text.splitlines()
+            card = steps = drawn
+            if rows and width >= BESIDE_WIDTH:
+                card = [line[:CARD_WIDTH] for line in drawn]
+                steps = [line[CARD_WIDTH:] for line in drawn]
+            for column, expected in ((card, facts), (steps, moves)):
+                # A long name is folded after its hyphens
+                whole = ''.join(
+                    re.sub(r'[│─╭╮╰╯]', '', ''.join(column)).split(),
+                )
+                self.assertFalse(
+                    [part for part in expected if part not in whole], width,
+                )
             # The shares of the recognition and of the execution leave
             # together, once there is no more room for them
-            steps = [
-                line for line in text.splitlines()
-                if re.search(r'(OLL|PLL) +\d', line) and SHARE.search(line)
-            ]
-            for line in steps:
+            for line in drawn:
+                if not (
+                        re.search(r'(OLL|PLL) +\d', line)
+                        and SHARE.search(line)
+                ):
+                    continue
                 self.assertIn(
                     len(SHARE.findall(line)), {3} if width >= 70 else {1, 3},
                     width,
@@ -310,8 +334,8 @@ class TestDetail(ScreenTestCase):
         """The cube and the reconstruction can be left out."""
         solve = sample('whole')
         for view, cube, steps in (
-                (DetailView(cube=False), False, True),
-                (DetailView(reconstruction=False), True, False),
+                (STEPS._replace(cube=False), False, True),
+                (STEPS._replace(reconstruction=False), True, False),
         ):
             drawn = '\n'.join(
                 line.plain for line in draw_detail(solve, view, THEMES[0], 160)
@@ -376,6 +400,205 @@ class TestDetail(ScreenTestCase):
             self.assertNotIn('\x1bc', text)
             self.assertIn('[link=x]y[/link]', text)
             self.assertIn('x[/bold]', text)
+
+
+class TestGraphs(ScreenTestCase):
+    """The graphs of a solve, whatever is asked of it."""
+
+    TITLES: Final = {
+        'time': 'Time of each move',
+        'tps': 'Turns per second',
+        'fluency': 'Fluency',
+        'recognition': 'Recognition and execution',
+    }
+
+    COLUMNS: Final = {
+        'time': ['Number', 'Move', 'Elapsed', 'Step'],
+        'tps': ['Step', 'TPS', 'eTPS'],
+        'fluency': ['Step', 'Fluency'],
+        'recognition': ['Step', 'Reco', 'Exec'],
+    }
+
+    def test_alone(self) -> None:
+        """Each graph is drawn alone, every step being named."""
+        solve = sample('whole')
+        rows = turned_rows(solve)
+        with patch(
+                f'{ SCREENS }.solve_graphs.step_rows', return_value=rows,
+        ):
+            for name, title in self.TITLES.items():
+                view = NO_GRAPH._replace(**{name: True})
+                with self.subTest(name):
+                    drawings = self.draw_all(partial(draw_graphs, solve, view))
+                    for text in drawings.values():
+                        self.assertTrue(text.startswith(title))
+                        for other in self.TITLES.values():
+                            self.assertIs(f'{ other } ─' in text,
+                                          other == title)
+                        for row in rows:
+                            self.assertIn(row.name, text)
+                    lines = plain_graphs(solve, view)
+                    self.assertNotRegex('\n'.join(lines), DRAWN)
+                    self.assertEqual(lines[0].split(), self.COLUMNS[name])
+                    self.assertEqual(len(lines), 1 + (
+                        len(solve.solution) if name == 'time' else len(rows)
+                    ))
+
+    def test_times(self) -> None:
+        """A step ends at the date of its last move."""
+        solve = sample('whole')
+        rows = turned_rows(solve)
+        text = '\n'.join(line.plain for line in draw_graphs(
+            solve, NO_GRAPH._replace(time=True), THEMES[0], 160,
+        ))
+        moves = timed_moves(solve, rows)
+
+        self.assertEqual(
+            [round(move.time) for move in moves],
+            [move.timed for move in solve.solution],
+        )
+        for row in rows:
+            last = [move for move in moves if move.step == row.name][-1]
+            self.assertIn(f'{ row.name } { last.time / 1000:.2f}', text)
+
+    def test_rotations_removed(self) -> None:
+        """The moves are those of the steps, rotations left out or not."""
+        moves = "x@0 R@10 U@200 y@300 R'@500 U'@900"
+        for disabled, count in ((False, 6), (True, 4)):
+            solve = Solve(1, SECOND, "R U R' U'", moves=moves)
+            solve.disable_rotations = disabled
+            self.assertEqual(
+                len(timed_moves(solve, turned_rows(solve))), count,
+            )
+
+    def test_single_move(self) -> None:
+        """A solve of one move has its graphs, its fluency being unknown."""
+        solve = Solve(1, SECOND, "R'", moves='R@0')
+        drawings = self.draw_all(partial(draw_detail, solve, DetailView()))
+        for text in drawings.values():
+            for title in self.TITLES.values():
+                self.assertIn(title, text)
+            self.assertIn('Too few moves to measure a fluency.', text)
+        self.assertNotRegex('\n'.join(plain_detail(solve, DetailView())), DRAWN)
+
+    def test_methods(self) -> None:
+        """Every method has its graphs, a skipped step being left out."""
+        for name, method in (
+                ('whole', 'lbl'), ('whole', 'raw'),
+                ('cross with all the pairs', 'cf4op'),
+                ('pairs together', 'cf4op'), ('short', 'cf4op'),
+        ):
+            solve = sample(name, method_name=method)
+            with self.subTest(name, method=method):
+                for width in (50, 160):
+                    text = '\n'.join(line.plain for line in draw_graphs(
+                        solve, GraphsView(), THEMES[0], width,
+                    ))
+                    for row in step_rows(solve):
+                        if row.kind == 'skipped':
+                            self.assertNotIn(row.name, text)
+
+    def test_nothing(self) -> None:
+        """Nothing is drawn when nothing is asked, or without the moves."""
+        for solve, view in (
+                (sample('whole'), NO_GRAPH),
+                (Solve(1, SECOND, 'R'), GraphsView()),
+        ):
+            self.assertEqual(draw_graphs(solve, view, THEMES[0], 80), [])
+            self.assertEqual(plain_graphs(solve, view), [])
+
+
+class TestFindings(ScreenTestCase):
+    """What a solve did well, and what to work on."""
+
+    def test_every_word(self) -> None:
+        """Nothing is lost at any width, in the file either."""
+        solve = sample('whole')
+        items = solve.diagnostic_items
+        self.assertGreater(len(items), 3)
+        expected = [
+            ''.join(text.split())
+            for item in items
+            for text in (
+                item['recommendation'], item['command'],
+            )
+        ]
+        drawings = self.draw_all(partial(draw_diagnostics, items))
+        for width, text in drawings.items():
+            whole = ''.join(text.split())
+            self.assertFalse(
+                [part for part in expected if part not in whole], width,
+            )
+            for item in items:
+                self.assertIn(f'{ item["impact_seconds"]:.2f}s', text)
+        self.assertIn(items[0]['description'], drawings[160])
+
+        lines = plain_diagnostics(items)
+        self.assertEqual(len(lines), len(items) + 1)
+        self.assertNotRegex('\n'.join(lines), DRAWN)
+        for item in items:
+            line = next(
+                line for line in lines if item['description'] in line
+            )
+            for part in (
+                    str(item['severity']), item['command'],
+                    item['recommendation'],
+                    f'{ item["impact_seconds"]:.2f}s',
+            ):
+                self.assertIn(part, line)
+
+    def test_severities(self) -> None:
+        """A severity is told by its squares and by its name."""
+        item = sample('whole').diagnostic_items[0]
+        for severity, squares in (
+                (DiagnosticSeverity.CRITICAL, '■■■■ critical'),
+                (DiagnosticSeverity.HIGH, '■■■□ high'),
+                (DiagnosticSeverity.MEDIUM, '■■□□ medium'),
+                (DiagnosticSeverity.LOW, '■□□□ low'),
+        ):
+            lines = draw_diagnostics(
+                [{**item, 'severity': severity}], THEMES[0], 80,
+            )
+            self.assertTrue(lines[1].plain.startswith(squares))
+
+    def test_nothing_found(self) -> None:
+        """A sane solve is told, and has no empty frame."""
+        solve = sample('whole')
+        vars(solve).update(highlight_texts=[], diagnostic_items=[])
+        for text in self.draw_all(
+                partial(draw_detail, solve, DetailView(
+                    cube=False, reconstruction=False, graphs=NO_GRAPH,
+                )),
+        ).values():
+            self.assertNotIn('Highlights', text)
+            self.assertIn('● No issue detected, sane solve!', text)
+            self.assertNotIn('worst first', text)
+        lines = plain_detail(solve, DetailView())
+        self.assertEqual(lines[-1], 'No issue detected, sane solve!')
+
+    def test_place(self) -> None:
+        """The findings are under the card, side by side when it is large."""
+        solve = sample('whole')
+        for width, beside in ((BESIDE_WIDTH - 1, False), (BESIDE_WIDTH, True)):
+            lines = [
+                line.plain
+                for line in draw_detail(solve, DetailView(), THEMES[0], width)
+            ]
+            praise, graphs, doctor = (
+                next(
+                    rank for rank, line in enumerate(lines)
+                    if line.startswith(f'╭─ ● { title }')
+                )
+                for title in ('Highlights', 'Graphs', 'Diagnostics')
+            )
+            self.assertIs(praise < graphs, beside)
+            self.assertLess(max(praise, graphs), doctor)
+            # Both columns end together
+            if beside:
+                self.assertEqual(
+                    lines[graphs - 1],
+                    f'╰{ "─" * 64 }╯ ╰{ "─" * (width - 69) }╯',
+                )
 
 
 class TestScrambled(ScreenTestCase):
@@ -448,9 +671,11 @@ class TestDetailCommand(CommandTestCase):
                 self.assertEqual(code, 0)
                 self.assertIn('Invalid solve #9', told)
                 self.assertTrue(shown.getvalue().startswith(first))
+                # Two solves are parted in a file
+                self.assertIs('\n\n' in told, not width)
 
     def test_after_a_solve(self) -> None:
-        """The reconstruction is shown if asked, without its links."""
+        """What is asked is shown, and nothing else, without the links."""
         solve = sample('whole')
         reporter = SolveReporter()
         vars(reporter).update(vars(Namespace(
@@ -461,13 +686,35 @@ class TestDetailCommand(CommandTestCase):
                 file=StringIO(), theme=Theme(console_theme),
             ),
         )))
-        for shown in (True, False):
-            reporter.show_reconstruction = shown
-            with self.subTest(shown=shown), self.solve_screens(100) as output:
-                reporter.analysis_line(solve)
-                text = output.getvalue()
-                self.assertIs('Analysis CF4OP' in text, shown)
-                self.assertNotIn('cubedb.net', text)
+        parts = {
+            'show_reconstruction': ('Orientation', 'Orientation'),
+            'show_time_graph': ('Time of each move', 'Elapsed'),
+            'show_tps_graph': ('Turns per second', 'eTPS\n'),
+            'show_fluency_graph': ('Fluency ─', 'Fluency\n'),
+            'show_recognition_graph': ('Recognition and', 'Exec\n'),
+            'show_highlights': ('Highlights ─', 'Highlight '),
+            'show_doctor': ('Main diagnostic', 'Severity'),
+        }
+        for asked in (None, *parts):
+            for name in parts:
+                setattr(reporter, name, name == asked)
+            for width, side in ((100, 0), (0, 1)):
+                with (
+                        self.subTest(asked, width=width),
+                        self.solve_screens(width) as output,
+                ):
+                    reporter.analysis_line(solve)
+                    text = output.getvalue()
+                    self.assertIs('nalysis' in text, asked is not None)
+                    for name, words in parts.items():
+                        self.assertIs(words[side] in text, name == asked)
+                    self.assertNotIn('cubedb.net', text)
+
+        # The costliest one, alone
+        reporter.show_doctor = True
+        with self.solve_screens(100) as output:
+            reporter.analysis_line(solve)
+        self.assertEqual(len(re.findall(r'[■□]{4}', output.getvalue())), 1)
 
 
 if __name__ == '__main__':

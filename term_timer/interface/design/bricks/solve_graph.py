@@ -6,8 +6,8 @@ from rich.text import Text
 
 from term_timer.interface.design.bricks.curve import AXIS
 from term_timer.interface.design.bricks.curve import Series
-from term_timer.interface.design.bricks.curve import Values
 from term_timer.interface.design.bricks.curve import curve
+from term_timer.interface.design.bricks.curve import curve_legend
 from term_timer.interface.design.bricks.curve import mean_note
 from term_timer.interface.design.bricks.frame import section
 from term_timer.interface.design.bricks.text import flow
@@ -86,31 +86,30 @@ def step_axis(
 def solve_graph(  # ruff: ignore[too-many-parameters]
         theme: TerminalTheme,
         title: str,
-        values: Values,
+        series: Sequence[Series],
         width: int,
         *,
         unit: str = '',
         steps: Sequence[Stretch] = (),
-        colour: str = 'accent',
         rows: int = 6,
         digits: int = 1,
-        mean: float | None = None,
+        whole: float | None = None,
         invert: bool = False,
 ) -> list[Text]:
     """
-    Draw a value along a solve.
+    Draw values along a solve, and a legend for several series.
 
     Args:
         theme: The theme to take the colours from.
         title: What is drawn.
-        values: The values, evenly spread, None being a gap.
+        series: The values, evenly spread, all series being as long. The
+            last one is on top of the others.
         width: Columns available.
         unit: Unit of the values.
         steps: The steps under the graph, no axis being drawn without them.
-        colour: Name of the colour of the curve.
         rows: Lines of the curve.
         digits: Decimals of the scale.
-        mean: Level of a rule drawn behind the curve.
+        whole: The value of the whole solve, a rule drawn behind the curves.
         invert: Whether the lowest value is at the top.
 
     Returns:
@@ -118,21 +117,24 @@ def solve_graph(  # ruff: ignore[too-many-parameters]
 
     """
     drawn = curve(
-        theme, [Series(title, colour, values)], width,
-        rows=rows, digits=digits, mean=mean, invert=invert,
+        theme, series, width, rows=rows, digits=digits,
+        mean=whole, invert=invert,
     )
     if drawn is None:
         return []
 
     lines = [
         *section(theme, title, width, paint(theme, (unit, 'dim'))),
+        *(curve_legend(theme, series, width) if len(series) > 1 else ()),
         *drawn.lines,
     ]
     if steps:
         lines.extend(step_axis(theme, steps, drawn.margin, drawn.room))
-    if mean is not None:
+    if whole is not None:
+        blank = '' if unit == '%' else ' '
         lines.append(mean_note(
-            theme, drawn, f'{ mean:.{digits}f} { unit }'.rstrip(),
+            theme, drawn, f'{ whole:.{digits}f}{ blank }{ unit }'.rstrip(),
+            'whole solve',
         ))
 
     return lines

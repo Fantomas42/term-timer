@@ -30,3 +30,16 @@ def notice(
         return message(theme, kind, paint(theme, (sentence, 'text')), width)
 
     return draw, lambda: [plain(sentence)]
+
+
+def parting() -> tuple[
+    Callable[[TerminalTheme, int], list[Text]], Callable[[], list[str]],
+]:
+    """
+    Part two screens in a file, their frames being enough elsewhere.
+
+    Returns:
+        What the door presents: nothing to draw, and a blank line.
+
+    """
+    return lambda _theme, _width: [], lambda: ['']

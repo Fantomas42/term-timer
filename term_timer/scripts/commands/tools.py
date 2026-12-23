@@ -44,6 +44,7 @@ from term_timer.interface.screens.listing import Search
 from term_timer.interface.screens.listing import draw_listing
 from term_timer.interface.screens.listing import plain_listing
 from term_timer.interface.screens.notice import notice
+from term_timer.interface.screens.notice import parting
 from term_timer.interface.screens.sessions import draw_sessions
 from term_timer.interface.screens.sessions import plain_sessions
 from term_timer.interface.screens.stats import LARGE_WIDTH
@@ -348,9 +349,14 @@ async def show_detail(daemon: Consultation, options: Namespace) -> int:
         for solve_id in options.solves
     ))
 
-    for solve_id, answer in zip(options.solves, answers, strict=True):
+    for rank, (solve_id, answer) in enumerate(
+            zip(options.solves, answers, strict=True),
+    ):
         if not answer['total']:
             return nothing_saved(options)
+
+        if rank:
+            SCREEN.present(*parting())
 
         if answer['solve'] is None:
             SCREEN.present(*notice('bad', f'Invalid solve #{ solve_id }'))

@@ -9,9 +9,8 @@ from term_timer.interface.design.bricks.curve import DOTS_WIDE
 from term_timer.interface.design.bricks.curve import Series
 from term_timer.interface.design.bricks.curve import column_of
 from term_timer.interface.design.bricks.curve import curve
+from term_timer.interface.design.bricks.curve import curve_legend
 from term_timer.interface.design.bricks.curve import mean_note
-from term_timer.interface.design.bricks.text import flow
-from term_timer.interface.design.bricks.text import hold
 from term_timer.interface.design.bricks.text import paint
 from term_timer.interface.design.theme import TerminalTheme
 
@@ -84,17 +83,7 @@ def trend_graph(  # ruff: ignore[too-many-parameters]
 
     lines = []
     if len(series) > 1 or series[0].note:
-        items = [
-            paint(
-                theme, (hold(f'● { one.name }'), one.colour),
-                (hold(f' { one.note }') if one.note else '', 'text'),
-            )
-            for one in series
-        ]
-        if legend:
-            items.append(paint(theme, (hold(legend), 'dim')))
-        lines.extend(flow(items, width))
-        lines.append(Text())
+        lines = [*curve_legend(theme, series, width, legend), Text()]
     lines.extend(drawn.lines)
 
     marks = ranks(len(series[0].values), drawn.room)

@@ -343,7 +343,7 @@ class TestSolve54(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
             16.0,
         )
 
-    def test_reconstruction_step_line(self) -> None:
+    def test_format_step_moves(self) -> None:
         """Test reconstruction step line."""
         method_applied = get_method_applied(self.solve)
         inputs = [
@@ -405,7 +405,7 @@ class TestSolve54(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
                     expected,
                 )
 
-    def test_reconstruction_step_line_multiple(self) -> None:
+    def test_format_step_moves_multiple(self) -> None:
         """Test reconstruction step line multiple."""
         method_applied = get_method_applied(self.solve)
         inputs = [

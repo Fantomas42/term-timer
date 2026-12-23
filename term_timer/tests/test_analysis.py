@@ -31,7 +31,6 @@ def draw(solve: Solve) -> list[str]:
     return [
         *(line.markup for line in draw_detail(solve, view, THEME, 150)),
         *plain_detail(solve, view),
-        solve.highlights(), solve.diagnostics(),
     ]
 
 

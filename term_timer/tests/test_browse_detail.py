@@ -1,11 +1,13 @@
 """Tests for the browse detail panel rendering."""
 import unittest
+from unittest.mock import patch
 
 from rich.style import Style
 from textual.widgets import RichLog
 
 from term_timer.browse.app import BrowseApp
 from term_timer.browse.panels.detail import DetailPanel
+from term_timer.config import DISPLAY_CONFIG
 from term_timer.solve import Solve
 from term_timer.tests import test_solve_54
 
@@ -42,6 +44,32 @@ class TestRenderDetail(unittest.TestCase):
             for span in line.spans:
                 self.assertIsInstance(span.style, Style)
 
+    def test_choices(self) -> None:
+        """What the configuration hides is hidden here too."""
+        titles = {
+            'reconstruction': 'Reconstruction',
+            'time_graph': 'Time of each move',
+            'tps_graph': 'Turns per second',
+            'fluency_graph': 'Fluency ─',
+            'recognition_graph': 'Recognition and execution',
+            'highlights': 'Highlights',
+            'doctor': 'Diagnostics',
+        }
+        solve = make_solve()
+        for chosen in (None, *titles):
+            with patch.dict(
+                    DISPLAY_CONFIG,
+                    {'scramble': False}
+                    | {name: name == chosen for name in titles},
+            ):
+                text = '\n'.join(
+                    line.plain
+                    for line in DetailPanel.render_detail(solve, 90)
+                )
+            with self.subTest(chosen):
+                for name, title in titles.items():
+                    self.assertIs(title in text, name == chosen)
+
     def test_solve_without_moves(self) -> None:
         """A solve made by hand has nothing to analyse."""
         text = '\n'.join(
@@ -74,9 +102,6 @@ class TestDetailPanel(unittest.IsolatedAsyncioTestCase):
         drawn = [
             line.plain for line in DetailPanel.render_detail(solve, width)
         ]
-        end = next(
-            index for index, line in enumerate(drawn) if 'Highlights' in line
-        )
 
-        self.assertEqual(lines[:end], drawn[:end])
+        self.assertEqual(lines, drawn)
         self.assertTrue(any('%' in line and ' F ' in line for line in lines))

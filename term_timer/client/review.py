@@ -10,6 +10,7 @@ from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.doctor import DoctorReporter
 from term_timer.interface.screens.notice import notice
+from term_timer.interface.screens.notice import parting
 from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
 
@@ -170,7 +171,9 @@ def print_scramble_details(
     stats = SolveStatisticsReporter(options.cube, stack)
 
     code = 0
-    for solve_id in options.detail:
+    for rank, solve_id in enumerate(options.detail):
+        if rank:
+            SCREEN.present(*parting())
         if solve_id < 1 or solve_id > len(stack):
             SCREEN.present(*notice('bad', f'Invalid solve #{ solve_id }'))
             code = 1

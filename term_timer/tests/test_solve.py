@@ -9,6 +9,7 @@ from typing import cast
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.parsing import parse_moves
 
+from term_timer.analysis import spell_analysis
 from term_timer.constants import DAILY_DIRECTORY
 from term_timer.constants import DNF
 from term_timer.constants import MS_TO_NS_FACTOR
@@ -16,6 +17,7 @@ from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.formatter import format_step_moves
 from term_timer.methods.base import Analyser
+from term_timer.server.filters import pauses_markup
 from term_timer.solve import Solve
 
 if TYPE_CHECKING:
@@ -1006,11 +1008,53 @@ class TestSolveEdgeCases(unittest.TestCase):
         self.assertEqual(len(solve.move_times), 8)
 
 
-class TestSolveReconstructionStepMethods(unittest.TestCase):
-    """Tests for reconstruction_step_line and reconstruction_step_text."""
+class TestSolveWithoutSpeed(unittest.TestCase):
+    """Solves whose moves share their date, a single one included."""
 
-    def test_reconstruction_step_line_empty_moves(self) -> None:
-        """Test reconstruction_step_line with empty moves."""
+    def test_analysis(self) -> None:
+        """They are analysed as any other, and have no pause."""
+        for moves in ('R@0', 'R@0 U@0', "R@0 U@0 R@0 U'@0 R@1"):
+            for method in ('cf4op', 'cfop', 'lbl', 'raw'):
+                solve = Solve(1, SECOND, "R'", moves=moves)
+                solve.method_name = method
+                with self.subTest(moves=moves, method=method):
+                    self.assertIsNotNone(spell_analysis(solve))
+                    self.assertNotIn(' .', solve.method_text)
+                    summary = solve.method_applied.summary  # type: ignore[union-attr]
+                    for step in summary:
+                        for multiple in (True, False):
+                            self.assertNotIn('pause', format_step_moves(
+                                solve, step, multiple=multiple,
+                            ))
+                        if step['moves']:
+                            self.assertNotIn(
+                                'pause', pauses_markup(step, solve),
+                            )
+
+    def test_replay(self) -> None:
+        """They can be played, whatever way the cube is held."""
+        for faces in ('UF', 'DF'):
+            solve = Solve(1, SECOND, "R'", moves='R@0')
+            solve.orientation = faces
+            with self.subTest(faces):
+                self.assertEqual(
+                    len(solve.reconstruction_steps_timing),
+                    len(solve.orientation_moves) + 1,
+                )
+
+    def test_shares(self) -> None:
+        """Without a time, the whole of it is the execution."""
+        solve = Solve(1, SECOND, "R'", moves='R@0')
+
+        self.assertEqual(solve.execution_percent, 100)
+        self.assertEqual(solve.recognition_percent, 0)
+
+
+class TestSolveReconstructionStepMethods(unittest.TestCase):
+    """Tests for format_step_moves and reconstruction_step_text."""
+
+    def test_format_step_moves_empty_moves(self) -> None:
+        """Test format_step_moves with empty moves."""
         solve = Solve(1000000000, 1012345678, "R U R'", moves='R@100')
         step_summary_dict = {
             'name': 'Test',
@@ -1058,28 +1102,6 @@ class TestSolveMethodTextBuilder(unittest.TestCase):
         solve = Solve(1000000000, 1012345678, "R U R'")
         result = solve.method_text_builder(multiple=True)
         self.assertEqual(result, '')
-
-
-class TestSolveGraphMethods(unittest.TestCase):
-    """Tests for graph generation methods."""
-
-    def test_time_graph_without_advanced(self) -> None:
-        """Test time_graph without moves."""
-        solve = Solve(1000000000, 1012345678, "R U R'")
-        result = solve.time_graph()  # type: ignore[func-returns-value]
-        self.assertIsNone(result)
-
-    def test_tps_graph_without_advanced(self) -> None:
-        """Test tps_graph without moves."""
-        solve = Solve(1000000000, 1012345678, "R U R'")
-        result = solve.tps_graph()  # type: ignore[func-returns-value]
-        self.assertIsNone(result)
-
-    def test_recognition_graph_without_advanced(self) -> None:
-        """Test recognition_graph without moves."""
-        solve = Solve(1000000000, 1012345678, "R U R'")
-        result = solve.recognition_graph()  # type: ignore[func-returns-value]
-        self.assertIsNone(result)
 
 
 class TestSolveTypeConsistency(unittest.TestCase):

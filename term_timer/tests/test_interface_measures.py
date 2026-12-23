@@ -636,7 +636,8 @@ class TestGraphs(BrickTestCase):
         """The graph of a solve is as wide as asked."""
         steps = [Stretch(name, 'step', 1) for name in ('Cross', 'F2L 1')]
         self.assert_fills(lambda values, width: solve_graph(
-            THEME, 'Time', values, width, steps=steps, mean=25.0,
+            THEME, 'Time', [Series('Time', 'accent', values)], width,
+            steps=steps, whole=25.0,
         ))
 
     def test_single_value(self) -> None:
@@ -677,14 +678,17 @@ class TestGraphs(BrickTestCase):
         """Without a valid value there is no graph."""
         for values in ([], [None], [None, None]):
             self.assertEqual(trend(values), [])
-            self.assertEqual(solve_graph(THEME, 'TPS', values, 80), [])
+            self.assertEqual(solve_graph(
+                THEME, 'TPS', [Series('TPS', 'tps', values)], 80,
+            ), [])
 
     def test_direction(self) -> None:
         """The highest is at the top, or the lowest when it is better."""
         for invert, top, bottom in ((False, '9.0', '1.0'),
                                     (True, '1.0', '9.0')):
             lines = solve_graph(
-                THEME, 'Last solves', [1.0, 9.0], 60, invert=invert,
+                THEME, 'Last solves', [Series('', 'accent', [1.0, 9.0])], 60,
+                invert=invert,
             )
             self.assertTrue(lines[1].plain.strip().startswith(top))
             self.assertTrue(lines[-1].plain.strip().startswith(bottom))
@@ -743,6 +747,25 @@ class TestGraphs(BrickTestCase):
         self.assertEqual(style_of(lines[2], '───'), THEME.style('caution'))
         self.assertEqual(lines[-1].plain.strip(), '─ mean 2.00 TPS')
 
+    def test_whole_out_of_range(self) -> None:
+        """A level no step reaches is on the scale, and at its level."""
+        lines = plain(solve_graph(
+            THEME, 'Fluency', [Series('Fluency', 'accent', [60.0, 80.0])], 60,
+            digits=0, whole=40.0, unit='%',
+        ))
+        self.assertEqual(lines[1].split()[0], '80')
+        self.assertEqual(lines[6].split()[0], '40')
+        self.assertEqual(lines[7].split(), ['─', 'whole', 'solve', '40%'])
+
+    def test_several_series(self) -> None:
+        """Several series are named, the last one being on top."""
+        lines = solve_graph(
+            THEME, 'TPS',
+            [Series('eTPS', 'tps-e', [4.0, 4.0]),
+             Series('TPS', 'tps', [2.0, 4.0])], 60,
+        )
+        self.assertEqual(lines[1].plain, '● eTPS   ● TPS')
+
     def test_steps(self) -> None:
         """Names are under their steps, or listed when one does not fit."""
         steps = [
@@ -750,7 +773,8 @@ class TestGraphs(BrickTestCase):
             Stretch('OLL', 'step-oll', 0), Stretch('PLL', 'step-pll', 1),
         ]
         shown = [step for step in steps if step.size]
-        lines = solve_graph(THEME, 'TPS', [1.0, 2.0], 86, steps=shown)
+        series = [Series('TPS', 'tps', [1.0, 2.0])]
+        lines = solve_graph(THEME, 'TPS', series, 86, steps=shown)
         axis, names = plain(lines[-2:])
         self.assertEqual(axis.count('┬'), 2)
         for name in ('F2L', 'PLL'):
@@ -758,7 +782,7 @@ class TestGraphs(BrickTestCase):
         self.assertEqual(names.index('Cross'), 6)
 
         for width in WIDTHS:
-            lines = solve_graph(THEME, 'TPS', [1.0, 2.0], width, steps=steps)
+            lines = solve_graph(THEME, 'TPS', series, width, steps=steps)
             self.assertEqual(
                 lines[-1].plain.split(), ['Cross', 'F2L', 'OLL', 'PLL'],
             )

@@ -104,7 +104,7 @@ class TestSolveShortAutoOrientation(TestSolveShort):
                     expected[1],
                 )
 
-    def test_reconstruction_step_line(self) -> None:
+    def test_format_step_moves(self) -> None:
         """Test reconstruction step line."""
         method_applied = get_method_applied(self.solve)
         inputs = [
@@ -213,7 +213,7 @@ class TestSolveShortDFOrientation(TestSolveShort):
                     expected[1],
                 )
 
-    def test_reconstruction_step_line(self) -> None:
+    def test_format_step_moves(self) -> None:
         """Test reconstruction step line."""
         method_applied = get_method_applied(self.solve)
         inputs = [

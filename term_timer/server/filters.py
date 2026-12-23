@@ -23,7 +23,6 @@ from term_timer.constants import FLUENCY_LOW_THRESHOLD
 from term_timer.constants import FLUENCY_MEDIUM_THRESHOLD
 from term_timer.constants import FLUENCY_STEP_LOW_THRESHOLD
 from term_timer.constants import FLUENCY_STEP_MEDIUM_THRESHOLD
-from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import PAUSE_FACTOR
 from term_timer.constants import STATIC_DIRECTORY
 from term_timer.formatter import format_alg_aufs
@@ -634,7 +633,7 @@ def pauses_markup(step: StepSummary, solve: Solve) -> str:
     """
     source_paused = step['moves_humanized'].transform(
         pause_moves(
-            int(solve.move_speed / MS_TO_NS_FACTOR),
+            solve.pause_speed,
             PAUSE_FACTOR,
             multiple=True,
         ),

@@ -45,6 +45,7 @@ from term_timer.interface.screens.detail import DetailView
 from term_timer.interface.screens.detail import draw_detail
 from term_timer.interface.screens.detail import plain_detail
 from term_timer.interface.screens.notice import notice
+from term_timer.interface.screens.solve_graphs import GraphsView
 from term_timer.interface.screens.stats import draw_stats
 from term_timer.interface.screens.stats import plain_stats
 from term_timer.interface.screens.trend import draw_trend
@@ -100,25 +101,22 @@ class StatisticsPrinter:
                 graph.
 
         """
-        view = DetailView(cube=show_cube, reconstruction=show_reconstruction)
+        view = DetailView(
+            cube=show_cube,
+            reconstruction=show_reconstruction,
+            graphs=GraphsView(
+                time=show_time_graph,
+                tps=show_tps_graph,
+                fluency=show_fluency_graph,
+                recognition=show_recognition_graph,
+            ),
+            highlights=show_highlights,
+            doctor=show_doctor,
+        )
         SCREEN.present(
             partial(draw_detail, solve, view),
             partial(plain_detail, solve, view),
         )
-
-        if solve.advanced:
-            if show_time_graph:
-                solve.time_graph()
-            if show_tps_graph:
-                solve.tps_graph()
-            if show_fluency_graph:
-                solve.fluency_graph()
-            if show_recognition_graph:
-                solve.recognition_graph()
-            if show_highlights:
-                console.print(solve.highlights())
-            if show_doctor:
-                console.print(solve.diagnostics())
 
 
 class SolveStatisticsReporter(SolveStatistics):

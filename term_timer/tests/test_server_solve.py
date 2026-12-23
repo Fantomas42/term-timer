@@ -159,6 +159,19 @@ class SolveServerTestCase(unittest.TestCase):
         return body
 
 
+class TestSingleMovePage(SolveServerTestCase):
+    """The page of a solve of one move, which has no speed."""
+
+    def test_renders(self) -> None:
+        """It is a page as any other, its session too."""
+        self.write(self.solves_directory / '3x3x3-single.json', [{
+            'date': 1751570000, 'time': SECOND, 'scramble': "R'",
+            'moves': 'R@0',
+        }])
+        self.assertIn('data-zone="moves"', self.page('/3/single/1/'))
+        self.page('/3/single/')
+
+
 class TestAdvancedSolvePage(SolveServerTestCase):
     """The page of a solve recorded by a Bluetooth cube."""
 

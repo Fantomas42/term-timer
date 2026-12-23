@@ -10,7 +10,6 @@ from typing import Any
 from typing import TypedDict
 from urllib.parse import quote
 
-import plotext as plt
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.constants import PAUSE_CHAR
@@ -39,7 +38,6 @@ from term_timer.constants import SOLVES_DIRECTORY
 from term_timer.constants import SolveFlag
 from term_timer.doctor import Diagnostic
 from term_timer.doctor import generate_solve_diagnostics
-from term_timer.doctor import group_solve_diagnostics
 from term_timer.formatter import format_alg_cubing_url
 from term_timer.formatter import format_cube_db_url
 from term_timer.formatter import format_duration
@@ -739,9 +737,13 @@ class Solve:  # ruff: ignore[too-many-public-methods]
         between milliseconds and nanoseconds.
 
         Returns:
-            Execution percent across all steps
+            Execution percent across all steps, the whole of it when all
+            the moves share one date
 
         """
+        if not self.solution[-1].timed:
+            return 100.0
+
         return (
             self.execution_time
             / MS_TO_NS_FACTOR
@@ -770,6 +772,18 @@ class Solve:  # ruff: ignore[too-many-public-methods]
 
         """
         return self.move_speed * PAUSE_FACTOR
+
+    @cached_property
+    def pause_speed(self) -> int:
+        """
+        Tell the speed pauses are looked for with, between two moves.
+
+        Returns:
+            Average milliseconds per move, at least one: moves sharing one
+            date have no speed
+
+        """
+        return max(1, int(self.move_speed / MS_TO_NS_FACTOR))
 
     @cached_property
     def report_line(self) -> str:
@@ -868,7 +882,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
 
         source_paused = step['moves_humanized'].transform(
             pause_moves(
-                int(self.move_speed / MS_TO_NS_FACTOR),
+                self.pause_speed,
                 PAUSE_FACTOR,
                 multiple=multiple,
             ),
@@ -876,7 +890,9 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             optimize_double_moves,
         )
 
-        post = int(step['post_pause'] / self.pause_threshold)
+        post = 0
+        if self.pause_threshold:
+            post = int(step['post_pause'] / self.pause_threshold)
         if post:
             source_paused += f' { PAUSE_CHAR }' * (
                 post if multiple else 1
@@ -959,153 +975,6 @@ class Solve:  # ruff: ignore[too-many-public-methods]
 
         return recons
 
-    def time_graph(self) -> None:
-        """
-        Display scatter plot of move times with step boundaries.
-
-        Shows individual move timing throughout the solve with vertical
-        lines marking step transitions.
-        """
-        if not self.advanced or not self.method_applied:
-            return
-
-        plt.clear_figure()
-        plt.scatter(
-            [m[1] / 1000 for m in self.move_times],
-            marker='braille',
-            label='Time',
-            color=45,
-        )
-
-        yticks = []
-        xticks = []
-        xlabels = []
-        step: StepSummary
-        for step in self.method_applied.summary:
-            if step['type'] not in {'skipped', 'virtual'}:
-                index = step['index'][-1] + 1
-                plt.vline(index, 'red')
-                xticks.append(index)
-                yticks.append(self.move_times[index - 1][1] / 1000)
-                xlabels.append(step['name'])
-
-        plt.xticks(xticks, xlabels)
-        plt.yticks(yticks)
-        plt.plot_size(height=20)
-        plt.canvas_color('default')
-        plt.axes_color('default')
-        plt.ticks_color((0, 175, 255))
-
-        plt.show()
-
-    def tps_graph(self) -> None:
-        """
-        Display stacked bar chart of TPS and eTPS per step.
-
-        Shows execution speed with and without recognition time for each
-        solving step.
-        """
-        if not self.advanced or not self.method_applied:
-            return
-
-        plt.clear_figure()
-
-        tpss = []
-        etpss = []
-        labels = []
-        step: StepSummary
-        for step in self.method_applied.summary:
-            if step['type'] not in {'skipped', 'virtual'}:
-                tps = Solve.compute_tps(step['qtm'], step['total'])
-                tpss.append(tps)
-                etpss.append(
-                    Solve.compute_tps(step['qtm'], step['execution']) - tps,
-                )
-                labels.append(step['name'])
-
-        plt.stacked_bar(
-            labels,
-            [tpss, etpss],
-            labels=['TPS', 'eTPS'],
-            color=[119, 39],
-        )
-        plt.hline(self.tps, 'red')
-        plt.plot_size(height=20)
-        plt.canvas_color('default')
-        plt.axes_color('default')
-        plt.ticks_color((0, 175, 255))
-
-        plt.show()
-
-    def fluency_graph(self) -> None:
-        """
-        Display stacked bar chart of fluency per step.
-
-        Shows fluency score for each solving step.
-        """
-        if not self.advanced or not self.method_applied:
-            return
-
-        plt.clear_figure()
-
-        fluencies = []
-        labels = []
-        step: StepSummary
-        for step in self.method_applied.summary:
-            if step['type'] not in {'skipped', 'virtual'}:
-                fluency = Solve.compute_fluency(step['moves'])
-                fluencies.append(fluency)
-                labels.append(step['name'])
-
-        plt.bar(
-            labels,
-            fluencies,
-            label='Fluency',
-            color=129,
-        )
-        plt.hline(self.fluency, 'red')
-        plt.plot_size(height=20)
-        plt.canvas_color('default')
-        plt.axes_color('default')
-        plt.ticks_color((0, 175, 255))
-
-        plt.show()
-
-    def recognition_graph(self) -> None:
-        """
-        Display stacked bar chart of recognition and execution times.
-
-        Shows time breakdown between case recognition and algorithm
-        execution for each solving step.
-        """
-        if not self.advanced or not self.method_applied:
-            return
-
-        plt.clear_figure()
-
-        labels = []
-        executions = []
-        recognitions = []
-        step: StepSummary
-        for step in self.method_applied.summary:
-            if step['type'] not in {'skipped', 'virtual'}:
-                labels.append(step['name'])
-                recognitions.append(step['recognition'] / SECOND)
-                executions.append(step['execution'] / SECOND)
-
-        plt.stacked_bar(
-            labels,
-            [recognitions, executions],
-            labels=['Recognition', 'Execution'],
-            color=[33, 202],
-        )
-        plt.plot_size(height=20)
-        plt.canvas_color('default')
-        plt.axes_color('default')
-        plt.ticks_color((0, 175, 255))
-
-        plt.show()
-
     @cached_property
     def highlight_texts(self) -> list[str]:
         """
@@ -1127,83 +996,6 @@ class Solve:  # ruff: ignore[too-many-public-methods]
 
         """
         return generate_solve_diagnostics(self)
-
-    def highlights(self) -> str:
-        """
-        Generate constructive highlights based on solve performance metrics.
-
-        Analyzes recognition time, execution quality, efficiency, and step
-        performance to highlight key successes in the solve.
-
-        Returns:
-            Rich-formatted strings with highlights and motivation
-
-        """
-        if not self.advanced or not self.method_applied:
-            return ''
-
-        highlight_lines = ['[stats]Highlights :[/stats]']
-        highlight_lines.extend(
-            f'[highlight] - { highlight }[/highlight]'
-            for highlight in self.highlight_texts
-        )
-
-        return '\n'.join(highlight_lines)
-
-    def diagnostics(self, count: int | None = None) -> str:
-        """
-        Generate diagnostics based on solve performance metrics.
-
-        Args:
-            count: Maximum number of diagnostics to return, or None for all.
-
-        Returns:
-            Rich-formatted diagnostic string.
-
-        """
-        if not self.advanced or not self.method_applied:
-            return ''
-
-        items = self.diagnostic_items
-        if count is not None:
-            items = items[:count]
-
-        diagnostic_lines = ['[stats]Diagnostics:[/stats]']
-        if items:
-            for group in group_solve_diagnostics(items):
-                location = group['location']
-                title = 'Global' if location == 'global' else location
-
-                section_line = (
-                    f'[examen] { title } [/examen] '
-                    f'[title]{ group["impact_seconds"]:.2f}s[/title]'
-                )
-                if group['command']:
-                    section_line += (
-                        f' [localhost]{ group["command"] }[/localhost]'
-                    )
-                diagnostic_lines.append(section_line)
-
-                diagnostic_lines.extend(
-                    (
-                        f'  [diagnostic] - { item["description"] }'
-                        '[/diagnostic]\n'
-                        '  [advice]   ' +
-                        item['recommendation'].replace('. ', '.\n     ') +
-                        '[/advice]\n'
-                        f'     [{ item["severity"] }]'
-                        f'[{ item["severity"].upper() }]'
-                        f'[/{ item["severity"] }] '
-                        f'[context]{ item["impact_seconds"]:.2f}s[/context]'
-                    )
-                    for item in group['diagnostics']
-                )
-        else:
-            diagnostic_lines.append(
-                '[success] - No issue detected, sane solve ![/success]',
-            )
-
-        return '\n'.join(diagnostic_lines)
 
     @staticmethod
     def missed_moves_pair(algorithm: Algorithm) -> tuple[Algorithm, Algorithm]:
@@ -1435,7 +1227,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
 
         moves = parse_moves(full_algo).transform(
             pause_moves(
-                int(speed),
+                self.pause_speed,
                 PAUSE_FACTOR,
                 multiple=False,
             ),
@@ -1448,7 +1240,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
                 int(time - (speed * (1.6 if move.is_double else 1))),
                 previous_time,
             )
-            if time - previous_time < 10:
+            if timing and time - previous_time < 10:
                 time = timing[-1][1]
                 starting = timing[-1][0]
 

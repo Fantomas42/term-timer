@@ -8,6 +8,8 @@ from typing import NamedTuple
 from rich.text import Text
 
 from term_timer.interface.design.bricks.text import align
+from term_timer.interface.design.bricks.text import flow
+from term_timer.interface.design.bricks.text import hold
 from term_timer.interface.design.bricks.text import paint
 from term_timer.interface.design.theme import TerminalTheme
 
@@ -250,7 +252,7 @@ def curve(  # ruff: ignore[too-many-parameters]
         width: Columns available.
         rows: Lines to fill.
         digits: Decimals of the scale.
-        mean: Level of a rule drawn behind the curves.
+        mean: Level of a rule drawn behind the curves, always on the scale.
         invert: Whether the lowest value is at the top.
 
     Returns:
@@ -262,6 +264,8 @@ def curve(  # ruff: ignore[too-many-parameters]
     ]
     if not known:
         return None
+    if mean is not None:
+        known.append(mean)
 
     scale = Scale(min(known), max(known), rows, invert)
     marks = scale.marks(digits)
@@ -296,10 +300,43 @@ def curve(  # ruff: ignore[too-many-parameters]
     return Curve(lines, margin, room)
 
 
+def curve_legend(
+        theme: TerminalTheme,
+        series: Sequence[Series],
+        width: int,
+        note: str = '',
+) -> list[Text]:
+    """
+    Name the curves.
+
+    Args:
+        theme: The theme to take the colours from.
+        series: The curves.
+        width: Columns available.
+        note: What the notes of the curves are.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    items = [
+        paint(
+            theme, (hold(f'● { one.name }'), one.colour),
+            (hold(f' { one.note }') if one.note else '', 'text'),
+        )
+        for one in series
+    ]
+    if note:
+        items.append(paint(theme, (hold(note), 'dim')))
+
+    return flow(items, width)
+
+
 def mean_note(
         theme: TerminalTheme,
         drawn: Curve,
         text: str,
+        name: str = 'mean',
 ) -> Text:
     """
     Tell what the rule behind the curves is worth.
@@ -307,13 +344,14 @@ def mean_note(
     Args:
         theme: The theme to take the colours from.
         drawn: The curve.
-        text: The mean and its unit.
+        text: The level and its unit.
+        name: What the level is.
 
     Returns:
         The line.
 
     """
     return paint(
-        theme, ' ' * (drawn.margin + AXIS), ('─ mean ', 'caution'),
+        theme, ' ' * (drawn.margin + AXIS), (f'─ { name } ', 'caution'),
         (text, 'dim'),
     )

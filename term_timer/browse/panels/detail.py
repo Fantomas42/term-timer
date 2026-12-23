@@ -7,32 +7,37 @@ from textual.widgets import Static
 
 from term_timer.config import CUBE_METHOD
 from term_timer.config import DISPLAY_CONFIG
-from term_timer.interface.console import console
 from term_timer.interface.design.bricks.text import STANDARD_WIDTH
 from term_timer.interface.design.theme import current_theme
 from term_timer.interface.screens.detail import DetailView
 from term_timer.interface.screens.detail import draw_detail
+from term_timer.interface.screens.solve_graphs import GraphsView
 from term_timer.solve import Solve
 
 
-def former_text(source: str) -> Text:
+def shown_view() -> DetailView:
     """
-    Read a text whose tags are the styles of the screens not redrawn yet.
-
-    Args:
-        source: The text, with its tags.
+    Read what the configuration shows of a solve.
 
     Returns:
-        The text, its colours known by any console.
+        The same choices as those of the commands.
 
     """
-    text = Text.from_markup(source)
-    text.spans = [
-        span._replace(style=console.get_style(span.style, default=''))
-        for span in text.spans
-    ]
+    def shown(name: str) -> bool:
+        return bool(DISPLAY_CONFIG.get(name, True))
 
-    return text
+    return DetailView(
+        cube=shown('scramble'),
+        reconstruction=shown('reconstruction'),
+        graphs=GraphsView(
+            time=shown('time_graph'),
+            tps=shown('tps_graph'),
+            fluency=shown('fluency_graph'),
+            recognition=shown('recognition_graph'),
+        ),
+        highlights=shown('highlights'),
+        doctor=shown('doctor'),
+    )
 
 
 class DetailPanel(VerticalScroll):
@@ -124,26 +129,11 @@ class DetailPanel(VerticalScroll):
             width: Columns of the panel.
 
         Returns:
-            The lines, the highlights and the diagnostics being folded by
-            the panel.
+            The lines, none wider than the panel.
 
         """
         solve.method_name = CUBE_METHOD
         solve.orientation = 'auto'
         solve.disable_rotations = False
 
-        lines = draw_detail(
-            solve,
-            DetailView(
-                cube=DISPLAY_CONFIG.get('scramble', True),
-                reconstruction=DISPLAY_CONFIG.get('reconstruction', True),
-            ),
-            current_theme(), width,
-        )
-        if solve.method_applied is not None:
-            if DISPLAY_CONFIG.get('highlights', True):
-                lines.append(former_text(solve.highlights()))
-            if DISPLAY_CONFIG.get('doctor', True):
-                lines.append(former_text(solve.diagnostics()))
-
-        return lines
+        return draw_detail(solve, shown_view(), current_theme(), width)

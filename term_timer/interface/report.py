@@ -4,8 +4,10 @@ from typing import TYPE_CHECKING
 
 from term_timer.formatter import format_time
 from term_timer.interface.design.screen import SCREEN
-from term_timer.interface.screens.reconstruction import draw_analysis
-from term_timer.interface.screens.reconstruction import plain_analysis
+from term_timer.interface.screens.analysis import draw_analysis
+from term_timer.interface.screens.analysis import plain_analysis
+from term_timer.interface.screens.detail import DetailView
+from term_timer.interface.screens.solve_graphs import GraphsView
 from term_timer.printer import print_cube_scrambled
 from term_timer.stats import TARGET_ALWAYS
 
@@ -114,22 +116,21 @@ class SolveReporter:
             solve: The solve, its method and orientation set.
 
         """
-        if self.show_reconstruction and solve.method_applied:
-            SCREEN.present(
-                partial(draw_analysis, solve), partial(plain_analysis, solve),
-            )
-        if self.show_time_graph:
-            solve.time_graph()
-        if self.show_tps_graph:
-            solve.tps_graph()
-        if self.show_fluency_graph:
-            solve.fluency_graph()
-        if self.show_recognition_graph:
-            solve.recognition_graph()
-        if self.show_highlights:
-            self.console.print(solve.highlights())
-        if self.show_doctor:
-            self.console.print(solve.diagnostics(1))
+        view = DetailView(
+            reconstruction=self.show_reconstruction,
+            graphs=GraphsView(
+                time=self.show_time_graph,
+                tps=self.show_tps_graph,
+                fluency=self.show_fluency_graph,
+                recognition=self.show_recognition_graph,
+            ),
+            highlights=self.show_highlights,
+            doctor=self.show_doctor,
+        )
+        SCREEN.present(
+            partial(draw_analysis, solve, view),
+            partial(plain_analysis, solve, view),
+        )
 
         link = (
             solve.link_term_timer

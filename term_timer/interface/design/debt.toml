@@ -50,7 +50,7 @@ style = 1
 write = 2
 
 ["interface/report.py"]
-write = 9
+write = 7
 
 ["interface/scrambler.py"]
 write = 4
@@ -64,7 +64,7 @@ write = 9
 ["interface/stats.py"]
 colour = 2
 import = 2
-write = 29
+write = 27
 
 ["interface/stopwatch.py"]
 write = 3
@@ -98,8 +98,3 @@ write = 6
 
 ["scripts/timer.py"]
 write = 1
-
-["solve.py"]
-colour = 2
-import = 1
-style = 1

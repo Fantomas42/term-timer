@@ -553,8 +553,15 @@ def draw_solve_graph(theme: TerminalTheme, width: int) -> list[Text]:
     """
     return solve_graph(
         theme, 'Turns per second',
-        [3.2 + 2 * sin(index * 0.7) for index in range(40)],
-        width, unit='TPS', mean=2.86,
+        [
+            Series('Without the recognition', 'tps-e', [
+                4.1 + 2 * sin(index * 0.7) for index in range(40)
+            ]),
+            Series('TPS', 'tps', [
+                3.2 + 2 * sin(index * 0.7) for index in range(40)
+            ]),
+        ],
+        width, unit='TPS', whole=2.86,
         steps=[
             Stretch(
                 split.name, split.colour, split.recognition + split.execution,
