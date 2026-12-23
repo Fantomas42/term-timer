@@ -1,10 +1,14 @@
 """Tests for the timer command helpers."""
 import unittest
+from io import StringIO
 from typing import cast
 from unittest import mock
 
+from rich.console import Console
+
 from term_timer.client.summary import print_session_doctor
 from term_timer.constants import DOCTOR_SESSION_BASELINE_MIN
+from term_timer.interface.design.screen import Screen
 from term_timer.solve import Solve
 from term_timer.tests.test_aggregator import analysed_short_solves
 
@@ -36,7 +40,7 @@ def report_previous(round_size: int, history_size: int) -> object:
         history_size: Connected solves preceding the round.
 
     Returns:
-        The previous report passed to the reporter, 'not-called'
+        The previous report given to the screen, 'not-called'
         when no report is rendered.
 
     """
@@ -46,19 +50,18 @@ def report_previous(round_size: int, history_size: int) -> object:
     with mock.patch(
             'term_timer.client.summary.SolvesDoctorAggregator',
     ) as aggregator_cls, mock.patch(
-            'term_timer.client.summary.DoctorReporter',
-    ) as reporter_cls, mock.patch(
-            'term_timer.client.summary.console',
+            'term_timer.client.summary.DoctorView',
+    ) as view_cls, mock.patch(
+            'term_timer.client.summary.SCREEN',
     ):
         aggregator_cls.return_value.results = {
             'total': round_size, 'findings': [],
         }
         print_session_doctor('cfop', stack_done, history)
 
-        report = reporter_cls.return_value.report
-        if not report.called:
+        if not view_cls.called:
             return 'not-called'
-        return report.call_args.args[0]
+        return view_cls.call_args.kwargs['previous']
 
 
 class TestPrintSessionDoctor(unittest.TestCase):
@@ -101,9 +104,14 @@ class TestPrintSessionDoctorOnRealSolves(unittest.TestCase):
         """A round of analysed solves reports without blowing up."""
         stack_done = analysed_short_solves()
 
+        output = StringIO()
         with mock.patch(
-                'term_timer.client.summary.console',
-        ) as console:
+                'term_timer.client.summary.SCREEN',
+                Screen(Console(file=output)),
+        ):
             print_session_doctor('cfop', stack_done, [])
 
-        self.assertEqual(console.print.call_count, 1)
+        # Parted from the statistics above
+        self.assertTrue(output.getvalue().startswith(
+            f'\n# doctor, 3x3x3, last { len(stack_done) } solves\n',
+        ), output.getvalue())

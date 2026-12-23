@@ -18,6 +18,7 @@ from term_timer.annotations import ListingReport
 from term_timer.annotations import SummaryReport
 from term_timer.client.consultation import Consultation
 from term_timer.client.consultation import ConsultationError
+from term_timer.config import CUBE_METHOD
 from term_timer.config import CUBE_ORIENTATION
 from term_timer.config import STATS_DISTRIBUTION
 from term_timer.config import STATS_GRAPH_SERIES
@@ -29,15 +30,17 @@ from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.formatter import cube_name
 from term_timer.formatter import format_session_name
-from term_timer.interface.console import console
+from term_timer.formatter import plural
 from term_timer.interface.design.screen import SCREEN
-from term_timer.interface.doctor import DoctorReporter
 from term_timer.interface.screens.cases import STEPS
 from term_timer.interface.screens.cases import CfopView
 from term_timer.interface.screens.cases import draw_cfop
 from term_timer.interface.screens.cases import nothing_met
 from term_timer.interface.screens.cases import plain_cfop
 from term_timer.interface.screens.cases import steps_met
+from term_timer.interface.screens.doctor import DoctorView
+from term_timer.interface.screens.doctor import draw_doctor
+from term_timer.interface.screens.doctor import plain_doctor
 from term_timer.interface.screens.empty import draw_empty
 from term_timer.interface.screens.empty import plain_empty
 from term_timer.interface.screens.listing import Search
@@ -53,7 +56,6 @@ from term_timer.interface.screens.stats import plain_stats
 from term_timer.interface.screens.trend import draw_trend
 from term_timer.interface.screens.trend import plain_trend
 from term_timer.interface.stats import StatisticsPrinter
-from term_timer.interface.terminal import Terminal
 from term_timer.solve import Solve
 from term_timer.stats import StatisticsTools
 
@@ -409,8 +411,7 @@ async def show_doctor(daemon: Consultation, options: Namespace) -> int:
         The exit code.
 
     """
-    console.print('Diagnosing solves...', end='')
-    try:
+    with SCREEN.waiting('Diagnosing solves…'):
         answer = await daemon.ask(
             'doctor.get',
             **selection(options),
@@ -419,36 +420,28 @@ async def show_doctor(daemon: Consultation, options: Namespace) -> int:
             window=options.count,
             trend=options.trend,
         )
-    finally:
-        Terminal.clear_line(full=False)
 
+    note = spell_selection(options)
     if answer['report'] is None:
-        console.print(
-            '🤔 No connected solves to diagnose'
-            ' matching requirements.',
-            style='warning',
+        show_nothing(
+            'No connected solve to diagnose for '
+            f'{ cube_name(options.cube) } in { note }.',
+            'term-timer solve -b',
         )
         return 1
 
+    if options.method != CUBE_METHOD:
+        note += f', method { options.method }'
+    report = learn_report(answer['report'])
     former = answer['previous']
-    previous = None if former is None else learn_report(former)
-
-    console.print(
-        DoctorReporter(learn_report(answer['report'])).report(previous),
+    view = DoctorView(
+        report, options.cube, f'last { plural(report["total"], "solve") }',
+        note, None if former is None else learn_report(former),
+        options.count if options.trend else 0,
     )
-
-    if options.trend:
-        if previous is None:
-            console.print(
-                'No previous window to compare with.',
-                style='warning',
-            )
-        elif previous['total'] < options.count:
-            console.print(
-                f'Trend compared against { previous["total"] } '
-                'solves only.',
-                style='caution',
-            )
+    SCREEN.present(
+        partial(draw_doctor, view), partial(plain_doctor, 'doctor', view),
+    )
 
     return 0
 
@@ -505,5 +498,5 @@ async def tools(command: str, options: Namespace) -> int:
         async with Consultation(f'term-timer { command }') as daemon:
             return await CONSULTATIONS[command](daemon, options)
     except ConsultationError as error:
-        console.print(f'😱 { error }', style='warning', markup=False)
+        SCREEN.present(*notice('bad', str(error)))
         return 1

@@ -16,6 +16,7 @@ from term_timer.client.review import print_scramble_doctor
 from term_timer.client.review import print_scramble_review
 from term_timer.client.review import race_header
 from term_timer.interface.console import theme as console_theme
+from term_timer.interface.design.screen import Screen
 from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
 from term_timer.tests.test_ghost import make_solve
@@ -86,7 +87,7 @@ class TestPrintScrambleDoctor(unittest.TestCase):
                 }
 
         with (
-                mock.patch.object(review_mod, 'console', recorder),
+                mock.patch.object(review_mod, 'SCREEN', Screen(recorder)),
                 mock.patch.object(
                     review_mod, 'SolvesDoctorAggregator', AggregatorDouble,
                 ),
@@ -101,13 +102,13 @@ class TestPrintScrambleDoctor(unittest.TestCase):
             self.parse(), [make_solve(date=1), make_solve(date=2)],
         )
 
-        self.assertIn('Diagnostics on 2 attempts on this scramble', output)
+        self.assertIn('# doctor, 3x3x3, 2 attempts on this scramble', output)
 
     def test_a_lone_attempt_is_still_diagnosed(self) -> None:
         """A single attempt is worth a report, in the singular."""
         output, _windows = self.diagnose(self.parse(), [make_solve()])
 
-        self.assertIn('Diagnostics on 1 attempt on this scramble', output)
+        self.assertIn('# doctor, 3x3x3, 1 attempt on this scramble', output)
 
     def test_no_trend_markers(self) -> None:
         """A fixed scramble has no preceding window to compare against."""

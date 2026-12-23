@@ -165,6 +165,25 @@ class TestCodes(unittest.TestCase):
         self.assertEqual(rest, ('y' * 50 + '\n') * 200)
 
 
+class TestAside(unittest.TestCase):
+    """What is told besides the answer."""
+
+    def test_error_output(self) -> None:
+        """It never ends in a file, and is drawn for who is watching."""
+        for output, error, expected in (
+                (StringIO(), Watched(), 'drawn at 40\n'),
+                (Watched(), Watched(), 'drawn at 40\n'),
+                (Watched(), StringIO(), 'plain\n'),
+        ):
+            with streams(output, error) as screen:
+                screen.present(
+                    lambda _theme, width: [f'drawn at { width }'],
+                    lambda: ['plain'], aside=True,
+                )
+            self.assertEqual(output.getvalue(), '')
+            self.assertEqual(error.getvalue(), expected)
+
+
 class TestWaiting(unittest.TestCase):
     """The message of a wait."""
 

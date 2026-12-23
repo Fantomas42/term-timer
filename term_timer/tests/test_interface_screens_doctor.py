@@ -1,0 +1,329 @@
+"""Tests for the screen of the doctor, and for its command."""
+import re
+from typing import Any
+from typing import Final
+from unittest.mock import AsyncMock
+from unittest.mock import patch
+
+from term_timer.annotations import DoctorReport
+from term_timer.client.consultation import ConsultationError
+from term_timer.doctor import DiagnosticCategory
+from term_timer.doctor import DiagnosticSeverity
+from term_timer.doctor import DoctorFinding
+from term_timer.interface.screens.doctor import DoctorView
+from term_timer.interface.screens.doctor import draw_doctor
+from term_timer.interface.screens.doctor import plain_doctor
+from term_timer.tests.consultation import DirectConsultation
+from term_timer.tests.test_interface_doctor import make_finding
+from term_timer.tests.test_interface_screens import DRAWN
+from term_timer.tests.test_interface_screens import LONG_NAME
+from term_timer.tests.test_interface_screens import THEMES
+from term_timer.tests.test_interface_screens import CommandTestCase
+from term_timer.tests.test_interface_screens import ScreenTestCase
+
+RECOGNITION: Final = make_finding(
+    location='PLL',
+    category=DiagnosticCategory.RECOGNITION_SLOW,
+    severity=DiagnosticSeverity.HIGH,
+    metric_name='step_recognition_percent',
+    typical_value=31.5, expected_value=(5.0, 10.0),
+    frequency=1.0, impact_per_solve=1.5,
+    recommendation='Read the PLL [early].',
+    command='term-timer train -s pll -c "Ua"',
+)
+
+SPEED: Final = make_finding(
+    category=DiagnosticCategory.EXECUTION_SPEED,
+    severity=DiagnosticSeverity.MEDIUM,
+    metric_name='tps', typical_value=2.1, expected_value=2.5,
+    frequency=0.24, impact_per_solve=1.0,
+)
+
+RHYTHM: Final = make_finding(
+    category=DiagnosticCategory.EXECUTION_FLUENCY,
+    severity=DiagnosticSeverity.LOW,
+    metric_name='fluency', typical_value=55.0, expected_value=(61.5, 100.0),
+    frequency=0.1, impact_per_solve=0.5,
+)
+
+WASTED: Final = make_finding(
+    category=DiagnosticCategory.EFFICIENCY_TRANSITIONS,
+    severity=DiagnosticSeverity.HIGH,
+    metric_name='transition_missed_moves', typical_value=6.0,
+    expected_value=0.0, frequency=0.02, impact_per_solve=0.4,
+    recommendation='Nobody reads the fourth advice.',
+)
+
+# The costliest first, as the doctor gives them
+FINDINGS: Final = [make_finding(), RECOGNITION, SPEED, RHYTHM, WASTED]
+
+
+def make_report(*findings: DoctorFinding, total: int = 50) -> DoctorReport:
+    """
+    Make the report of a window of solves.
+
+    Returns:
+        The report.
+
+    """
+    return {'total': total, 'findings': list(findings)}
+
+
+def costing(finding: DoctorFinding, seconds: float) -> DoctorFinding:
+    """
+    Change what a finding costs.
+
+    Returns:
+        Another finding.
+
+    """
+    return {**finding, 'impact_per_solve': seconds}
+
+
+# Pauses got worse, the speed better, the rhythm is the same, the wasted
+# moves are new, and something else is over
+PREVIOUS: Final = make_report(
+    make_finding(impact_per_solve=2.0),
+    costing(RECOGNITION, 1.5), costing(SPEED, 2.0), costing(RHYTHM, 0.51),
+    {**RECOGNITION, 'location': 'OLL'},
+    make_finding(category=DiagnosticCategory.TIMING_DISTRIBUTION),
+)
+
+
+def squeeze(text: str) -> str:
+    """
+    Forget the frames and the folds.
+
+    Returns:
+        The words, a space apart.
+
+    """
+    return ' '.join(re.sub(r'[│─╭╮╰╯]', ' ', text).split())
+
+
+class TestDoctorScreen(ScreenTestCase):
+    """The findings, and what to start with."""
+
+    def draw(self, view: DoctorView) -> tuple[dict[int, str], list[str]]:
+        """
+        Draw a diagnosis everywhere.
+
+        Returns:
+            The drawings by width, and the plain text.
+
+        """
+        drawings = self.draw_all(
+            lambda theme, width: draw_doctor(view, theme, width),
+        )
+        lines = plain_doctor('doctor', view)
+        self.assertNotRegex('\n'.join(lines), DRAWN)
+
+        return drawings, lines
+
+    def test_trend(self) -> None:
+        """Every figure is told at every width, and compared."""
+        drawings, lines = self.draw(DoctorView(
+            make_report(*FINDINGS), 3, 'last 50 solves',
+            f'session { LONG_NAME }', PREVIOUS,
+        ))
+        for width, drawing in drawings.items():
+            text = squeeze(drawing)
+            for word in (
+                    'Doctor 3x3x3', 'last 50 solves',
+                    'Global 4.90s/solve', 'PLL 1.50s/solve',
+                    '■■■■ critical Pauses', '■■■□ high Recognition',
+                    '■■□□ medium Turning speed', '■□□□ low Turning rhythm',
+                    '20.0%', '31.5%', '2.10 TPS', '55%', '6 QTM',
+                    '3.00s', '1.50s', '1.00s', '0.50s', '0.40s',
+                    '50%', '100%', '24%', '10%', '2%',
+                    '▲ +1.00', '▼ -1.00', '=', 'new', '✦ Resolved',
+            ):
+                self.assertIn(word, text, width)
+            # Side by side, the two frames mix their lines
+            if width < 120:
+                for word in (
+                        '1 Pauses in Global', '2 Recognition in PLL',
+                        '3 Turning speed in Global',
+                        LONG_NAME, 'Recognition (OLL) · Time share (Global)',
+                        'Practice slow solves.', 'Read the PLL [early].',
+                        'cost per solve · share of solves · trend',
+                ):
+                    self.assertIn(word, text, width)
+                self.assertEqual(
+                    text.count('→ term-timer train -s pll -c "Ua"'), 2, width,
+                )
+            self.assertNotIn('Nobody reads', text)
+            # A line a finding as soon as they all hold on one
+            rows = [
+                line for line in drawing.splitlines() if '■■■■' in line
+            ]
+            self.assertEqual(
+                bool(re.search(r'20\.0% +norm 10%', rows[0])), width >= 84,
+            )
+            self.assertEqual('norm 10%) · on' in text, width < 84)
+            self.assertEqual(
+                bool(re.search(r'Doctor .*Focus', drawing)), width >= 120,
+            )
+
+        # Their columns are those of every table
+        self.assertEqual([re.sub(r'(?<=\S) +', ' ', line) for line in lines], [
+            f'# doctor, 3x3x3, session { LONG_NAME }, last 50 solves',
+            'Place Severity Finding Typical Norm Cost Solves Trend',
+            'Global critical Pauses 20.0% 10% 3.00s 50% +1.00s',
+            'Global medium Turning speed 2.10 TPS 2.5 1.00s 24% -1.00s',
+            'Global low Turning rhythm 55% 61.5% 0.50s 10% =',
+            'Global high Wasted moves in transitions 6 QTM - 0.40s 2% new',
+            'PLL high Recognition 31.5% 10% 1.50s 100% =',
+            '',
+            'Place Cost Command',
+            'Global 4.90s -',
+            'PLL 1.50s term-timer train -s pll -c "Ua"',
+            '',
+            'Resolved: Recognition (OLL) · Time share (Global)',
+            '',
+            'Focus 1: Pauses @ Global, 3.00s',
+            '  Practice slow solves.',
+            '  Never stop turning.',
+            f'Focus 2: Recognition @ PLL, 1.50s, { RECOGNITION["command"] }',
+            '  Read the PLL [early].',
+            'Focus 3: Turning speed @ Global, 1.00s',
+            '  Practice slow solves.',
+            '  Never stop turning.',
+        ])
+
+    def test_no_trend(self) -> None:
+        """Nothing is compared when nothing was before."""
+        drawings, lines = self.draw(DoctorView(
+            make_report(RECOGNITION), 3, '4 attempts on this scramble',
+        ))
+        for text in ('\n'.join(lines), *drawings.values()):
+            self.assertIn('4 attempts on this scramble', text)
+            self.assertNotRegex(text, r'[▲▼=]|new|[Tt]rend|Resolved')
+
+    def test_nothing_found(self) -> None:
+        """Sane solves have nothing to start with."""
+        drawings, lines = self.draw(DoctorView(
+            make_report(), 3, 'last 12 solves', 'all sessions',
+            make_report(RECOGNITION),
+        ))
+        for text in ('\n'.join(lines), *drawings.values()):
+            self.assertIn('No issue detected, sane solves!', text)
+            self.assertIn('Recognition (PLL)', text)
+            self.assertNotIn('Focus', text)
+            self.assertNotIn('cost', text)
+
+    def test_colours(self) -> None:
+        """A cost going up is bad, and one going down is good."""
+        theme = THEMES[0]
+        view = DoctorView(make_report(*FINDINGS), 3, '', '', PREVIOUS)
+        lines = draw_doctor(view, theme, 100)
+        for words, name in (('▲ +1.00', 'bad'), ('▼ -1.00', 'good')):
+            line = next(line for line in lines if words in line.plain)
+            place = line.plain.index(words)
+            self.assertIn(theme.style(name), [
+                span.style for span in line.spans
+                if span.start <= place < span.end
+            ])
+
+
+class TestDoctorCommand(CommandTestCase):
+    """The command ``doctor``."""
+
+    def ask(
+            self, answer: dict[str, Any] | Exception, *arguments: str,
+            width: int = 0,
+    ) -> tuple[int, str]:
+        """
+        Run the command, the daemon giving a set answer.
+
+        Returns:
+            Its exit code and its output.
+
+        """
+        with patch.object(
+                DirectConsultation, 'ask',
+                AsyncMock(side_effect=[answer]),
+        ) as asked:
+            result = self.run_tool('doctor', *arguments, width=width)
+        self.question = asked.await_args
+
+        return result
+
+    def test_window(self) -> None:
+        """A window before that is missing or too short is told."""
+        for previous, options, sentence in (
+                (None, (), ''),
+                (None, ('-t',), 'No previous window to compare with.'),
+                (
+                    make_report(total=12), ('-t',),
+                    'Trend compared against 12 solves only.',
+                ),
+                (
+                    make_report(total=1), ('-t',),
+                    'Trend compared against 1 solve only.',
+                ),
+                (make_report(total=50), ('-t',), ''),
+        ):
+            for width in (0, 100):
+                with self.subTest(previous=previous, width=width):
+                    code, output = self.ask(
+                        {
+                            'report': make_report(RECOGNITION),
+                            'previous': previous,
+                        },
+                        '-n', '50', *options, width=width,
+                    )
+                    self.assertEqual(code, 0)
+                    self.assertIn('last 50 solves', output)
+                    self.assertIn(sentence, output)
+                    self.assertEqual(
+                        bool(sentence),
+                        'compare with' in output or 'only.' in output,
+                    )
+
+    def test_selection(self) -> None:
+        """What was asked for is asked to the daemon, and recalled."""
+        # As it comes from the socket, a range being a list
+        report = make_report(
+            make_finding(**{**RECOGNITION, 'expected_value': [5.0, 10.0]}),
+            total=1,
+        )
+        code, output = self.ask(
+            {'report': report, 'previous': None},
+            '-n', '7', '-m', 'lbl', '-u', 'soir', '-d', 'GAN',
+        )
+        self.assertEqual(code, 0)
+        self.assertTrue(output.startswith(
+            '# doctor, 3x3x3, session soir, on GAN, method lbl, '
+            'last 1 solve\n',
+        ), output)
+        self.assertRegex(output, r'31\.5% +10%')
+        assert self.question is not None  # ruff: ignore[assert]
+        asked = self.question.kwargs
+        self.assertEqual(
+            (
+                asked['window'], asked['trend'], asked['method'],
+                asked['sessions'], asked['devices'],
+            ),
+            (7, False, 'lbl', ['soir'], ['GAN']),
+        )
+
+    def test_nothing(self) -> None:
+        """Without a connected solve, what to run is told."""
+        code, output = self.ask(
+            {'report': None, 'previous': None}, '-u', '[/x]',
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            output,
+            'No connected solve to diagnose for 3x3x3 in session [/x]. '
+            'term-timer solve -b\n',
+        )
+
+    def test_failure(self) -> None:
+        """A daemon giving no answer is told, whatever it says."""
+        for width, expected in ((0, 'Gone [/b]\n'), (80, '✕ Gone [/b]\n')):
+            code, output = self.ask(
+                ConsultationError('Gone [/b]'), width=width,
+            )
+            self.assertEqual((code, output), (1, expected))

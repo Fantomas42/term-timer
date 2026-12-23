@@ -102,7 +102,7 @@ async def convert(
         What the daemon says of the files, and the solves.
 
     """
-    async with Consultation(name, notices=error_console) as daemon:
+    async with Consultation(name) as daemon:
         return await converted_solves(daemon.ask, command, **args)
 
 

@@ -19,7 +19,7 @@ from term_timer.constants import WEEK_DAYS
 from term_timer.doctor import group_doctor_findings
 from term_timer.in_out import load_all_daily_solves
 from term_timer.in_out import load_solves
-from term_timer.interface.doctor import DoctorReporter
+from term_timer.interface.doctor import finding_title
 from term_timer.interface.stats import DailySummaryReporter
 from term_timer.protocol.frames import Kind
 from term_timer.server.activity import ActivityCalendar
@@ -569,7 +569,7 @@ class DailyDayView(DailyLocation, View):
                 'impact': group['impact_per_solve'],
                 'findings': [
                     {
-                        'title': DoctorReporter.finding_title(finding),
+                        'title': finding_title(finding),
                         'severity': finding['severity'],
                         'impact': finding['impact_per_solve'],
                         'frequency': finding['frequency'],

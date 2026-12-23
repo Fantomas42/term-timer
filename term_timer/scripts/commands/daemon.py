@@ -1,6 +1,8 @@
 """Daemon command: start it, stop it, know how it is."""
 import asyncio
+import time
 from argparse import Namespace
+from functools import partial
 from typing import Final
 
 from term_timer.client.connection import DaemonClient
@@ -8,9 +10,11 @@ from term_timer.client.connection import DaemonGoneError
 from term_timer.client.connection import DaemonUnreachableError
 from term_timer.client.launcher import DaemonLauncher
 from term_timer.client.launcher import LaunchError
-from term_timer.interface.console import console
-from term_timer.interface.daemon import DaemonReporter
-from term_timer.interface.daemon import daemon_line
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.daemon import DaemonView
+from term_timer.interface.screens.daemon import draw_daemon
+from term_timer.interface.screens.daemon import plain_daemon
+from term_timer.interface.screens.notice import notice
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import ProtocolError
 
@@ -33,7 +37,7 @@ async def show_status(launcher: DaemonLauncher) -> int:
     try:
         await client.open()
     except DaemonUnreachableError:
-        console.print(daemon_line('No daemon is running.', running=False))
+        SCREEN.present(*notice('none', 'No daemon is running.'))
         return NOT_RUNNING
 
     status = await client.request('daemon.status')
@@ -43,9 +47,10 @@ async def show_status(launcher: DaemonLauncher) -> int:
     status['clients'] = [
         other for other in status['clients'] if other['cid'] != client.cid
     ]
-    console.print(DaemonReporter(
-        status, managed=launcher.managed, outdated=outdated,
-    ).panel)
+    view = DaemonView(
+        status, managed=launcher.managed, outdated=outdated, now=time.time(),
+    )
+    SCREEN.present(partial(draw_daemon, view), partial(plain_daemon, view))
 
     return 0
 
@@ -66,10 +71,11 @@ async def reload(launcher: DaemonLauncher) -> int:
     ) as client:
         changed = (await client.request('daemon.reload'))['changed']
 
-    if changed:
-        console.print(f'🔄 Changed: { ", ".join(changed) }.', markup=False)
-    else:
-        console.print('🔄 Nothing changed.')
+    SCREEN.present(*notice(
+        'good',
+        f'Changed: { ", ".join(changed) }.' if changed
+        else 'Nothing changed.',
+    ))
 
     return 0
 
@@ -109,7 +115,7 @@ async def run_action(
     else:
         message = 'No daemon was running, started one.'
 
-    console.print(daemon_line(message, running=action != 'stop'))
+    SCREEN.present(*notice('none' if action == 'stop' else 'good', message))
 
     return 0
 
@@ -138,8 +144,8 @@ def daemon(
         hint = (
             ', --force ends them' if error.code == ErrorCode.BUSY else ''
         )
-        console.print(f'😱 { error }{ hint }.', style='warning', markup=False)
+        SCREEN.present(*notice('bad', f'{ error }{ hint }.'))
     except (LaunchError, DaemonUnreachableError, DaemonGoneError) as error:
-        console.print(f'😱 { error }.', style='warning', markup=False)
+        SCREEN.present(*notice('bad', f'{ error }.'))
 
     return 1

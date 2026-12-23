@@ -5,13 +5,14 @@ from rich.text import Text
 
 from term_timer.interface.design.bricks.message import MessageKind
 from term_timer.interface.design.bricks.message import message
+from term_timer.interface.design.bricks.text import hold
 from term_timer.interface.design.bricks.text import paint
 from term_timer.interface.design.plain import plain
 from term_timer.interface.design.theme import TerminalTheme
 
 
 def notice(
-        kind: MessageKind, sentence: str,
+        kind: MessageKind, sentence: str, command: str = '',
 ) -> tuple[
     Callable[[TerminalTheme, int], list[Text]], Callable[[], list[str]],
 ]:
@@ -21,15 +22,20 @@ def notice(
     Args:
         kind: What the light tells.
         sentence: The sentence, written as it is.
+        command: The command helping with it.
 
     Returns:
         What the door presents: the drawing, and the plain text.
 
     """
     def draw(theme: TerminalTheme, width: int) -> list[Text]:
-        return message(theme, kind, paint(theme, (sentence, 'text')), width)
+        content = paint(theme, (sentence, 'text'))
+        if command:
+            content = paint(theme, content, ' ', (hold(command), 'link'))
 
-    return draw, lambda: [plain(sentence)]
+        return message(theme, kind, content, width)
+
+    return draw, lambda: [plain(f'{ sentence } { command }')]
 
 
 def parting() -> tuple[

@@ -1,14 +1,18 @@
 """What is shown of the attempts made on one scramble."""
 from argparse import Namespace
 from collections.abc import Iterable
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from term_timer.aggregator import SolvesDoctorAggregator
 from term_timer.formatter import format_time
+from term_timer.formatter import plural
 from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
-from term_timer.interface.doctor import DoctorReporter
+from term_timer.interface.screens.doctor import DoctorView
+from term_timer.interface.screens.doctor import draw_doctor
+from term_timer.interface.screens.doctor import plain_doctor
 from term_timer.interface.screens.notice import notice
 from term_timer.interface.screens.notice import parting
 from term_timer.interface.stats import SolveStatisticsReporter
@@ -98,12 +102,13 @@ def print_scramble_doctor(options: Namespace, stack: list[Solve]) -> None:
     if not total:
         return
 
-    plural = 's' if total > 1 else ''
-    reporter = DoctorReporter(aggregator.results)
-    console.print(
-        reporter.report(
-            subject=f'{ total } attempt{ plural } on this scramble',
-        ),
+    view = DoctorView(
+        aggregator.results, options.cube,
+        f'{ plural(total, "attempt") } on this scramble',
+    )
+    SCREEN.present(*parting())
+    SCREEN.present(
+        partial(draw_doctor, view), partial(plain_doctor, 'doctor', view),
     )
 
 

@@ -17,18 +17,17 @@ from unittest.mock import AsyncMock
 from unittest.mock import patch
 
 from rich.console import Console
-from rich.theme import Theme
 
 from term_timer.client.connection import DaemonClient
 from term_timer.client.launcher import DaemonLauncher
 from term_timer.client.launcher import LaunchError
 from term_timer.config import DEFAULT_CONFIG
-from term_timer.interface.console import theme
+from term_timer.interface.design.screen import Screen
 from term_timer.protocol.discovery import DaemonLock
 from term_timer.protocol.discovery import read_address
 from term_timer.scripts.commands import daemon as command
 
-ACTION = 'term_timer.scripts.commands.daemon.console'
+ACTION = 'term_timer.scripts.commands.daemon.SCREEN'
 
 
 class LauncherTestCase(unittest.TestCase):
@@ -65,7 +64,7 @@ class LauncherTestCase(unittest.TestCase):
 
         """
         output = io.StringIO()
-        with patch(ACTION, Console(file=output, width=200, theme=Theme(theme))):
+        with patch(ACTION, Screen(Console(file=output))):
             code = command.daemon(
                 Namespace(action=action, force=force), self.launcher,
             )
@@ -91,9 +90,9 @@ class TestProcess(LauncherTestCase):
 
         code, output = self.daemon('status')
         self.assertEqual(code, 0)
-        self.assertIn(f'pid { first and first.pid }', output)
-        self.assertIn('started by a client', output)
-        self.assertNotIn('older', output)
+        self.assertRegex(output, rf'Pid +{ first and first.pid }\n')
+        self.assertRegex(output, r'Run by +a client\n')
+        self.assertRegex(output, r'Outdated +no\n')
 
         self.assertIn('Nothing changed', self.daemon('reload')[1])
         file = self.home / 'config.toml'
@@ -129,7 +128,7 @@ class TestProcess(LauncherTestCase):
             code, output = self.daemon(action)
             self.assertEqual(code, 1)
             self.assertIn('--force', output)
-        self.assertRegex(self.daemon('status')[1], r'default +SOLVE')
+        self.assertRegex(self.daemon('status')[1], r'default +solve')
         self.assertEqual(self.daemon('stop', force=True)[0], 0)
 
     def test_several_clients_at_once(self) -> None:

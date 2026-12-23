@@ -4,9 +4,6 @@
 ["banner.py"]
 write = 1
 
-["client/consultation.py"]
-write = 1
-
 ["client/drill.py"]
 write = 4
 
@@ -14,7 +11,7 @@ write = 4
 write = 1
 
 ["client/review.py"]
-write = 3
+write = 2
 
 ["client/routine.py"]
 write = 4
@@ -24,9 +21,6 @@ write = 5
 
 ["client/solve.py"]
 write = 2
-
-["client/summary.py"]
-write = 1
 
 ["client/train.py"]
 write = 4
@@ -39,12 +33,6 @@ write = 4
 
 ["interface/console.py"]
 write = 1
-
-["interface/daemon.py"]
-import = 2
-
-["interface/doctor.py"]
-style = 1
 
 ["interface/inspection.py"]
 write = 2
@@ -75,9 +63,6 @@ write = 11
 ["manage.py"]
 write = 14
 
-["scripts/commands/daemon.py"]
-write = 7
-
 ["scripts/commands/daily.py"]
 write = 4
 
@@ -92,9 +77,6 @@ write = 6
 
 ["scripts/commands/timer.py"]
 write = 2
-
-["scripts/commands/tools.py"]
-write = 6
 
 ["scripts/timer.py"]
 write = 1

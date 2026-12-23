@@ -9,7 +9,6 @@ import logging
 from collections.abc import Awaitable
 from collections.abc import Callable
 from types import TracebackType
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import Self
@@ -19,11 +18,9 @@ from term_timer.client.connection import DaemonGoneError
 from term_timer.client.connection import DaemonUnreachableError
 from term_timer.client.launcher import DaemonLauncher
 from term_timer.client.launcher import LaunchError
-from term_timer.interface.console import console
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.notice import notice
 from term_timer.protocol.frames import ProtocolError
-
-if TYPE_CHECKING:
-    from rich.console import Console
 
 logger = logging.getLogger(__name__)
 
@@ -117,18 +114,15 @@ class Consultation:
     """A few questions to the daemon, then goodbye."""
 
     def __init__(self, name: str,
-                 launcher: DaemonLauncher | None = None,
-                 notices: 'Console' = console) -> None:
+                 launcher: DaemonLauncher | None = None) -> None:
         """
         Prepare to ask.
 
         Args:
             name: What is asking, for the others.
             launcher: What starts the daemon.
-            notices: Where to say that the daemon is outdated.
 
         """
-        self.notices = notices
         self.name = name
         self.launcher = launcher or DaemonLauncher()
         self.daemon = DaemonClient(name, home=self.launcher.home)
@@ -224,10 +218,12 @@ class Consultation:
         """
         await self.reach()
         if self.daemon.outdated:
-            self.notices.print(
-                '😴 The daemon runs an older code: '
-                '[b]term-timer daemon restart[/b]',
-                style='caution',
+            SCREEN.present(
+                *notice(
+                    'caution', 'The daemon runs an older code:',
+                    'term-timer daemon restart',
+                ),
+                aside=True,
             )
 
         return self

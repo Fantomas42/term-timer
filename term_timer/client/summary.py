@@ -1,10 +1,15 @@
 """What is said of a session once it is over."""
 from argparse import Namespace
+from functools import partial
 
 from term_timer.aggregator import SolvesDoctorAggregator
 from term_timer.constants import DOCTOR_SESSION_BASELINE_MIN
-from term_timer.interface.console import console
-from term_timer.interface.doctor import DoctorReporter
+from term_timer.formatter import plural
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.doctor import DoctorView
+from term_timer.interface.screens.doctor import draw_doctor
+from term_timer.interface.screens.doctor import plain_doctor
+from term_timer.interface.screens.notice import parting
 from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
 
@@ -46,8 +51,15 @@ def print_session_doctor(
             method_name, previous_window,
         ).results
 
-    reporter = DoctorReporter(aggregator.results)
-    console.print(reporter.report(previous))
+    view = DoctorView(
+        aggregator.results, analysable_done[0].cube_size,
+        f'last { plural(aggregator.results["total"], "solve") }',
+        previous=previous,
+    )
+    SCREEN.present(*parting())
+    SCREEN.present(
+        partial(draw_doctor, view), partial(plain_doctor, 'doctor', view),
+    )
 
 
 def print_step_summary(

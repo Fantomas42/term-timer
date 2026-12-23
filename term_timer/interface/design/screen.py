@@ -1004,26 +1004,32 @@ class Screen:
             elif self.hidden:
                 self.command(CURSOR_OFF)
 
-    def show(self, lines: Iterable[Content]) -> None:
+    def show(
+            self, lines: Iterable[Content], *, aside: bool = False,
+    ) -> None:
         """
         Write lines, the terminal folding none of them.
 
         Args:
             lines: Lines of the bricks, or of the plain text.
+            aside: Whether they go to the error output.
 
         """
+        console = self.notices if aside else self.console
         texts = [
             Text(line) if isinstance(line, str) else line for line in lines
         ]
         with self.lock:
             self.erase()
             if texts:
-                self.console.print(Text('\n').join(texts), soft_wrap=True)
+                console.print(Text('\n').join(texts), soft_wrap=True)
 
     def present(
             self,
             draw: Callable[[TerminalTheme, int], Iterable[Content]],
             plain: Callable[[], Iterable[Content]],
+            *,
+            aside: bool = False,
     ) -> None:
         """
         Show a screen, or the same data as plain text when redirected.
@@ -1031,10 +1037,15 @@ class Screen:
         Args:
             draw: The screen, for a theme and a width.
             plain: The plain text, which has no width.
+            aside: Whether it goes to the error output, as what is told
+                besides the answer and would spoil a file.
 
         """
+        drawing = self.notices.is_terminal if aside else self.drawing
+        width = self.notices.width if aside else self.width
         self.show(
-            draw(current_theme(), self.width) if self.drawing else plain(),
+            draw(current_theme(), width) if drawing else plain(),
+            aside=aside,
         )
 
     @contextmanager

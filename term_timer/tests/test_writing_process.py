@@ -257,7 +257,8 @@ class TestCommands(WritingTestCase):
         result = self.run_command('edit', '2', '-f', 'DNF', '-y')
 
         self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout.count('term-timer daemon restart'), 2)
+        for output in (result.stdout, result.stderr):
+            self.assertEqual(output.count('term-timer daemon restart'), 1)
         self.assertNotIn('updated', result.stdout)
         self.assertEqual(self.path.read_text('utf-8'), self.before)
 
