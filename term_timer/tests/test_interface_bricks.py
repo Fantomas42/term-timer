@@ -13,6 +13,7 @@ from rich.style import Style
 from rich.text import Text
 
 from term_timer.interface.design.__main__ import main
+from term_timer.interface.design.bricks.beside import beside
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.frame import living_frame
@@ -33,6 +34,7 @@ from term_timer.interface.design.bricks.text import align
 from term_timer.interface.design.bricks.text import cut
 from term_timer.interface.design.bricks.text import flow
 from term_timer.interface.design.bricks.text import hold
+from term_timer.interface.design.bricks.text import linked
 from term_timer.interface.design.bricks.text import markup
 from term_timer.interface.design.bricks.text import named_style
 from term_timer.interface.design.bricks.text import paint
@@ -133,8 +135,33 @@ class BrickTestCase(unittest.TestCase):
                 self.assertLessEqual(expected, found, (content[:20], width))
 
 
+class TestBeside(BrickTestCase):
+    """Blocks sharing a width."""
+
+    def test_layouts(self) -> None:
+        """Side by side when they fit, one under the other otherwise."""
+        first, second = [Text('ab'), Text('c')], [Text('xyz')] * 3
+        self.assertEqual(
+            plain(beside([first, [], second], 7, gap=2)),
+            ['ab  xyz', 'c   xyz', '    xyz'],
+        )
+        self.assertEqual(
+            plain(beside([first, second], 6, gap=2)),
+            ['ab', 'c', '', 'xyz', 'xyz', 'xyz'],
+        )
+        self.assertEqual(beside([[], []], 50), [])
+
+
 class TestText(BrickTestCase):
     """Colouring, cutting, folding and aligning."""
+
+    def test_linked(self) -> None:
+        """A link keeps its page and its colour, even folded."""
+        url = 'http://localhost/a%5Db/'
+        for line in wrap(linked(THEME, 'first second', url), 6):
+            style = style_of(line, line.plain)
+            self.assertEqual(style.link, url)
+            self.assertEqual(style.color, THEME.style('link').color)
 
     def test_wrap(self) -> None:
         """Nothing is lost, whatever the width, down to one character."""

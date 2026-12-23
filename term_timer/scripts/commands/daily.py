@@ -11,9 +11,9 @@ from term_timer.client.review import print_scramble_details
 from term_timer.client.review import print_scramble_review
 from term_timer.client.review import read_attempts
 from term_timer.constants import DAILY_DIRECTORY
+from term_timer.formatter import cube_name
 from term_timer.interface.console import console
 from term_timer.interface.stats import DailySummaryReporter
-from term_timer.interface.stats import cube_name
 from term_timer.protocol.frames import Kind
 
 

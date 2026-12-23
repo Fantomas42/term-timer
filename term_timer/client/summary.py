@@ -51,24 +51,26 @@ def print_session_doctor(
 
 
 def print_step_summary(
-        options: Namespace, stack_done: list[Solve],
+        options: Namespace, name: str, stack_done: list[Solve],
 ) -> None:
     """
     Print the statistics of the step of a routine, when it wants them.
 
     Args:
         options: The options of the step.
+        name: The session.
         stack_done: Solves of the step.
 
     """
     if options.show_stats and len(stack_done) > 1:
         SolveStatisticsReporter(options.cube, stack_done).print_summary(
-            'Session ',
+            'Current round', name,
         )
 
 
 def print_session_summary(
         options: Namespace,
+        name: str,
         stack_done: list[Solve],
         history: list[Solve],
 ) -> None:
@@ -77,6 +79,7 @@ def print_session_summary(
 
     Args:
         options: The command line.
+        name: The session.
         stack_done: Solves of the round that just ended.
         history: Solves of the session preceding the round, none when
             the daemon cannot tell them.
@@ -85,12 +88,12 @@ def print_session_summary(
     if history:
         SolveStatisticsReporter(
             options.cube, [*history, *stack_done],
-        ).print_summary('Session ')
+        ).print_summary('Session', name)
 
     if len(stack_done) > 1:
         SolveStatisticsReporter(options.cube, stack_done).print_summary(
-            'Free Play ' if options.free_play else 'Current ',
-            'round',
+            'Free play round' if options.free_play else 'Current round',
+            name,
         )
 
     if options.show_doctor:

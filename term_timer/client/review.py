@@ -133,7 +133,7 @@ def print_scramble_review(
     console.print(f'[title]{ title }[/title]')
 
     stats = SolveStatisticsReporter(options.cube, stack)
-    stats.print_summary('Solves ')
+    stats.print_summary('Statistics', 'one scramble')
     console.print()
     stats.attempts_listing()
 

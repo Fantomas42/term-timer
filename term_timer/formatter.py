@@ -63,6 +63,51 @@ def compute_padding(max_value: float) -> int:
     return padding
 
 
+def cube_name(size: int) -> str:
+    """
+    Name a cube.
+
+    Args:
+        size: Its size.
+
+    Returns:
+        ``3x3x3`` for a size of 3.
+
+    """
+    return f'{ size }x{ size }x{ size }'
+
+
+def local_date(timestamp: int) -> str:
+    """
+    Spell a date for the one reading it.
+
+    Args:
+        timestamp: Epoch seconds.
+
+    Returns:
+        The day and the minute, on the clock of the machine.
+
+    """
+    return datetime.fromtimestamp(timestamp).astimezone().strftime(
+        '%Y-%m-%d %H:%M',
+    )
+
+
+def plural(count: int, noun: str) -> str:
+    """
+    Count things.
+
+    Args:
+        count: How many there are.
+        noun: What one of them is called.
+
+    Returns:
+        ``1 solve``, ``2 solves``.
+
+    """
+    return f'{ count } { noun }{ "" if count == 1 else "s" }'
+
+
 def format_float(value: float, precision: int = 2) -> str:
     """
     Format float value with specified precision, removing trailing zeros.

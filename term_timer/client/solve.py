@@ -1315,12 +1315,14 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
     async def summarize(self) -> None:
         """Say what the session was worth."""
         await self.screen.wipe()
+        # A free play belongs to no session
+        name = '' if self.options.free_play else self.info.get('name', '')
         if self.chained:
-            print_step_summary(self.options, self.solves)
+            print_step_summary(self.options, name, self.solves)
             return
 
         print_session_summary(
-            self.options, self.solves, await self.earlier_solves(),
+            self.options, name, self.solves, await self.earlier_solves(),
         )
 
     async def earlier_solves(self) -> list[Solve]:

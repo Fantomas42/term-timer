@@ -231,7 +231,7 @@ class TestSolve(SolveTestCase):
             }] * 2,
         )
         self.assertIn('Duration #2: 00:00.300', screen)
-        self.assertIn('Current Total : 2', screen)
+        self.assertIn('Current round 3x3x3', screen)
         self.assertNotIn('older code', screen)
 
     def test_inspection_on_a_cube(self) -> None:
@@ -274,7 +274,7 @@ class TestSolve(SolveTestCase):
         self.stop(terminal, 1202)
         terminal.press('q')
         screen = terminal.wait('Session duration')
-        self.assertIn('Session Total : 1202', screen)
+        self.assertIn('default · 1202 solves', screen)
         self.end(terminal)
 
     def test_scrambles_of_a_file(self) -> None:
@@ -495,7 +495,7 @@ class TestLostDaemon(SolveTestCase):
         self.assertNotEqual(self.address.pid, former)
         terminal.press('d')
         screen = terminal.wait('Session duration')
-        self.assertIn('Current Total : 1/2', screen)
+        self.assertIn('default · 1/2 solves', screen)
         self.end(terminal)
         self.assertEqual(self.flags, ['', 'DNF'])
 

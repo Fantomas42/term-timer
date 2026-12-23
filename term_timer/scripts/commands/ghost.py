@@ -11,10 +11,10 @@ from term_timer.client.review import print_scramble_details
 from term_timer.client.review import print_scramble_review
 from term_timer.client.review import read_attempts
 from term_timer.constants import GHOSTS_DIRECTORY
+from term_timer.formatter import cube_name
 from term_timer.formatter import format_time
 from term_timer.formatter import sanitize_markup_text
 from term_timer.interface.console import console
-from term_timer.interface.stats import cube_name
 from term_timer.protocol.frames import ErrorCode
 
 KEY_SHORT: Final[int] = 8

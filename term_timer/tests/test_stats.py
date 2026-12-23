@@ -354,135 +354,6 @@ class TestStatistics(unittest.TestCase):
         self.assertEqual(stats.total_time, 100 * SECOND)
 
 
-class TestStatisticsPrintSummaryReporter(unittest.TestCase):
-    """Tests for SolveStatisticsReporter print_summary method."""
-
-    def setUp(self) -> None:
-        """Set up test cases with sample solves."""
-        self.solves = [
-            Solve(1000000000000, 1010000000000, 'F R U', ''),  # 10 seconds
-            Solve(2000000000000, 2015000000000, 'R U F', ''),  # 15 seconds
-            Solve(3000000000000, 3020000000000, 'U F R', ''),  # 20 seconds
-            Solve(4000000000000, 4030000000000, 'F U R', ''),  # 30 seconds
-            Solve(5000000000000, 5025000000000, 'R F U', ''),  # 25 seconds
-        ]
-        self.puzzle = 3
-
-    def test_print_summary(self) -> None:
-        """Test the print_summary method which prints statistics."""
-        stats = SolveStatisticsReporter(self.puzzle, self.solves)
-
-        with patch('term_timer.interface.console.console.print') as mock_print:
-            stats.print_summary('Test ')
-
-            # Verify that console.print was called multiple times
-            self.assertTrue(mock_print.call_count > 5)
-
-    def test_print_summary_total_without_dnf(self) -> None:
-        """Total line shows the plain count when there is no DNF."""
-        stats = SolveStatisticsReporter(self.puzzle, self.solves)
-
-        with patch('term_timer.interface.console.console.print') as mock_print:
-            stats.print_summary()
-
-        total_line = mock_print.call_args_list[0][0]
-        self.assertIn('[result]5[/result]', total_line)
-
-    def test_print_summary_total_with_dnf(self) -> None:
-        """Total line shows completed/total when DNFs are present."""
-        solves = [
-            *self.solves,
-            Solve(6000000000000, 6020000000000, 'U R F', DNF),
-        ]
-        stats = SolveStatisticsReporter(self.puzzle, solves)
-
-        with patch('term_timer.interface.console.console.print') as mock_print:
-            stats.print_summary()
-
-        total_line = mock_print.call_args_list[0][0]
-        self.assertIn('[result]5/6[/result]', total_line)
-
-
-class TestStatisticsPrintSummaryDispersion(unittest.TestCase):
-    """Mean, median and stdev are dropped below two valid times."""
-
-    LABELS = ('Mean', 'Median', 'Stdev')
-
-    def printed_labels(self, solves: list[Solve]) -> set[str]:
-        """
-        Collect the summary labels printed for a stack of solves.
-
-        Args:
-            solves: The stack to report on.
-
-        Returns:
-            The set of labels found in the printed lines.
-
-        """
-        stats = SolveStatisticsReporter(3, solves)
-
-        with patch('term_timer.interface.console.console.print') as mock_print:
-            stats.print_summary()
-
-        lines = [
-            ' '.join(str(arg) for arg in call[0])
-            for call in mock_print.call_args_list
-        ]
-
-        return {
-            label
-            for label in ('Total', 'Time', *self.LABELS)
-            if any(f'{ label } ' in line or f'{ label }:' in line
-                   for line in lines)
-        }
-
-    def test_single_solve_hides_dispersion(self) -> None:
-        """A lone solve prints neither mean, median nor stdev."""
-        labels = self.printed_labels(
-            [Solve(1000000000000, 10 * SECOND, 'F R U', '')],
-        )
-
-        self.assertEqual(labels, {'Total', 'Time'})
-
-    def test_single_valid_solve_with_dnf_hides_dispersion(self) -> None:
-        """A DNF does not make the dispersion of one time meaningful."""
-        labels = self.printed_labels([
-            Solve(1000000000000, 10 * SECOND, 'F R U', ''),
-            Solve(2000000000000, 12 * SECOND, 'R U F', DNF),
-        ])
-
-        self.assertEqual(labels, {'Total', 'Time'})
-
-    def test_two_valid_solves_show_dispersion(self) -> None:
-        """Two valid times bring mean, median and stdev back."""
-        labels = self.printed_labels([
-            Solve(1000000000000, 10 * SECOND, 'F R U', ''),
-            Solve(2000000000000, 12 * SECOND, 'R U F', ''),
-        ])
-
-        self.assertEqual(labels, {'Total', 'Time', *self.LABELS})
-
-    def test_identical_times_show_zero_stdev(self) -> None:
-        """A real zero dispersion is a time, never a DNF."""
-        solves = [
-            Solve((i + 1) * 1000000000000, 10 * SECOND, 'F R U', '')
-            for i in range(3)
-        ]
-        stats = SolveStatisticsReporter(3, solves)
-
-        with patch('term_timer.interface.console.console.print') as mock_print:
-            stats.print_summary()
-
-        stdev_line = next(
-            ' '.join(str(arg) for arg in call[0])
-            for call in mock_print.call_args_list
-            if 'Stdev' in ' '.join(str(arg) for arg in call[0])
-        )
-
-        self.assertIn('00:00.000', stdev_line)
-        self.assertNotIn(DNF, stdev_line)
-
-
 class TestSolveStatisticsReporterListing(unittest.TestCase):
     """Tests for SolveStatisticsReporter listing method."""
 
@@ -816,30 +687,6 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
             Solve(1600000003, 30 * SECOND, 'F U R', ''),
             Solve(1600000004, 25 * SECOND, 'R F U', ''),
         ]
-
-    def test_print_summary_many_solves_shows_ao12_ao100_ao1000(self) -> None:
-        """Test print_summary with enough solves to show ao12, ao100, ao1000."""
-        # Create enough solves to trigger ao12, ao100, ao1000 display
-        many_solves = []
-        for i in range(1001):  # 1001 solves
-            solve = Solve(i * 1000000000, (10 + i % 20) * SECOND, 'F R U', '')
-            many_solves.append(solve)
-
-        reporter = SolveStatisticsReporter(3, many_solves)
-
-        with patch('term_timer.interface.console.console.print') as mock_print:
-            reporter.print_summary()
-
-            call_args = [str(call) for call in mock_print.call_args_list]
-
-            # Should show ao12, ao100, ao1000 (lines 306, 314, 322)
-            ao12_found = any('Ao12' in call for call in call_args)
-            ao100_found = any('Ao100' in call for call in call_args)
-            ao1000_found = any('Ao1000' in call for call in call_args)
-
-            self.assertTrue(ao12_found)
-            self.assertTrue(ao100_found)
-            self.assertTrue(ao1000_found)
 
     def test_listing_advanced_solve_links(self) -> None:
         """Test listing with advanced solves showing links."""
@@ -1882,28 +1729,6 @@ class TestTargetToBeatBestAo(unittest.TestCase):
                 stats.target_to_beat_best_ao(limit),
                 brute_target(times, limit, cap),
             )
-
-
-class TestStatisticsPrinterIndex(unittest.TestCase):
-    """The table of the sessions."""
-
-    def test_stored_markup(self) -> None:
-        """A session name carries no terminal sequence nor tag."""
-        hostile = 'a\x1b]52;c;SGk=\x1b\\ [/bold] [link=x]y[/link]'
-        output = io.StringIO()
-        recorder = RichConsole(
-            file=output, record=True, force_terminal=True, width=200,
-            highlighter=None, theme=Theme(console_theme),
-        )
-
-        with patch('term_timer.interface.stats.console', recorder):
-            StatisticsPrinter.index([{
-                'cube_size': 3, 'name': hostile, 'total': 1, 'advanced': 0,
-                'last': 1700000000, 'best': 10 * SECOND,
-            }])
-
-        self.assertNotIn('\x1b]52', output.getvalue())
-        self.assertIn('[/bold]', recorder.export_text())
 
 
 class TestListingFilters(unittest.TestCase):

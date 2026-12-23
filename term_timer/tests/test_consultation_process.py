@@ -58,7 +58,7 @@ class TestConsultation(ProcessTestCase):
         """The daemon is started, once for all the commands."""
         first = self.open_terminal('stats')
         self.assertEqual(first.leave(), 0)
-        self.assertIn('Global Total : 3', first.text)
+        self.assertIn('all sessions · 3 solves', first.text)
         pid = self.address.pid
 
         second = self.open_terminal('list')
@@ -75,7 +75,7 @@ class TestConsultation(ProcessTestCase):
         os.kill(pid, signal.SIGKILL)
 
         self.assertEqual(terminal.leave(), 0)
-        self.assertIn('Global Total : 3', terminal.text)
+        self.assertIn('session stuck · 3 solves', terminal.text)
         self.assertNotEqual(self.address.pid, pid)
 
     def test_daemon_stopped(self) -> None:
@@ -111,4 +111,4 @@ class TestConsultation(ProcessTestCase):
 
         self.assertEqual(terminal.leave(), 0)
         self.assertIn('term-timer daemon restart', terminal.text)
-        self.assertIn('Cube 3x3x3', terminal.text)
+        self.assertIn('Sessions 3x3x3', terminal.text)

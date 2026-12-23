@@ -21,7 +21,7 @@ from term_timer.constants import GHOST_EMOJI
 from term_timer.constants import GHOSTS_DIRECTORY
 from term_timer.engine.race import join_reference
 from term_timer.exceptions import ReplayError
-from term_timer.interface.stats import cube_name
+from term_timer.formatter import cube_name
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError

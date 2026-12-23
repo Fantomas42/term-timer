@@ -16,6 +16,7 @@ from term_timer.browse.panels.solves import SolvesPanel
 from term_timer.in_out import load_all_solves
 from term_timer.in_out import load_solves
 from term_timer.interface.console import theme as console_theme
+from term_timer.interface.screens.sessions import plain_sessions
 from term_timer.interface.stats import StatisticsPrinter
 from term_timer.tests.test_server_solve import SCRAMBLE
 from term_timer.tests.test_server_solve import SECOND
@@ -67,14 +68,13 @@ class TestTerminalNames(SessionNamesTestCase):
 
     def test_index(self) -> None:
         """Each row starts with the name of the file."""
-        StatisticsPrinter.index([
-            {'cube_size': 3, 'name': name, 'total': 1, 'advanced': 0,
-             'last': 1700000000, 'best': 10 * SECOND}
-            for name in ('default', *NAMES)
-        ])
         rows = [
-            line.split()[0]
-            for line in self.recorder.export_text().splitlines()
+            line.split()[1]
+            for line in plain_sessions([
+                {'cube_size': 3, 'name': name, 'total': 1, 'advanced': 0,
+                 'last': 1700000000, 'best': 10 * SECOND}
+                for name in ('default', *NAMES)
+            ])
             if '00:10' in line
         ]
         self.assertEqual(rows, ['default', *NAMES])

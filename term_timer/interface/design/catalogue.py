@@ -17,6 +17,7 @@ from rich.text import Text
 from term_timer.interface.design.bricks.bar import Split
 from term_timer.interface.design.bricks.bar import progress
 from term_timer.interface.design.bricks.bar import step_bar
+from term_timer.interface.design.bricks.beside import beside
 from term_timer.interface.design.bricks.cube import CUBE_LOOK
 from term_timer.interface.design.bricks.cube import cube
 from term_timer.interface.design.bricks.curve import Series
@@ -308,6 +309,37 @@ def draw_table(theme: TerminalTheme, width: int) -> list[Text]:
         ),
         *frame(theme, paint(theme, ('Solves', 'bold text')), solves, width),
     ]
+
+
+def draw_beside(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show two tables sharing the width, or not.
+
+    Returns:
+        The lines.
+
+    """
+    return beside(
+        [
+            table(
+                theme, [Column('Average'), Column('Best', right=True)],
+                [['Ao5', '00:21.432'], ['Ao12', '00:26.608']], width,
+            ),
+            table(
+                theme,
+                [
+                    Column('Extreme'), Column('Single', right=True),
+                    Column('Of three', right=True), Column('Gap', right=True),
+                ],
+                [
+                    ['Best', '00:04.490', '00:09.198', '+4.71'],
+                    ['Worst', '01:12.121', '01:08.593', '-3.53'],
+                ],
+                width,
+            ),
+        ],
+        width,
+    )
 
 
 def draw_row(theme: TerminalTheme, width: int) -> list[Text]:
@@ -610,6 +642,11 @@ SPECIMENS: Final = (
         'When room is short, the gaps are tightened, the least useful column'
         ' leaves, a free text is folded in its column.',
         draw_table,
+    ),
+    Specimen(
+        'Beside',
+        'Blocks sharing the width, one under the other without room.',
+        draw_beside,
     ),
     Specimen(
         'Row',

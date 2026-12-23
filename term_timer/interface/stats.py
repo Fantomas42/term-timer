@@ -6,8 +6,8 @@ Everything here draws and nothing computes: the figures come from
 """
 from bisect import bisect_right
 from datetime import date
-from datetime import datetime
 from datetime import timedelta
+from functools import partial
 from typing import TYPE_CHECKING
 from typing import cast
 
@@ -23,8 +23,6 @@ from term_timer.annotations import CaseReport
 from term_timer.annotations import CfopReport
 from term_timer.annotations import GraphReport
 from term_timer.annotations import ListingReport
-from term_timer.annotations import SessionReport
-from term_timer.annotations import SummaryReport
 from term_timer.config import STATS_GRAPH_SERIES
 from term_timer.config import STATS_SOLVE_METRICS
 from term_timer.constants import DAILY_DAYS_LISTED
@@ -41,14 +39,11 @@ from term_timer.constants import PUNCHCARD_CELL
 from term_timer.constants import PUNCHCARD_STYLES
 from term_timer.constants import PUNCHCARD_WEEKS
 from term_timer.constants import SECOND
-from term_timer.constants import STEP_BAR
 from term_timer.constants import WEEK_DAYS
 from term_timer.formatter import compute_padding
-from term_timer.formatter import format_delta
+from term_timer.formatter import cube_name
 from term_timer.formatter import format_duration
-from term_timer.formatter import format_edge
 from term_timer.formatter import format_flag
-from term_timer.formatter import format_float
 from term_timer.formatter import format_fluency
 from term_timer.formatter import format_fsrs_due
 from term_timer.formatter import format_fsrs_state
@@ -59,9 +54,12 @@ from term_timer.formatter import format_summary_row
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.formatter import format_term_timer_session_url
 from term_timer.formatter import format_time
+from term_timer.formatter import local_date
 from term_timer.formatter import sanitize_markup_text
 from term_timer.interface.console import console
-from term_timer.interface.series import SeriesReporter
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.stats import draw_stats
+from term_timer.interface.screens.stats import plain_stats
 from term_timer.printer import print_cube_scrambled
 from term_timer.solve import Solve
 from term_timer.stats import DailySummary
@@ -74,36 +72,6 @@ if TYPE_CHECKING:
     from term_timer.methods.base import Analyser
 
 
-def cube_name(size: int) -> str:
-    """
-    Name a cube.
-
-    Args:
-        size: Its size.
-
-    Returns:
-        ``3x3x3`` for a size of 3.
-
-    """
-    return f'{ size }x{ size }x{ size }'
-
-
-def local_date(timestamp: int) -> str:
-    """
-    Spell a date for the one reading it.
-
-    Args:
-        timestamp: Epoch seconds.
-
-    Returns:
-        The day and the minute, on the clock of the machine.
-
-    """
-    return datetime.fromtimestamp(timestamp).astimezone().strftime(
-        '%Y-%m-%d %H:%M',
-    )
-
-
 class StatisticsPrinter:
     """
     Draws the reports of ``term_timer.stats``.
@@ -111,147 +79,6 @@ class StatisticsPrinter:
     A report may come from the daemon: nothing here needs the solves it
     was made of.
     """
-
-    @staticmethod
-    def summary(
-            report: SummaryReport,
-            prefix: str = '',
-            style: str = 'stats',
-            *,
-            show_title: bool = False,
-    ) -> None:
-        """
-        Display comprehensive statistics summary to the console.
-
-        Shows total solves, timing statistics, averages, and distribution
-        histogram formatted for terminal output.
-
-        Mean, median and standard deviation are dropped below two valid
-        times: they only repeat the total time of a lone solve.
-
-        Args:
-            report: The figures.
-            prefix: String to prepend to each line for indentation.
-            style: Rich console style name for formatting labels.
-            show_title: Whether to display the cube name title.
-
-        """
-        if show_title:
-            console.print(
-                '[title]Statistics for '
-                f'{ cube_name(report["cube_size"]) }[/title]',
-            )
-
-        total = report['total']
-        dnf_count = report['dnf']
-        total_display = (
-            f'{ total - dnf_count }/{ total }'
-            if dnf_count
-            else str(total)
-        )
-        console.print(
-            f'[{ style }]{ prefix }Total :[/{ style }]',
-            f'[result]{ total_display }[/result]',
-        )
-        console.print(
-            f'[{ style }]{ prefix }Time  :[/{ style }]',
-            f'[result]{ format_time(report["time"]) }[/result]',
-        )
-        if total - dnf_count >= 2:
-            console.print(
-                f'[{ style }]{ prefix }Mean  :[/{ style }]',
-                f'[result]{ format_time(report["mean"]) }[/result]',
-            )
-            console.print(
-                f'[{ style }]{ prefix }Median:[/{ style }]',
-                f'[result]{ format_time(report["median"]) }[/result]',
-            )
-            console.print(
-                f'[{ style }]{ prefix }Stdev :[/{ style }]',
-                f'[result]'
-                f'{ format_time(report["stdev"], allow_dnf=False) }'
-                f'[/result]',
-            )
-        if total >= 2:
-            mb3, mw3 = report['mb3'], report['mw3']
-            if mb3 is not None and mw3 is not None:
-                console.print(
-                    f'[{ style }]{ prefix }Best  :[/{ style }]',
-                    f'[green]{ format_time(report["best"]) }[/green]',
-                    f'[{ style }]MB3  :[/{ style }]',
-                    f'[result]{ format_time(mb3) }[/result]',
-                    format_delta(mb3 - report['best']),
-                )
-                console.print(
-                    f'[{ style }]{ prefix }Worst :[/{ style }]',
-                    f'[red]{ format_time(report["worst"]) }[/red]',
-                    f'[{ style }]MW3  :[/{ style }]',
-                    f'[result]{ format_time(mw3) }[/result]',
-                    format_delta(mw3 - report['worst']),
-                )
-            else:
-                console.print(
-                    f'[{ style }]{ prefix }Best  :[/{ style }]',
-                    f'[green]{ format_time(report["best"]) }[/green]',
-                )
-                console.print(
-                    f'[{ style }]{ prefix }Worst :[/{ style }]',
-                    f'[red]{ format_time(report["worst"]) }[/red]',
-                )
-        for series in report['series']:
-            kind, size = series['kind'], series['size']
-            value, best = series['value'], series['best']
-            token = f'{ kind }{ size }'
-            value_style = SeriesReporter.series_style(token)
-            label = SeriesReporter.series_label(kind, size)
-            console.print(
-                f'[{ style }]{ prefix }{ label:<6}:[/{ style }]',
-                f'[{ value_style }]{ format_time(value) }[/{ value_style }]',
-                f'[{ style }]Best :[/{ style }]',
-                f'[result]{ format_time(best) }[/result]',
-                format_delta(value - best),
-            )
-
-        if total > 1 and report['distribution']:
-            StatisticsPrinter.distribution(report, prefix, style)
-
-    @staticmethod
-    def distribution(
-            report: SummaryReport, prefix: str, style: str,
-    ) -> None:
-        """
-        Display how the times are spread, one bar per slice.
-
-        Args:
-            report: The figures.
-            prefix: String to prepend to each line for indentation.
-            style: Rich console style name for formatting labels.
-
-        """
-        rows = report['distribution']
-        max_count = compute_padding(max(row['count'] for row in rows))
-        max_edge = max(row['edge'] for row in rows)
-        decimals = 1 if any(
-            row['edge'] != int(row['edge']) for row in rows
-        ) else 0
-        total_percent = 0.0
-
-        for row in rows:
-            percent = row['count'] / report['total']
-            total_percent += percent
-            edge = format_edge(row['edge'], max_edge, decimals)
-
-            start = f'[{ style }]{ row["count"]!s:{" "}>{max_count}} '
-            start += f'([edge]{ edge }[/edge])'
-            start = start.ljust(26 + len(prefix))
-
-            console.print(
-                f'{ start }:[/{ style }]',
-                f'[bar]{ round(percent * STEP_BAR) * " " }[/bar]'
-                f'{ (STEP_BAR - round(percent * STEP_BAR)) * " " }'
-                f'[result]{ percent * 100:05.2f}%[/result]   ',
-                f'[percent]{ total_percent * 100:05.2f}%[/percent]',
-            )
 
     @staticmethod
     def graph(report: GraphReport, title: str = '') -> None:
@@ -752,70 +579,25 @@ class StatisticsPrinter:
             f'[title]Grade CFOP :[/title]{ grade_line } ({ mean:.2f})',
         )
 
-    @staticmethod
-    def index(sessions: list[SessionReport]) -> None:
-        """
-        Display a table of the sessions of each cube size.
-
-        Args:
-            sessions: The sessions, those of a cube next to each other.
-
-        """
-        by_cube: dict[int, list[SessionReport]] = {}
-        for session in sessions:
-            by_cube.setdefault(session['cube_size'], []).append(session)
-
-        for cube, reports in by_cube.items():
-            table = Table(
-                title=f'Cube { cube_name(cube) }',
-                box=box.SIMPLE,
-            )
-            table.add_column('Name', width=30)
-            table.add_column('Total', width=5, justify='right')
-            table.add_column('Bluetooth', width=7, justify='right')
-            table.add_column('Last solve', width=16)
-            table.add_column('Best', width=10)
-
-            for report in reports:
-                name = report['name']
-                url = format_term_timer_session_url(cube, name)
-                connected_percent = format_float(
-                    report['advanced'] / report['total'] * 100,
-                )
-
-                table.add_row(
-                    f'[localhost][link={ url }]'
-                    f'{ sanitize_markup_text(format_session_name(name)) }'
-                    '[/link][/localhost]',
-                    f'[result]{ report["total"] }[/result]',
-                    f'[bluetooth]{ connected_percent }%[/bluetooth]',
-                    f'[date]{ local_date(report["last"]) }[/date]',
-                    f'[time]{ format_time(report["best"]) }[/time]',
-                )
-            console.print(table)
-
 
 class SolveStatisticsReporter(SolveStatistics):
     """Statistics of solves at hand, computed and drawn at once."""
 
     def print_summary(
-            self,
-            prefix: str = '',
-            style: str = 'stats',
-            *,
-            show_title: bool = False,
+            self, title: str = 'Statistics', note: str = '',
     ) -> None:
         """
         Compute and display the summary of the solves.
 
         Args:
-            prefix: String to prepend to each line for indentation.
-            style: Rich console style name for formatting labels.
-            show_title: Whether to display the cube name title.
+            title: What the figures are about.
+            note: Where the solves come from.
 
         """
-        StatisticsPrinter.summary(
-            self.summary_report(), prefix, style, show_title=show_title,
+        report = self.summary_report()
+        SCREEN.present(
+            partial(draw_stats, report, title, note, self.stack_time),
+            partial(plain_stats, title.lower(), report, note),
         )
 
     def graph(self, title: str = '') -> None:

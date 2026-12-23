@@ -81,6 +81,25 @@ def paint(theme: TerminalTheme, *parts: Content | tuple[str, str]) -> Text:
     ))
 
 
+def linked(
+        theme: TerminalTheme, text: str, url: str, name: str = 'link',
+) -> Text:
+    """
+    Write a text leading to a page, in a terminal knowing about links.
+
+    Args:
+        theme: The theme to take the colour from.
+        text: What is read.
+        url: The page, percent-encoded.
+        name: Name of the style of the text.
+
+    Returns:
+        The text.
+
+    """
+    return Text(text, named_style(theme, name) + Style(link=url))
+
+
 def markup(theme: TerminalTheme, source: str) -> Text:
     """
     Read a text with tags, whose names are those of the theme.

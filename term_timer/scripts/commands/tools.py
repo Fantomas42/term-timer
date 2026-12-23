@@ -3,9 +3,12 @@ import asyncio
 from argparse import Namespace
 from collections.abc import Awaitable
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 from typing import Final
 from typing import cast
+
+from cubing_algs.constants import DEFAULT_CUBE_SIZE
 
 from term_timer.analysis import learn_analysis
 from term_timer.annotations import CfopReport
@@ -22,10 +25,19 @@ from term_timer.config import STATS_SESSION_SERIES
 from term_timer.config import STATS_TRIM
 from term_timer.constants import GRAPH_CONSOLE_LIMIT
 from term_timer.constants import SECOND
+from term_timer.formatter import cube_name
+from term_timer.formatter import format_session_name
 from term_timer.interface.console import console
+from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.doctor import DoctorReporter
+from term_timer.interface.screens.empty import draw_empty
+from term_timer.interface.screens.empty import plain_empty
+from term_timer.interface.screens.sessions import draw_sessions
+from term_timer.interface.screens.sessions import plain_sessions
+from term_timer.interface.screens.stats import LARGE_WIDTH
+from term_timer.interface.screens.stats import draw_stats
+from term_timer.interface.screens.stats import plain_stats
 from term_timer.interface.stats import StatisticsPrinter
-from term_timer.interface.stats import cube_name
 from term_timer.interface.terminal import Terminal
 from term_timer.solve import Solve
 from term_timer.stats import StatisticsTools
@@ -69,7 +81,38 @@ def spell_series(series: list[tuple[str, int]]) -> list[str]:
     return [f'{ kind }{ size }' for kind, size in series]
 
 
-def nothing_saved(cube: int) -> int:
+def spell_selection(options: Namespace) -> str:
+    """
+    Tell where the solves come from.
+
+    Returns:
+        The sessions and the cubes chosen, as the options take them.
+
+    """
+    included = list(map(format_session_name, options.include_sessions))
+    excluded = list(map(format_session_name, options.exclude_sessions))
+
+    note = 'all sessions'
+    if included:
+        noun = 'session' if len(included) == 1 else 'sessions'
+        note = f'{ noun } { ", ".join(included) }'
+    elif excluded:
+        note = f'all sessions but { ", ".join(excluded) }'
+    if options.devices:
+        note += f', on { ", ".join(options.devices) }'
+
+    return note
+
+
+def show_nothing(sentence: str, command: str) -> None:
+    """Say that there is nothing to show, and what to do about it."""
+    SCREEN.present(
+        partial(draw_empty, sentence, command),
+        partial(plain_empty, sentence, command),
+    )
+
+
+def nothing_saved(options: Namespace) -> int:
     """
     Say that no solve is concerned.
 
@@ -77,10 +120,20 @@ def nothing_saved(cube: int) -> int:
         The exit code.
 
     """
-    console.print(
-        f'🤔 No saved solves yet for { cube_name(cube) }'
-        ' matching requirements.',
-        style='warning',
+    cube = cube_name(options.cube)
+    if (
+            options.include_sessions or options.exclude_sessions
+            or options.devices
+    ):
+        show_nothing(
+            f'No saved solves for { cube } in { spell_selection(options) }.',
+            'term-timer index',
+        )
+        return 1
+
+    size = '' if options.cube == DEFAULT_CUBE_SIZE else f' -c { options.cube }'
+    show_nothing(
+        f'No saved solves yet for { cube }.', f'term-timer solve{ size }',
     )
 
     return 1
@@ -114,7 +167,7 @@ async def show_list(daemon: Consultation, options: Namespace) -> int:
         },
     )
     if not report['total']:
-        return nothing_saved(options.cube)
+        return nothing_saved(options)
 
     StatisticsPrinter.listing(cast('ListingReport', report))
 
@@ -129,18 +182,28 @@ async def show_stats(daemon: Consultation, options: Namespace) -> int:
         The exit code.
 
     """
-    report = await daemon.ask(
+    questions = [daemon.ask(
         'stats.get',
         **selection(options),
         trim=StatisticsTools.normalize_trim(STATS_TRIM),
         distribution=STATS_DISTRIBUTION,
         series=spell_series(STATS_SESSION_SERIES),
-    )
-    if not report['total']:
-        return nothing_saved(options.cube)
+    )]
+    if SCREEN.drawing and SCREEN.width >= LARGE_WIDTH:
+        # The curve of the times, without any average
+        questions.append(daemon.ask(
+            'graph.get', **selection(options), series=[],
+        ))
+    answer, *curves = await asyncio.gather(*questions)
+    if not answer['total']:
+        return nothing_saved(options)
 
-    StatisticsPrinter.summary(
-        cast('SummaryReport', report), 'Global ', show_title=True,
+    report = cast('SummaryReport', answer)
+    note = spell_selection(options)
+    times = curves[0]['times'] if curves else []
+    SCREEN.present(
+        partial(draw_stats, report, 'Statistics', note, times),
+        partial(plain_stats, 'stats', report, note),
     )
 
     return 0
@@ -161,7 +224,7 @@ async def show_graph(daemon: Consultation, options: Namespace) -> int:
         series=spell_series(STATS_GRAPH_SERIES[:GRAPH_CONSOLE_LIMIT]),
     )
     if not report['total']:
-        return nothing_saved(options.cube)
+        return nothing_saved(options)
 
     StatisticsPrinter.graph(cast('GraphReport', report))
 
@@ -188,7 +251,7 @@ async def show_cfop(daemon: Consultation, options: Namespace) -> int:
         Terminal.clear_line(full=False)
 
     if not report['total']:
-        return nothing_saved(options.cube)
+        return nothing_saved(options)
 
     StatisticsPrinter.cfop(
         cast('CfopReport', report),
@@ -223,7 +286,7 @@ async def show_detail(daemon: Consultation, options: Namespace) -> int:
 
     for solve_id, answer in zip(options.solves, answers, strict=True):
         if not answer['total']:
-            return nothing_saved(options.cube)
+            return nothing_saved(options)
 
         if answer['solve'] is None:
             console.print(f'Invalid solve #{ solve_id }', style='warning')
@@ -331,7 +394,14 @@ async def show_index(
 
     """
     answer = await daemon.ask('sessions.list')
-    StatisticsPrinter.index(answer['sessions'])
+    sessions = answer['sessions']
+    if not sessions:
+        show_nothing('No session yet.', 'term-timer solve')
+        return 0
+
+    SCREEN.present(
+        partial(draw_sessions, sessions), partial(plain_sessions, sessions),
+    )
 
     return 0
 
