@@ -6,6 +6,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
 from typing import Any
+from typing import Final
 
 from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.gyroscope import RotationDetector
@@ -17,11 +18,28 @@ from term_timer.interface.bluetooth import Bluetooth
 from term_timer.interface.console import Console
 from term_timer.interface.terminal import Terminal
 from term_timer.panic import beat
+from term_timer.protocol.frames import FACELETS_TOPIC
+from term_timer.protocol.frames import GYRO_TOPIC
+from term_timer.protocol.frames import HISTORY_TOPIC
 from term_timer.protocol.frames import LINK_TOPIC
+from term_timer.protocol.frames import MOVE_TOPIC
 from term_timer.protocol.frames import ROTATION_TOPIC
-from term_timer.publisher import CUBE_TOPICS
 
 logger = logging.getLogger(__name__)
+
+# Topic of each event of the drivers, the loss of the link apart. An
+# event absent from it goes nowhere.
+EVENT_TOPICS: Final[dict[str, str]] = {
+    'facelets': FACELETS_TOPIC,
+    'move': MOVE_TOPIC,
+    'move_history': HISTORY_TOPIC,
+    'solved': 'cube.solved',
+    'gyro': GYRO_TOPIC,
+    'hardware': 'cube.hardware',
+    'battery': 'cube.battery',
+    'gyro-config': 'cube.config',
+    'reset': 'cube.reset',
+}
 
 Sender = Callable[..., Awaitable[None]]
 
@@ -197,7 +215,7 @@ class CubeSource(Terminal, Console, Bluetooth):
 
         """
         name = event['event']
-        topic = CUBE_TOPICS.get(name)
+        topic = EVENT_TOPICS.get(name)
         if topic is None:
             logger.debug('No topic for event %s', name)
             return

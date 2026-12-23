@@ -14,7 +14,6 @@ from term_timer.interface.terminal import Terminal
 from term_timer.logger import LOGGING_PATH
 from term_timer.logger import configure_logging
 from term_timer.panic import install_panic
-from term_timer.publisher import PUBLISHER
 from term_timer.scripts.commands.daily import daily
 from term_timer.scripts.commands.driller import driller
 from term_timer.scripts.commands.ghost import ghost
@@ -46,15 +45,6 @@ BANNER_MODES = {
     'scramble': 'Scrambles',
 }
 
-# Commands running a session of their own, hence the only ones publishing
-# anything on ZeroMQ: the trainings, chained in a routine or not. The other
-# sessions are the ones of the daemon, which tells them to its clients.
-# The stream is bound for the whole life of the process, as the session
-# identifier of the protocol says it is: it starts before the first
-# state transition and outlives the cube, a session solved without one
-# publishing its states just the same.
-PUBLISHED_COMMANDS = frozenset({'drill', 'routine'})
-
 
 def main() -> int:
     """
@@ -80,20 +70,10 @@ def main() -> int:
     ):
         show_banner(BANNER_MODES[command])
 
-    if command in PUBLISHED_COMMANDS:
-        PUBLISHER.start(f'term-timer { command }')
-
-    reason = 'closed'
     try:
         return run_command(command, options)
     except KeyboardInterrupt:
-        reason = 'interrupted'
         return 0
-    except Exception:
-        reason = 'crashed'
-        raise
-    finally:
-        PUBLISHER.stop(reason)
 
 
 def run_command(  # noqa: C901, PLR0911, PLR0912

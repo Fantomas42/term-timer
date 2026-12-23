@@ -18,7 +18,6 @@ from pathlib import Path
 from random import Random
 from typing import Any
 from typing import cast
-from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.parsing import parse_moves
@@ -48,7 +47,6 @@ from term_timer.exceptions import ReplayError
 from term_timer.fsrs.storage import Trainings
 from term_timer.scrambler import trainer as trainer_scramble
 from term_timer.tests.doubles import wait_until
-from term_timer.tests.test_bluetooth_interface import RecordingPublisher
 
 EventQueue = asyncio.Queue[list[EventDict] | None]
 
@@ -482,72 +480,6 @@ class TestReplayScheduleEvents(unittest.IsolatedAsyncioTestCase):
 
         # 2 solves x (4 scramble + 4 solution moves) + 2 gesture moves.
         self.assertEqual(names.count('move'), 18)
-
-
-class TestReplayPublication(unittest.IsolatedAsyncioTestCase):
-    """A replay feeds the stream exactly as a cube does."""
-
-    drain = staticmethod(TestReplayScheduleEvents.drain)
-    advance = staticmethod(TestReplayScheduleEvents.advance)
-
-    async def test_every_replayed_event_is_published(self) -> None:
-        """
-        What the replay queues, it broadcast first, in the same order.
-
-        The replay interface inherits the emission path of the real
-        one, which is what makes a subscriber — a viewer, a recorder —
-        testable without a cube anywhere.
-        """
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-
-        stub = StateStub()
-        queue: EventQueue = asyncio.Queue()
-        interface = ReplayInterface(queue, replay, stub)
-        publisher = RecordingPublisher(queue)
-
-        with patch(
-                'term_timer.bluetooth.interface.PUBLISHER', publisher,
-        ):
-            await interface.send_init_commands()
-
-            await self.advance(stub, queue, 'scrambling', 7)
-            await self.advance(stub, queue, 'scrambled', 11)
-
-            await asyncio.wait_for(
-                cast('asyncio.Task[None]', interface.schedule_task),
-                timeout=TASK_TIMEOUT,
-            )
-
-        published = [event['event'] for event in publisher.events]
-
-        self.assertEqual(published, self.drain(queue))
-        self.assertEqual(published[:3], ['hardware', 'battery', 'facelets'])
-
-    async def test_the_replayed_link_opens_and_closes(self) -> None:
-        """
-        A replay announces its link like a cube would.
-
-        Nothing here is connected, but a subscriber waiting for the cube
-        to show up must not be able to tell a replay from hardware: it
-        would work against a cube and hang against a recording.
-        """
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-
-        stub = StateStub()
-        queue: EventQueue = asyncio.Queue()
-        interface = ReplayInterface(queue, replay, stub)
-        publisher = RecordingPublisher(queue)
-
-        with patch(
-                'term_timer.bluetooth.replay.PUBLISHER', publisher,
-        ):
-            await interface.__aenter__(use_gyroscope=False)
-            await interface.__aexit__(None, None, None)
-
-        self.assertEqual(
-            publisher.links,
-            [(True, 'opened'), (False, 'closed')],
-        )
 
 
 VALID_TRAINER_REPLAY: dict[str, Any] = {
