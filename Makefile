@@ -70,11 +70,11 @@ clean:
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	find . -type f -name '*.pyc' -delete 2>/dev/null || true
 	rm -rf .pytest_cache .mypy_cache .ruff_cache build dist *.egg-info
-	rm -rf htmlcov .coverage
+	rm -rf htmlcov .coverage .coverage.*
 	@echo "✓ Cleaned up!"
 
 clean-cov:
-	rm -rf htmlcov .coverage
+	rm -rf htmlcov .coverage .coverage.*
 	@echo "✓ Coverage reports removed!"
 
 .DEFAULT_GOAL := help
