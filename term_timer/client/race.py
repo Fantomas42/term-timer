@@ -12,9 +12,7 @@ from typing import Any
 from typing import Final
 
 from term_timer.bluetooth.replay import load_scramble_replay
-from term_timer.client.connection import DaemonGoneError
 from term_timer.client.cube import CubeSource
-from term_timer.client.launcher import LaunchError
 from term_timer.client.review import print_scramble_review
 from term_timer.client.review import race_header
 from term_timer.client.solve import SolveClient
@@ -24,7 +22,6 @@ from term_timer.constants import GHOSTS_DIRECTORY
 from term_timer.engine.race import join_reference
 from term_timer.exceptions import ReplayError
 from term_timer.interface.stats import cube_name
-from term_timer.protocol.frames import INFO_TOPIC
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
@@ -88,16 +85,8 @@ class RaceClient(SolveClient):
         Returns:
             Whether it can be run: a replay of another scramble cannot.
 
-        Raises:
-            LaunchError: The daemon left without a word.
-
         """
-        try:
-            self.drain()
-        except DaemonGoneError as error:
-            msg = 'The daemon left, see its log.'
-            raise LaunchError(msg) from error
-        self.info = self.snapshot[INFO_TOPIC]
+        self.read_info()
 
         try:
             self.replay = load_scramble_replay(

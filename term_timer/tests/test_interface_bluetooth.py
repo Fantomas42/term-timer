@@ -23,9 +23,9 @@ from term_timer.exceptions import CubeDisconnectedError
 from term_timer.exceptions import CubeNotFoundError
 from term_timer.interface import SolveInterface
 from term_timer.logger import spawn
-from term_timer.tests.test_trainer_bluetooth import FakeBluetoothClient
-from term_timer.tests.test_trainer_bluetooth import FakeBluetoothInterface
-from term_timer.tests.test_trainer_bluetooth import wait_until
+from term_timer.tests.doubles import FakeBluetoothClient
+from term_timer.tests.doubles import FakeBluetoothInterface
+from term_timer.tests.doubles import wait_until
 
 if TYPE_CHECKING:
     from bleak import BleakClient

@@ -94,6 +94,7 @@ LOST_MESSAGES: Final[dict[str, str]] = {
 # What a session taken back was asked, for it to be the same one
 ALWAYS_TOLD: Final = frozenset({
     'solves', 'countdown', 'method', 'orientation', 'show_steps',
+    'new_cases', 'fsrs',
 })
 
 # Daemons started one after the other before giving up
@@ -149,8 +150,8 @@ class SolveClient:  # noqa: PLR0904
         self.launcher = launcher or DaemonLauncher()
 
         self.inbox: asyncio.Queue[Step] = asyncio.Queue()
-        self.screen = SolveScreen(options)
-        self.cube = cube or CubeSource()
+        self.screen = self.build_screen()
+        self.cube = cube or self.build_cube()
         self.cube.lost = partial(self.put, self.on_cube_lost)
         self.cube.free_play = options.free_play
         self.daemon = DaemonClient(NAME, home=self.launcher.home)
@@ -209,6 +210,26 @@ class SolveClient:  # noqa: PLR0904
             'session.end': self.on_end,
             STOPPING_TOPIC: self.on_stopping,
         }
+
+    def build_screen(self) -> SolveScreen:
+        """
+        Prepare what draws the session.
+
+        Returns:
+            The screen.
+
+        """
+        return SolveScreen(self.options)
+
+    def build_cube(self) -> CubeSource:  # noqa: PLR6301
+        """
+        Prepare the cube of a session that is no step of a routine.
+
+        Returns:
+            The cube, not connected.
+
+        """
+        return CubeSource()
 
     # From the first word to the last
 
@@ -325,6 +346,21 @@ class SolveClient:  # noqa: PLR0904
             )
 
         return True
+
+    def read_info(self) -> None:
+        """
+        Learn what the daemon said of the session as it opened.
+
+        Raises:
+            LaunchError: The daemon left without a word.
+
+        """
+        try:
+            self.drain()
+        except DaemonGoneError as error:
+            msg = 'The daemon left, see its log.'
+            raise LaunchError(msg) from error
+        self.info = self.snapshot[INFO_TOPIC]
 
     @staticmethod
     def excuse(error: Exception) -> str:
@@ -498,7 +534,7 @@ class SolveClient:  # noqa: PLR0904
             self.attempts += 1
             self.scrambles_used += 1
             if self.pending_saved:
-                self.solves.append(solve)
+                self.count(solve)
                 self.screen.say(
                     '💾 The last solve is saved as it was, '
                     'before your decision.', 'caution',
@@ -509,6 +545,16 @@ class SolveClient:  # noqa: PLR0904
             self.screen.say('The attempt under way is lost.')
 
         self.state = ''
+
+    def count(self, solve: Solve) -> None:
+        """
+        Count an attempt nothing can change any more.
+
+        Args:
+            solve: The attempt.
+
+        """
+        self.solves.append(solve)
 
     async def arrive(self) -> None:
         """Bring the cube to the session, then draw where it stands."""
@@ -563,7 +609,8 @@ class SolveClient:  # noqa: PLR0904
         state = snapshot['session.state']
         self.info = snapshot[INFO_TOPIC]
         self.stats = snapshot[STATS_TOPIC]
-        self.scramble = snapshot.get('session.scramble', {})
+        if 'session.scramble' in snapshot:
+            await self.on_scramble(snapshot['session.scramble'])
         self.screen.counter = state['counter']
 
         if self.taken_back:
@@ -887,7 +934,21 @@ class SolveClient:  # noqa: PLR0904
             'attempt.settle',
             verdict=verdict,
             then='close' if char in CLOSING_KEYS else 'next',
+            **self.rate(char),
         )
+
+    def rate(self, char: str) -> dict[str, int]:  # noqa: ARG002, PLR6301
+        """
+        Read a rating in the key deciding of an attempt.
+
+        Args:
+            char: The key pressed.
+
+        Returns:
+            What to add to the decision, nothing for a solve.
+
+        """
+        return {}
 
     async def on_timeout(self, number: int) -> None:
         """
@@ -1085,10 +1146,15 @@ class SolveClient:  # noqa: PLR0904
         self.screen.result_line(self.pending, self.stats, self.records)
         self.shown = True
 
-        if not self.pending_saved and not self.options.free_play:
+        if self.lacking:
             self.screen.say(
                 '😱 This solve is not saved, deciding tries again.',
             )
+
+    @property
+    def lacking(self) -> bool:
+        """Tell whether the attempt should be in its file, and is not."""
+        return not self.pending_saved and not self.options.free_play
 
     def build_solve(self, data: dict[str, Any], rank: int) -> Solve:
         """
@@ -1135,7 +1201,7 @@ class SolveClient:  # noqa: PLR0904
                 {**solve.as_save, 'flag': data['flag']}, solve.solve_id,
             )
 
-        self.solves.append(solve)
+        self.count(solve)
         if self.options.free_play:
             return
 
@@ -1161,7 +1227,7 @@ class SolveClient:  # noqa: PLR0904
         await self.screen.wipe()
 
         if reason == 'retried':
-            self.screen.verdict_line('Retrying scramble')
+            self.screen.verdict_line(self.retried_message)
             SOUND_PLAYER.save_discarded()
             return
 
@@ -1169,10 +1235,24 @@ class SolveClient:  # noqa: PLR0904
         if reason in COUNTED_REASONS:
             self.attempts += 1
         if reason == 'discarded':
-            self.screen.verdict_line('Solve discarded')
+            self.screen.verdict_line(self.discarded_message)
             SOUND_PLAYER.save_discarded()
         elif reason in LOST_MESSAGES:
             self.screen.say(LOST_MESSAGES[reason])
+
+    @property
+    def retried_message(self) -> str:
+        """What is said of an attempt made again."""
+        return 'Retrying scramble'
+
+    @property
+    def discarded_message(self) -> str:
+        """What is said of an attempt taken back."""
+        return 'Solve discarded'
+
+    def exhausted(self) -> None:
+        """Say that the daemon has nothing left to draw."""
+        self.screen.say('All scrambles completed!', 'success')
 
     async def on_end(self, data: dict[str, Any]) -> None:
         """
@@ -1196,7 +1276,7 @@ class SolveClient:  # noqa: PLR0904
         if self.reason == 'completed' and not (
                 asked and self.attempts >= asked
         ):
-            self.screen.say('All scrambles completed!', 'success')
+            self.exhausted()
         elif self.reason == 'crashed':
             self.code = 1
             self.screen.say(

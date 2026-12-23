@@ -35,6 +35,7 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.degrip import degrip_moves
+from cubing_algs.transform.slice import unslice_rotation_3x3x3_moves
 from cubing_algs.transform.wide import unwide_rotation_3x3x3_moves
 from cubing_algs.vcube import VCube
 
@@ -944,6 +945,8 @@ class TrainerReplayInterface(BaseReplayInterface):
         """
         Translate user-frame moves into the frame the cube reports in.
 
+        The wide moves and the slices are the face turns they contain,
+        the whole-cube rotation going with them being sensed by nothing.
         The rotations of the session orientation and of the algorithm
         itself are degripped away: a cube senses face turns, never the
         way it is held.
@@ -955,36 +958,11 @@ class TrainerReplayInterface(BaseReplayInterface):
             The rotation-free cube-frame equivalent.
 
         """
-        return degrip_moves(self.trainer.cube_orientation_moves + algorithm)
-
-    def execution_readings(self, solution: Algorithm) -> list[Algorithm]:
-        """
-        List the ways an execution could reach the trainer.
-
-        A wide move is the ambiguity left. The drivers only ever report
-        single face turns, so a solver's ``d'`` physically arrives as the
-        face turn it contains, the whole-cube rotation going with it
-        being sensed by nothing — but the trainer's own state model
-        happily applies the wide turn it is handed. Both readings are
-        offered, the one completing the step wins, and no case of any
-        step is left unsolvable.
-
-        Args:
-            solution: The moves as a solver reads them.
-
-        Returns:
-            The distinct cube-frame readings to try, widest first.
-
-        """
-        readings = [
-            self.cube_frame(solution),
-            self.cube_frame(unwide_rotation_3x3x3_moves(solution)),
-        ]
-
-        if str(readings[0]) == str(readings[1]):
-            return readings[:1]
-
-        return readings
+        return degrip_moves(
+            self.trainer.cube_orientation_moves + algorithm.transform(
+                unslice_rotation_3x3x3_moves, unwide_rotation_3x3x3_moves,
+            ),
+        )
 
     def scramble_algorithm(self) -> Algorithm:
         """
@@ -1104,17 +1082,18 @@ class TrainerReplayInterface(BaseReplayInterface):
             for auf in aufs
         }
 
-        for execution in self.execution_readings(solution):
-            for pre in aufs:
-                for post in aufs:
-                    candidate = Algorithm(
-                        [*turns[pre], *execution, *turns[post]],
-                    )
+        execution = self.cube_frame(solution)
 
-                    if self.completes_step(candidate):
-                        return candidate
+        for pre in aufs:
+            for post in aufs:
+                candidate = Algorithm(
+                    [*turns[pre], *execution, *turns[post]],
+                )
 
-        return self.cube_frame(solution)
+                if self.completes_step(candidate):
+                    return candidate
+
+        return execution
 
     def gesture_moves(self, finish_moves: str) -> list[TimedMove]:
         """

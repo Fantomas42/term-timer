@@ -1,6 +1,5 @@
 """Steps of a routine, from their description to what runs them."""
 from argparse import Namespace
-from random import Random
 from typing import Any
 from typing import TypedDict
 
@@ -11,8 +10,6 @@ from term_timer.config import TIMER_CONFIG
 from term_timer.config import TRAINER_STEP
 from term_timer.driller import Driller
 from term_timer.interface.stats import DrillStatisticsReporter
-from term_timer.interface.stats import TrainerStatisticsReporter
-from term_timer.trainer import Trainer
 
 
 class SessionConfig(TypedDict, total=False):
@@ -163,37 +160,39 @@ def step_options(session_config: SessionConfig) -> Namespace:
     )
 
 
-def build_train_instance(session_config: SessionConfig) -> Trainer:
+def training_options(session_config: SessionConfig) -> Namespace:
     """
-    Build a Trainer from a routine session config dict.
+    Spell a training step as its command line would be.
+
+    Args:
+        session_config: The step.
 
     Returns:
-        Configured Trainer instance.
+        The options of the command.
 
     """
-    instance = Trainer(
+    return Namespace(
         step=session_config.get('step', TRAINER_STEP or 'oll'),
+        trainings=session_config.get('count', 0),
         case_codes=session_config.get('cases', []),
         oldest=session_config.get('oldest', 0),
         slowest=session_config.get('slowest', 0),
         random=int(session_config.get('random', 0)),
         filters=session_config.get('filters', []),
         states=session_config.get('states', []),
+        new_cases=session_config.get('new_cases_limit', 5),
         free_play=session_config.get('free_play', False),
         show_solution=session_config.get('show_solution', False),
         show_breakdown=session_config.get('show_breakdown', False),
-        show_cube=session_config.get(
-            'show_cube', DISPLAY_CONFIG.get('scramble', True),
-        ),
+        show_cube=display_flag(session_config, 'show_cube', 'scramble'),
+        show_stats=session_config.get('show_stats', False),
         orientation=session_config.get('orientation', CUBE_ORIENTATION),
         metronome=session_config.get(
             'metronome', TIMER_CONFIG.get('metronome', 0.0),
         ),
-        new_cases_limit=session_config.get('new_cases_limit', 5),
-        rng=Random(),  # noqa: S311
+        seed='',
+        replay='',
     )
-    instance.trainer_line()
-    return instance
 
 
 def build_drill_instance(session_config: SessionConfig) -> Driller:
@@ -218,14 +217,9 @@ def build_drill_instance(session_config: SessionConfig) -> Driller:
     )
 
 
-def show_instance_stats(instance: Trainer | Driller) -> None:
-    """Display end-of-session statistics for train and drill instances."""
-    if isinstance(instance, Trainer) and len(instance.session_data) >= 2:
-        TrainerStatisticsReporter(
-            instance.session_data,
-            instance.trainings.cases,
-        ).print_summary()
-    elif isinstance(instance, Driller) and len(instance.rep_times) >= 2:
+def show_instance_stats(instance: Driller) -> None:
+    """Display the statistics of a drill once it is over."""
+    if len(instance.rep_times) >= 2:
         DrillStatisticsReporter(
             instance.rep_times,
             instance.rep_tps,
@@ -235,7 +229,7 @@ def show_instance_stats(instance: Trainer | Driller) -> None:
 
 
 async def run_session(
-        instance: Trainer | Driller,
+        instance: Driller,
         count: int,
         *,
         show_stats: bool = False,

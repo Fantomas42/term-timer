@@ -4,7 +4,7 @@ Tests for the Bluetooth replay interfaces.
 Covers the file loaders/validators, the move-timing helpers, the schedule
 event sequence, a full Timer.start() run driven end to end by a
 ReplayInterface, and the trainer flavour deriving its moves from the
-Trainer itself (no hardware anywhere).
+case trained (no hardware anywhere).
 """
 import asyncio
 import json
@@ -12,12 +12,8 @@ import os
 import sys
 import tempfile
 import unittest
-from collections.abc import AsyncIterator
-from collections.abc import Awaitable
-from collections.abc import Callable
-from contextlib import asynccontextmanager
+from argparse import Namespace
 from copy import deepcopy
-from itertools import pairwise
 from pathlib import Path
 from random import Random
 from typing import Any
@@ -26,7 +22,6 @@ from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.parsing import parse_moves
-from cubing_algs.vcube import VCube
 
 from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.replay import HUMAN_SCRAMBLE_PACE_MS
@@ -43,14 +38,16 @@ from term_timer.bluetooth.replay import parse_timed_moves
 from term_timer.bluetooth.replay import scramble_moves_reach_state
 from term_timer.bluetooth.replay import validate_replay
 from term_timer.bluetooth.replay import validate_trainer_replay
-from term_timer.constants import MS_TO_NS_FACTOR
+from term_timer.client.train import ReplayedCube
+from term_timer.daemon.cases import open_pool
+from term_timer.daemon.options import TrainingOptions
+from term_timer.engine.session import SessionOptions
+from term_timer.engine.training import TrainingEngine
 from term_timer.exceptions import ReplayError
+from term_timer.fsrs.storage import Trainings
 from term_timer.scrambler import trainer as trainer_scramble
+from term_timer.tests.doubles import wait_until
 from term_timer.tests.test_bluetooth_interface import RecordingPublisher
-from term_timer.tests.test_trainer_bluetooth import SaveTrainingsPatchedTestCase
-from term_timer.tests.test_trainer_bluetooth import build_trainer
-from term_timer.tests.test_trainer_bluetooth import wait_until
-from term_timer.trainer import Trainer
 
 EventQueue = asyncio.Queue[list[EventDict] | None]
 
@@ -312,54 +309,6 @@ class TestReplayMoveTiming(unittest.TestCase):
         self.assertFalse(
             scramble_moves_reach_state('R@0 U@10', "R U R' U'"),
         )
-
-
-async def getch_blocked(*_: object) -> str:
-    """
-    Getch stub that never answers, so gestures drive every transition.
-
-    Returns:
-        Never returns; blocks until the surrounding task is cancelled.
-
-    """
-    await asyncio.sleep(3600)
-    return ''
-
-
-def make_getch_save(char: str = '') -> Callable[..., Awaitable[str]]:
-    """
-    Build a getch stub that only answers the save prompt.
-
-    Every other prompt blocks so the replay events drive the transitions.
-
-    Args:
-        char: The key the save prompt answers with.
-
-    Returns:
-        A getch stub returning char at the save prompt, never otherwise.
-
-    """
-    async def getch(mode: str, *_: object) -> str:
-        if mode == 'save':
-            return char
-        await asyncio.sleep(3600)
-        return ''
-
-    return getch
-
-
-@asynccontextmanager
-async def replay_consumer_running(timer: Trainer) -> AsyncIterator[None]:
-    """Run the BT event consumer for the duration of the block."""
-    queue = cast('EventQueue', timer.bluetooth_queue)
-    consumer = asyncio.create_task(timer.bluetooth_consumer())
-    timer.bluetooth_consumer_ref = consumer
-
-    try:
-        yield
-    finally:
-        await queue.put(None)
-        await consumer
 
 
 class StateStub:
@@ -746,12 +695,12 @@ class TestTrainerReplayDerivation(unittest.TestCase):
     """The moves are derived from the trainer, in the cube frame."""
 
     @staticmethod
-    def build_interface(trainer: Trainer) -> TrainerReplayInterface:
+    def build_interface(cube: ReplayedCube) -> TrainerReplayInterface:
         """
-        Wire a TrainerReplayInterface onto a trainer, schedule idle.
+        Wire a TrainerReplayInterface onto a cube, schedule idle.
 
         Args:
-            trainer: The trainer the moves are derived from.
+            cube: The cube the moves are derived from.
 
         Returns:
             The interface, ready to be questioned.
@@ -759,7 +708,24 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         """
         replay = validate_trainer_replay(deepcopy(VALID_TRAINER_REPLAY))
         queue: EventQueue = asyncio.Queue()
-        return TrainerReplayInterface(queue, replay, trainer)
+        return TrainerReplayInterface(queue, replay, cube)
+
+    @staticmethod
+    def build_cube(step: str, orientation: str) -> ReplayedCube:
+        """
+        Prepare a cube nothing was told of yet.
+
+        Args:
+            step: The training step.
+            orientation: The orientation of the session.
+
+        Returns:
+            The cube.
+
+        """
+        return ReplayedCube(
+            Namespace(step=step, orientation=orientation), lambda: None,
+        )
 
     @classmethod
     def build_attempt(
@@ -769,9 +735,9 @@ class TestTrainerReplayDerivation(unittest.TestCase):
             *,
             seed: int = 42,
             orientation: str = 'UF',
-    ) -> tuple[Trainer, TrainerReplayInterface]:
+    ) -> tuple[ReplayedCube, TrainerReplayInterface]:
         """
-        Set an attempt up the way Trainer.run_attempt does.
+        Set an attempt up the way the daemon tells it.
 
         Args:
             step: The training step.
@@ -780,29 +746,29 @@ class TestTrainerReplayDerivation(unittest.TestCase):
             orientation: The orientation of the session.
 
         Returns:
-            The trainer and the replay interface derived from it.
+            The cube and the replay interface derived from it.
 
         """
-        trainer = build_trainer(
-            step=step, case_codes=[code],
-            seed=seed, orientation=orientation,
+        pool = open_pool(
+            TrainingOptions(step, cases=(code,)),
+            Trainings(method='CFOP', step=step, cases={}),
         )
-        _case, scramble, solution = trainer_scramble(
-            step, trainer.cases, Random(seed),  # noqa: S311
-            trainer.cube_orientation_moves,
+        engine = TrainingEngine(
+            SessionOptions(orientation=orientation), step, rated=True,
         )
-
-        cube = VCube(size=3)
-        cube.rotate(scramble)
-
-        trainer.scramble = scramble
-        trainer.facelets_scrambled = cube.state
-        trainer.scramble_oriented = trainer.reorient(scramble)
-        trainer.fsrs_reference_solution = trainer.build_reference_solution(
-            solution,
+        engine.open()
+        _case, scramble, engine.solution = trainer_scramble(
+            step, pool.cases, Random(seed),  # noqa: S311
+            engine.orientation_moves,
         )
+        told = {
+            event.topic: event.data for event in engine.prepare(scramble)
+        }
 
-        return trainer, cls.build_interface(trainer)
+        cube = cls.build_cube(step, orientation)
+        cube.show(told['session.scramble'])
+
+        return cube, cls.build_interface(cube)
 
     @classmethod
     def uncompleted(
@@ -821,7 +787,10 @@ class TestTrainerReplayDerivation(unittest.TestCase):
             The codes of the cases whose execution misses its outcome.
 
         """
-        pool = build_trainer(step=step, case_codes=[], seed=seed)
+        pool = open_pool(
+            TrainingOptions(step),
+            Trainings(method='CFOP', step=step, cases={}),
+        )
         training: TrainerReplayDict = {'outcome': 'dnf'} if dnf else {}
 
         missed = []
@@ -840,13 +809,11 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         """The setup played is the one the trainer prints, unoriented."""
         for orientation in ('UF', 'DF', 'RF'):
             with self.subTest(orientation=orientation):
-                trainer = build_trainer(
-                    case_codes=['01'], orientation=orientation,
-                )
-                trainer.scramble_oriented = trainer.reorient(
+                cube = self.build_cube('oll', orientation)
+                cube.scramble_oriented = cube.reorient(
                     parse_moves("R U R' U'"),
                 )
-                interface = self.build_interface(trainer)
+                interface = self.build_interface(cube)
 
                 self.assertEqual(
                     str(interface.scramble_algorithm()),
@@ -857,7 +824,7 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         """A solved attempt executes the reference solution of the case."""
         for orientation in ('UF', 'DF', 'RF'):
             with self.subTest(orientation=orientation):
-                trainer, interface = self.build_attempt(
+                cube, interface = self.build_attempt(
                     'oll', '01', orientation=orientation,
                 )
 
@@ -865,8 +832,8 @@ class TestTrainerReplayDerivation(unittest.TestCase):
                 # back through the trainer's own reorientation opens on
                 # the reference solution, AUFs aside.
                 self.assertIn(
-                    str(trainer.fsrs_reference_solution),
-                    str(trainer.reorient(interface.solution_algorithm({}))),
+                    str(cube.fsrs_reference_solution),
+                    str(cube.reorient(interface.solution_algorithm({}))),
                 )
 
     def test_solution_completes_the_step(self) -> None:
@@ -894,6 +861,16 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         self.assertEqual(str(solved)[:len(str(dnf))], str(dnf))
         self.assertFalse(interface.completes_step(dnf))
 
+    def test_only_faces_are_turned(self) -> None:
+        """A cube senses neither a wide move nor a slice."""
+        for step, code in (('oll', '57'), ('pll', 'Ua'), ('pll', 'Ga')):
+            with self.subTest(step=step, code=code):
+                _cube, interface = self.build_attempt(step, code)
+                self.assertTrue(all(
+                    move.is_face_move
+                    for move in interface.solution_algorithm({})
+                ))
+
     def test_dnf_moves_override(self) -> None:
         """A DNF naming its moves executes them instead."""
         _trainer, interface = self.build_attempt('oll', '01')
@@ -915,167 +892,3 @@ class TestTrainerReplayDerivation(unittest.TestCase):
             interface.gesture_moves("U@0 U'@250"),
             [('D', 0), ("D'", 250)],
         )
-
-
-class TestTrainerReplayFlow(SaveTrainingsPatchedTestCase):
-    """Full Trainer.start() runs driven by a TrainerReplayInterface."""
-
-    @staticmethod
-    def wire_replay(
-            trainer: Trainer, data: dict[str, Any],
-    ) -> TrainerReplayInterface:
-        """
-        Replace the trainer's fake interface with a replay one.
-
-        Args:
-            trainer: A trainer built by build_trainer().
-            data: The replay payload to drive it with.
-
-        Returns:
-            The wired interface, its schedule not started yet.
-
-        """
-        replay = validate_trainer_replay(deepcopy(data))
-        queue = cast('EventQueue', trainer.bluetooth_queue)
-
-        trainer.bluetooth_replay = replay
-        interface = TrainerReplayInterface(queue, replay, trainer)
-        trainer.bluetooth_interface = interface
-
-        return interface
-
-    @staticmethod
-    async def drive(
-            trainer: Trainer,
-            interface: TrainerReplayInterface,
-            runs: int = 1,
-    ) -> list[bool]:
-        """
-        Run Trainer.start() end to end through the replay schedule.
-
-        Every run stays under the same getch patch: the keyboard is never
-        an answer here, the save gestures of the file chain the attempts.
-
-        Args:
-            trainer: The trainer to run.
-            interface: The replay interface driving it.
-            runs: How many start() calls to chain.
-
-        Returns:
-            What each start() returned, in order.
-
-        """
-        queue = cast('EventQueue', trainer.bluetooth_queue)
-        consumer = asyncio.create_task(trainer.bluetooth_consumer())
-        trainer.bluetooth_consumer_ref = consumer
-
-        try:
-            with patch.object(
-                    trainer, 'getch', side_effect=getch_blocked,
-            ):
-                await interface.send_init_commands()
-
-                return [
-                    await asyncio.wait_for(trainer.start(), timeout=10.0)
-                    for _ in range(runs)
-                ]
-        finally:
-            await queue.put(None)
-            await consumer
-
-    @staticmethod
-    def make_payload(*trainings: dict[str, Any]) -> dict[str, Any]:
-        """
-        Build a payload out of attempts, paced as fast as possible.
-
-        The execution keeps a plausible gap between its moves: an
-        instantaneous solve has no speed to analyse, and both the
-        reconstruction and the pause detection divide by it.
-
-        Args:
-            trainings: The attempts, each merged over the fast defaults.
-
-        Returns:
-            The payload to validate and replay.
-
-        """
-        data = deepcopy(VALID_TRAINER_REPLAY)
-        data['trainings'] = [
-            {
-                'start_delay': 0.0,
-                'scramble_pace': 0,
-                'recognition': 0.0,
-                'solve_pace': 20,
-                'save_delay': 0.0,
-                'dnf_delay': 0.0,
-                'finish_moves': "U@0 U'@10",
-                **training,
-            }
-            for training in trainings
-        ]
-        return data
-
-    async def test_solved_attempt(self) -> None:
-        """A clean attempt is timed, recorded and saved by its gesture."""
-        trainer = build_trainer(case_codes=['01'])
-        interface = self.wire_replay(trainer, self.make_payload({}))
-
-        results = await self.drive(trainer, interface)
-
-        self.assertEqual(results, [True])
-        self.assertEqual(len(trainer.session_data), 1)
-        self.assertGreater(trainer.elapsed_time, 0)
-        self.assertTrue(trainer.moves)
-
-    async def test_dnf_attempt(self) -> None:
-        """An attempt short of a move stops on a DNF, timing dropped."""
-        trainer = build_trainer(case_codes=['01'])
-        interface = self.wire_replay(
-            trainer, self.make_payload({'outcome': 'dnf'}),
-        )
-
-        results = await self.drive(trainer, interface)
-
-        self.assertEqual(results, [True])
-        self.assertFalse(trainer.bluetooth_scramble_is_completed)
-        self.assertEqual(trainer.session_data, [])
-
-    async def test_pauses_are_replayed(self) -> None:
-        """A pause lands in the recorded move timings."""
-        trainer = build_trainer(case_codes=['01'])
-        interface = self.wire_replay(
-            trainer, self.make_payload({'pauses': [[1, 0.3]]}),
-        )
-
-        await self.drive(trainer, interface)
-
-        timings = [move['time'] for move in trainer.moves]
-        gaps = [
-            (second - first) / MS_TO_NS_FACTOR
-            for first, second in pairwise(timings)
-        ]
-        self.assertGreaterEqual(max(gaps), 300)
-
-    async def test_attempts_are_chained(self) -> None:
-        """The save gesture chains to the next attempt, keyboard free."""
-        trainer = build_trainer(case_codes=['01'])
-        interface = self.wire_replay(
-            trainer, self.make_payload({}, {}),
-        )
-
-        results = await self.drive(trainer, interface, runs=2)
-
-        self.assertEqual(results, [True, True])
-        self.assertEqual(len(trainer.session_data), 2)
-
-    async def test_attempts_are_chained_in_free_play(self) -> None:
-        """Free play chains too, its attempts stopping at no save prompt."""
-        trainer = build_trainer(case_codes=['01'], free_play=True)
-        interface = self.wire_replay(
-            trainer, self.make_payload({}, {}),
-        )
-
-        results = await self.drive(trainer, interface, runs=2)
-
-        self.assertEqual(results, [True, True])
-        self.assertEqual(trainer.counter, 3)

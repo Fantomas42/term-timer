@@ -4,7 +4,11 @@ from datetime import date
 from datetime import datetime
 from typing import Any
 
+from cubing_algs.constants import DEFAULT_CUBE_SIZE
+
 from term_timer.config import CUBE_ORIENTATION
+from term_timer.config import TRAINER_FSRS
+from term_timer.config import TRAINER_FSRS_RATING
 
 
 def parse_date(raw: str) -> date:
@@ -62,6 +66,52 @@ def race_request(options: Namespace, **target: Any) -> dict[str, Any]:  # noqa: 
 
     """
     return {**attempt_request(options, options.attempts), **target}
+
+
+def cases_request(options: Namespace) -> dict[str, Any]:
+    """
+    Spell which cases a training goes through.
+
+    Args:
+        options: The command line.
+
+    Returns:
+        The options choosing the cases.
+
+    """
+    return {
+        'step': options.step,
+        'cases': options.case_codes,
+        'filter': options.filters,
+        'state': options.states,
+        'oldest': options.oldest,
+        'slowest': options.slowest,
+        'random': options.random,
+        'seed': options.seed,
+    }
+
+
+def training_request(options: Namespace) -> dict[str, Any]:
+    """
+    Spell the command line of a training the way the daemon takes it.
+
+    Args:
+        options: The command line.
+
+    Returns:
+        The options of the session.
+
+    """
+    return {
+        'cube_size': DEFAULT_CUBE_SIZE,
+        'free_play': options.free_play,
+        'solves': options.trainings,
+        'orientation': options.orientation,
+        'new_cases': options.new_cases,
+        'fsrs': TRAINER_FSRS,
+        'rating': 'manual' if TRAINER_FSRS_RATING == 'manual' else 'auto',
+        **cases_request(options),
+    }
 
 
 def session_request(

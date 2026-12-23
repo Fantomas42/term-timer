@@ -53,7 +53,7 @@ BANNER_MODES = {
 # identifier of the protocol says it is: it starts before the first
 # state transition and outlives the cube, a session solved without one
 # publishing its states just the same.
-PUBLISHED_COMMANDS = frozenset({'train', 'drill', 'routine'})
+PUBLISHED_COMMANDS = frozenset({'drill', 'routine'})
 
 
 def main() -> int:

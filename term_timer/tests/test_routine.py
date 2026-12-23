@@ -23,9 +23,10 @@ from term_timer.client.race import GhostClient
 from term_timer.client.routine import build_daily_client
 from term_timer.client.routine import build_ghost_client
 from term_timer.client.routine import build_solve_client
+from term_timer.client.routine import build_train_client
+from term_timer.client.train import TrainClient
 from term_timer.config import CubeDevice
 from term_timer.exceptions import CubeDisconnectedError
-from term_timer.exceptions import InvalidCaseError
 from term_timer.routine import SessionConfig
 from term_timer.routine import display_flag
 from term_timer.routine import step_options
@@ -455,19 +456,17 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(run.code, 0)
         self.assertEqual(run.steps, [
-            'solve', 'daily', 'train', 'x2 stats',
-            'ghost', 'drill', 'x2 stats',
+            'solve', 'daily', 'train', 'ghost', 'drill', 'x2 stats',
         ])
         self.assertEqual(run.cube.done, [
-            'connect weilong', 'lend', 'take back',
-            'lend', 'take back', 'leave',
+            'connect weilong', 'lend', 'take back', 'leave',
         ])
         self.assertIs(run.cube.gyroscope, False)  # noqa: FBT003
         run.wake_lock.return_value.__exit__.assert_called_once()
 
-    async def test_training_first(self) -> None:
-        """A routine beginning with a training connects as well."""
-        run = await run_routine('train', 'solve')
+    async def test_drill_first(self) -> None:
+        """A routine beginning with a drill connects as well."""
+        run = await run_routine('drill', 'solve')
 
         self.assertEqual(
             run.cube.done,
@@ -488,9 +487,10 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
         """A routine whose cube is gone does not go on without it."""
         for kind, outcome in (
                 ('solve', {'waiting': True}),
-                ('train', {'loses_cube': True}),
+                ('train', {'waiting': True}),
+                ('drill', {'loses_cube': True}),
                 (
-                    'train',
+                    'drill',
                     {'failure': CubeDisconnectedError('Cube disconnected')},
                 ),
         ):
@@ -515,7 +515,8 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
         """A step that cannot be run ends the routine."""
         for kind, outcome in (
                 ('ghost', {'code': 1}),
-                ('train', {'refusal': InvalidCaseError('No such case')}),
+                ('train', {'code': 1}),
+                ('drill', {'refusal': InvalidMoveError('Q is no move')}),
                 ('drill', {'failure': InvalidMoveError('Q is no move')}),
         ):
             with self.subTest(kind):
@@ -568,6 +569,22 @@ class TestStepClients(unittest.TestCase):
         self.assertEqual(client.request['reference'], '1234')
         self.assertEqual(client.request['solves'], 1)
         self.assertNotIn('sessions', client.request)
+
+    def test_train(self) -> None:
+        """A training step says what its command line would."""
+        client = build_train_client({
+            'step': 'pll', 'count': 4, 'states': ['review'],
+            'new_cases_limit': 2, 'show_solution': True,
+        }, self.cube)
+        self.assertIsInstance(client, TrainClient)
+        self.assertTrue(client.chained)
+        self.assertTrue(client.options.show_solution)
+        for name, value in (
+                ('step', 'pll'), ('solves', 4), ('state', ['review']),
+                ('new_cases', 2), ('cases', []), ('oldest', 0),
+                ('routine', True),
+        ):
+            self.assertEqual(client.request[name], value, name)
 
 
 if __name__ == '__main__':
