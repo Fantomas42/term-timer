@@ -250,12 +250,12 @@ that announces a new personal best. Everything they need is in
 [clients]: https://github.com/Fantomas42/term-timer-clients
 [protocol]: https://github.com/Fantomas42/term-timer-clients/blob/master/PROTOCOL_V2.md
 
-#### The commands that are not on the daemon yet
+#### The command that is not on the daemon yet
 
-`train` and `drill` do not run on the daemon yet, alone or in a `routine`, so
-the clients above see nothing of them. They can still publish the former
-stream, over ZeroMQ, for a subscriber of your own ([PROTOCOL.md][protocol-v1],
-version 1). It goes away once they have moved.
+`drill` does not run on the daemon yet, alone or in a `routine`, so the
+clients above see nothing of it. It can still publish the former stream,
+over ZeroMQ, for a subscriber of your own ([PROTOCOL.md][protocol-v1],
+version 1). It goes away once it has moved.
 
 Turn it on in the `[publisher]` section of your configuration file, or with
 `TERM_TIMER_PUBLISH=1` for one session:
