@@ -28,7 +28,7 @@ dependencies = [
     "bleak==1.1.0",
     "Jinja2==3.1.6",
     "bottle==0.13.3",
-    "cryptography==50.0.0",
+    "cryptography==51.0.1",
     "cubing_algs>=1.0.21",
     "rtoml>=0.12.0",
     "numpy>=2.4.0",
