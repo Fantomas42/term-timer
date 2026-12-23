@@ -13,14 +13,11 @@ from typing import cast
 
 import plotext as plt
 from cubing_algs.annotations import CubeOrientation
-from cubing_algs.cases import get_case
 from cubing_algs.cases.case import Case
 from cubing_algs.vcube import VCube
 from rich import box
 from rich.table import Table
 
-from term_timer.annotations import CaseReport
-from term_timer.annotations import CfopReport
 from term_timer.config import STATS_GRAPH_SERIES
 from term_timer.config import STATS_SOLVE_METRICS
 from term_timer.constants import DAILY_DAYS_LISTED
@@ -328,134 +325,6 @@ class StatisticsPrinter:
                 console.print(solve.highlights())
             if show_doctor:
                 console.print(solve.diagnostics())
-
-    @staticmethod
-    def case_table(step: str, reports: list[CaseReport],
-                   sorting: str, ordering: str) -> None:
-        """
-        Display a formatted table of case statistics.
-
-        Creates a Rich table showing detailed statistics for algorithm
-        cases (e.g., OLL, PLL) with timing, frequency, and performance
-        metrics.
-
-        Args:
-            step: Step of the cases (e.g., 'oll', 'pll').
-            reports: Statistics of the cases.
-            sorting: Column name to sort by.
-            ordering: Sort direction, either 'asc' or 'desc'.
-
-        """
-        table = Table(title=f'{ step.upper() }s', box=box.SIMPLE)
-        table.add_column('Case', width=10)
-        table.add_column('Σ', width=3)
-        table.add_column('Freq.', width=5, justify='right')
-        table.add_column('Prob.', width=5, justify='right')
-        table.add_column('Reco.', width=5, justify='right')
-        table.add_column('Exec.', width=5, justify='right')
-        table.add_column('Time', width=5, justify='right')
-        table.add_column('Ao5', width=5, justify='right')
-        table.add_column('Ao12', width=5, justify='right')
-        table.add_column('QTM', width=5, justify='right')
-        table.add_column('TPS', width=5, justify='right')
-        table.add_column('eTPS', width=5, justify='right')
-
-        def sort_key(report: CaseReport) -> tuple[int | float, str]:
-            if sorting == 'case':
-                return (0, report['case'])
-
-            value = cast('int | float | None', report[sorting])  # type: ignore[literal-required]
-            return (-1 if value is None else value, report['case'])
-
-        for report in sorted(
-                reports, key=sort_key, reverse=ordering == 'desc',
-        ):
-            case = get_case(step, report['case'])
-            percent_klass = (
-                report['frequency'] > case.probability
-                and 'green'
-            ) or 'red'
-
-            link = format_term_timer_case_url(case)
-            head = (
-                f'[localhost][link={ link }]{ case.name }'
-                '[/link][/localhost]'
-            )
-
-            if 'SKIP' in report['case']:
-                head = '[skipped]SKIPPED[/skipped]'
-
-            count = report['count']
-
-            ao5 = '[muted]N/A[/muted]'
-            if report['ao5']:
-                ao5 = f'[ao5]{ format_duration(report["ao5"]) }[/ao5]'
-
-            ao12 = '[muted]N/A[/muted]'
-            if report['ao12']:
-                ao12 = f'[ao12]{ format_duration(report["ao12"]) }[/ao12]'
-
-            table.add_row(
-                head,
-                f'[stats]{ count!s }[/stats]',
-                f'[{ percent_klass }]'
-                f'{ (report["frequency"] * 100):.2f}%'
-                f'[/{ percent_klass }]',
-                '[percent]'
-                f'{ (case.probability * 100):.2f}%'
-                '[/percent]',
-                '[recognition]' +
-                format_duration(int(report['recognition'])) +
-                '[/recognition]',
-                '[execution]' +
-                format_duration(int(report['execution'])) +
-                '[/execution]',
-                '[duration]' +
-                format_duration(int(report['time'])) +
-                '[/duration]',
-                ao5,
-                ao12,
-                f'[moves]{ report["qtm"]:.2f}[/moves]',
-                f'[tps]{ report["tps"]:.2f}[/tps]',
-                f'[tps-e]{ report["etps"]:.2f}[/tps-e]',
-            )
-        console.print(table)
-
-    @classmethod
-    def cfop(cls, report: CfopReport, *,
-             oll_only: bool = False, pll_only: bool = False,
-             sorting: str = 'count', ordering: str = 'asc') -> None:
-        """
-        Display CFOP method analysis with OLL/PLL case statistics.
-
-        Shows detailed case-by-case statistics for the CFOP solving method,
-        including overall grade and performance metrics.
-
-        Args:
-            report: Statistics of the cases, by step.
-            oll_only: Whether to show only OLL statistics.
-            pll_only: Whether to show only PLL statistics.
-            sorting: Column name to sort cases by.
-            ordering: Sort direction, either 'asc' or 'desc'.
-
-        """
-        cases = report['cases']
-        if not pll_only and 'oll' in cases:
-            cls.case_table('oll', cases['oll'], sorting, ordering)
-        if not oll_only and 'pll' in cases:
-            cls.case_table('pll', cases['pll'], sorting, ordering)
-
-        mean = report['mean']
-        grade = format_grade(mean)
-        grade_klass = grade.lower()
-        grade_line = (
-                f' [grade_{ grade_klass }]'
-                f'{ grade }'
-                f'[/grade_{ grade_klass }]'
-            )
-        console.print(
-            f'[title]Grade CFOP :[/title]{ grade_line } ({ mean:.2f})',
-        )
 
 
 class SolveStatisticsReporter(SolveStatistics):

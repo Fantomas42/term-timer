@@ -12,8 +12,6 @@ from cubing_algs.cases.case import Case
 from cubing_algs.transform.auf import remove_auf_moves
 from cubing_algs.vcube import VCube
 from fsrs import Rating
-from rich import box
-from rich.table import Table
 
 from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.engine.training import METHOD
@@ -23,10 +21,7 @@ from term_timer.formatter import format_alg_aufs
 from term_timer.formatter import format_alg_cubing_url
 from term_timer.formatter import format_alg_moves
 from term_timer.formatter import format_alg_triggers
-from term_timer.formatter import format_duration
 from term_timer.formatter import format_fluency
-from term_timer.formatter import format_fsrs_due
-from term_timer.formatter import format_fsrs_state
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.formatter import fsrs_state_label
 from term_timer.fsrs.rating import BAND_AGAIN
@@ -41,9 +36,10 @@ from term_timer.fsrs.rating import TPS_SCALE
 from term_timer.fsrs.rating import RatingBreakdown
 from term_timer.fsrs.scheduler import LEARNING_STEPS
 from term_timer.fsrs.scheduler import RELEARNING_STEPS
-from term_timer.fsrs.storage import CaseTraining
 from term_timer.fsrs.storage import Trainings
-from term_timer.interface.console import console
+from term_timer.interface.screens.cases import CaseRow
+from term_timer.interface.screens.cases import CasesReport
+from term_timer.interface.screens.cases import StateRow
 from term_timer.methods.annotations import StepSummary
 from term_timer.printer import print_cube_trainer
 from term_timer.solve import Solve
@@ -107,224 +103,77 @@ def speed_trend(trend: str, peak_ratio: float | None) -> str:
     return ''
 
 
-class CaseListing:
-    """The tables of the cases of a step, with their training stats."""
+def timing(average: int) -> int | None:
+    """
+    Convert an average of a training.
 
-    def __init__(
-            self, step: str, codes: list[str], trainings: Trainings,
-    ) -> None:
-        """
-        Prepare the tables.
+    Args:
+        average: Milliseconds, 0 for a DNF, -1 when timings are too few.
 
-        Args:
-            step: The step listed.
-            codes: Codes of its cases to show.
-            trainings: What was trained of them.
+    Returns:
+        Nanoseconds, None when timings are too few.
 
-        """
-        self.definition = STEP_CONFIGS[step]
-        self.cases = {code: find_case(step, code) for code in codes}
-        self.trainings = trainings
+    """
+    return None if average < 0 else average * MS_TO_NS_FACTOR
 
-    def print_cases(self) -> None:
-        """
-        Display a table of the selected cases with their training stats.
 
-        The listing covers the pool the session would train on, so the
-        case selection options restrict it just like they restrict a
-        training session.
-        """
-        valid_cases = self.cases
+def cases_report(
+        step: str, codes: list[str], trainings: Trainings,
+) -> CasesReport:
+    """
+    Gather how the cases of a step stand.
 
-        show_fsrs = self.definition.training_case is None
-        muted = '[muted]N/A[/muted]'
+    Args:
+        step: The step listed.
+        codes: Codes of its cases to tell about.
+        trainings: What was trained of them.
 
-        if show_fsrs:
-            self.summary_cases(valid_cases)
+    Returns:
+        A row a case, and the recap of their cards, of which a step of a
+        single case has none.
 
-        table = Table(
-            title=f'{ self.definition.label } stats',
-            box=box.SIMPLE,
-            pad_edge=False,
+    """
+    definition = STEP_CONFIGS[step]
+    now = datetime.now(UTC)
+
+    rows = []
+    for code in sorted(codes):
+        case = find_case(step, code)
+        row = CaseRow(
+            case.name, case.aliases[0] if case.aliases else '',
+            format_term_timer_case_url(case),
         )
-        table.add_column('Case', width=35)
-        table.add_column('Σ', width=3, justify='right')
-        table.add_column('Last date', width=10, justify='right')
-        table.add_column('Best', width=5, justify='right')
-        table.add_column('Ao5', width=7, justify='right')
-        table.add_column('Ao12', width=5, justify='right')
-        if show_fsrs:
-            table.add_column('State', width=8, justify='right')
-            table.add_column('Due', width=10, justify='right')
-
-        for code, case in sorted(valid_cases.items()):
-            link = format_term_timer_case_url(case)
-            if link:
-                head = (
-                    f'[localhost][link={ link }]{ case.pretty_name }'
-                    '[/link][/localhost]'
+        training = trainings.cases.get(code)
+        if training is not None:
+            stats = Statistics(training.timings)
+            row = row._replace(
+                attempts=len(training.timings),
+                last=training.last_date,
+                best=timing(training.best) if training.timings else None,
+                ao5=timing(stats.ao5),
+                trend=stats.speed_trend,
+                ao12=timing(stats.ao12),
+            )
+            card = training.fsrs_card
+            if card is not None:
+                row = row._replace(
+                    state=fsrs_state_label(card)[0], due=card.due,
+                    overdue=card.due <= now,
                 )
-            else:
-                head = case.pretty_name
-            case_training = self.trainings.cases.get(code)
-            timing_cells = self.timing_cells(case_training, muted)
-            row = [head, *timing_cells]
-            if show_fsrs:
-                row += self.fsrs_cells(case_training)
-            table.add_row(*row)
+        rows.append(row)
 
-        console.print(table)
-
-    def summary_cases(self, valid_cases: dict[str, Case]) -> None:
-        """
-        Display the card state and best time recap of the cases table.
-
-        One row per populated FSRS card state with how many cases sit
-        there, how many are past their review date and how fast they are
-        at their best, then a total row over all the cases of the step.
-        Best times only cover the practiced cases.
-        """
-        summary = self.trainings.summarize_states(
-            valid_cases, datetime.now(UTC),
-        )
-
-        table = Table(
-            title=f'{ self.definition.label } summary',
-            box=box.SIMPLE,
-            pad_edge=False,
-        )
-        table.add_column('State', width=12)
-        table.add_column('Σ', width=3, justify='right')
-        table.add_column('Overdue', width=7, justify='right')
-        table.add_column('Best', width=5, justify='right')
-        table.add_column('Avg', width=5, justify='right')
-        table.add_column('Worst', width=5, justify='right')
-
-        for label, row in summary.items():
-            if not row.count:
-                continue
-            klass = label.lower()
-            table.add_row(
-                f'[{ klass }]{ label }[/{ klass }]',
-                f'[stats]{ row.count }[/stats]',
-                self.overdue_cell(row.overdue),
-                *self.best_cells(
-                    [best * MS_TO_NS_FACTOR for best in row.bests],
-                ),
+    states = []
+    if definition.training_case is None:
+        states = [
+            StateRow(
+                summary.label, summary.count, summary.overdue,
+                [best * MS_TO_NS_FACTOR for best in summary.bests],
             )
-
-        table.add_section()
-
-        all_bests = [
-            best * MS_TO_NS_FACTOR
-            for row in summary.values()
-            for best in row.bests
-        ]
-        table.add_row(
-            'Total',
-            f'[stats]{ len(valid_cases) }[/stats]',
-            self.overdue_cell(sum(row.overdue for row in summary.values())),
-            *self.best_cells(all_bests),
-        )
-
-        console.print(table)
-
-    @staticmethod
-    def overdue_cell(overdue: int) -> str:
-        """
-        Build the overdue cell of a summary table row.
-
-        Returns:
-            Number of cards past their review date, muted when none is
-            waiting.
-
-        """
-        if not overdue:
-            return '[muted]0[/muted]'
-
-        return f'[warning]{ overdue }[/warning]'
-
-    @staticmethod
-    def best_cells(bests: list[int]) -> list[str]:
-        """
-        Build the best time cells of a summary table row.
-
-        Returns:
-            List of [best, average, worst] Rich strings, all muted N/A
-            when none of the cases has been practiced yet.
-
-        """
-        if not bests:
-            muted = '[muted]N/A[/muted]'
-            return [muted, muted, muted]
-
-        average = round(sum(bests) / len(bests))
-
-        return [
-            f'[duration]{ format_duration(min(bests)) }[/duration]',
-            f'[ao5]{ format_duration(average) }[/ao5]',
-            f'[cold]{ format_duration(max(bests)) }[/cold]',
+            for summary in trainings.summarize_states(codes, now).values()
+            if summary.count
         ]
 
-    @staticmethod
-    def timing_cells(
-            case_training: 'CaseTraining | None',
-            muted: str,
-    ) -> list[str]:
-        """
-        Build the timing stat cells for a list_cases table row.
-
-        Returns:
-            List of [count, last_date, best, ao5, ao12, trend] Rich
-            strings.
-
-        """
-        if case_training is None:
-            return ['[stats]0[/stats]', muted, muted, muted, muted]
-
-        count = len(case_training.timings)
-        timings = [t * MS_TO_NS_FACTOR for t in case_training.timings]
-        stats = Statistics(timings)
-        last_date = datetime.fromtimestamp(
-            case_training.last_date, tz=UTC,
-        ).astimezone().strftime('%Y-%m-%d')
-
-        best_str = (
-            f'[duration]{ format_duration(stats.best) }[/duration]'
-            if count else muted
-        )
-        trend_str = speed_trend(stats.speed_trend, stats.peak_ratio)
-        if '↘' in trend_str:
-            trend_str = '[trend-down]↘[/trend-down]'
-        if count < 5:
-            ao5_str = muted
-        elif trend_str:
-            ao5_str = (
-                f'[ao5]{ format_duration(stats.ao5) }[/ao5] { trend_str }'
-            )
-        else:
-            ao5_str = f'[ao5]{ format_duration(stats.ao5) }[/ao5]'
-        ao12_str = (
-            f'[ao12]{ format_duration(stats.ao12) }[/ao12]'
-            if count >= 12 else muted
-        )
-        return [
-            f'[stats]{ count }[/stats]', last_date, best_str, ao5_str,
-            ao12_str,
-        ]
-
-    @staticmethod
-    def fsrs_cells(case_training: 'CaseTraining | None') -> list[str]:
-        """
-        Build the FSRS state and due-date cells for a list_cases table row.
-
-        Returns:
-            List of [state, due] Rich strings.
-
-        """
-        card = case_training.fsrs_card if case_training else None
-
-        return [format_fsrs_state(card), format_fsrs_due(card)]
+    return CasesReport(definition.label, rows, states)
 
 
 class TrainingReporter:

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -26,6 +27,7 @@ from term_timer.client.routine import build_solve_client
 from term_timer.client.routine import build_train_client
 from term_timer.client.train import TrainClient
 from term_timer.config import CubeDevice
+from term_timer.interface.design.screen import Screen
 from term_timer.routine import SessionConfig
 from term_timer.routine import display_flag
 from term_timer.routine import step_options
@@ -159,52 +161,57 @@ class TestDisplayFlag(unittest.TestCase):
 class TestListRoutines(unittest.TestCase):
     """Tests for the listing of the available routine files."""
 
-    def test_empty_directory_reports_nothing_found(self) -> None:
-        """A routines directory holding nothing is reported as such."""
+    @staticmethod
+    def listing(files: dict[str, str]) -> tuple[int, str, str]:
+        """
+        List the routines of a directory, in a file.
+
+        Args:
+            files: What each file holds, by name.
+
+        Returns:
+            The exit code, the output and the directory.
+
+        """
+        output = StringIO()
         with TemporaryDirectory() as directory, mock.patch(
                 'term_timer.scripts.commands.routine.ROUTINES_DIRECTORY',
                 Path(directory),
         ), mock.patch(
-            'term_timer.scripts.commands.routine.console',
-        ) as printer:
+            'term_timer.scripts.commands.routine.SCREEN',
+            Screen(Console(file=output)),
+        ):
+            for name, content in files.items():
+                (Path(directory) / name).write_text(content, encoding='utf-8')
             code = list_routines()
 
+        return code, output.getvalue(), directory
+
+    def test_empty_directory_reports_nothing_found(self) -> None:
+        """A routines directory holding nothing is reported as such."""
+        code, output, directory = self.listing({})
+
         self.assertEqual(code, 0)
-        self.assertIn('No routines found', printer.print.call_args.args[0])
+        self.assertEqual(output, f'No routine found in { directory }.\n')
 
     def test_unreadable_file_is_skipped(self) -> None:
         """A routine file no parser accepts is left out of the table."""
-        with TemporaryDirectory() as directory:
-            path = Path(directory)
-            (path / 'broken.json').write_text('{', encoding='utf-8')
-            (path / 'daily.json').write_text(
-                json.dumps(
-                    {
-                        'comment': 'Warm up',
-                        'sessions': [{'type': 'solve', 'count': 2}],
-                    },
-                ),
-                encoding='utf-8',
-            )
-
-            with mock.patch(
-                    'term_timer.scripts.commands.routine.ROUTINES_DIRECTORY',
-                    path,
-            ), mock.patch(
-                'term_timer.scripts.commands.routine.console',
-            ) as printer:
-                code = list_routines()
+        code, output, directory = self.listing({
+            'broken.json': '{',
+            'daily.json': json.dumps({
+                'comment': 'Warm up [bold]',
+                'sessions': [{'type': 'solve', 'count': 2}],
+            }),
+            'bare.json': '{}',
+        })
 
         self.assertEqual(code, 0)
-
-        recorder = Console(width=200)
-        with recorder.capture() as capture:
-            recorder.print(printer.print.call_args.args[0])
-        rendered = capture.get()
-
-        self.assertIn('daily', rendered)
-        self.assertIn('Warm up', rendered)
-        self.assertNotIn('broken', rendered)
+        self.assertEqual(output.splitlines(), [
+            f'# routine, { directory }',
+            'Name   Steps  Comment',
+            'bare       0  -',
+            'daily      1  Warm up [bold]',
+        ])
 
 
 def routine_options(
@@ -250,6 +257,7 @@ class RoutineRun:
         self.steps: list[str] = []
         self.wake_lock = mock.MagicMock()
         self.console = mock.MagicMock()
+        self.output = StringIO()
 
     @property
     def printed(self) -> str:
@@ -258,7 +266,7 @@ class RoutineRun:
             str(argument)
             for call in self.console.print.call_args_list
             for argument in call.args
-        )
+        ) + self.output.getvalue()
 
 
 @contextmanager
@@ -294,7 +302,8 @@ def routine_doubles(
             mock.patch.object(runner_mod, 'keep_awake', run.wake_lock),
             mock.patch.object(runner_mod, 'console', run.console),
             mock.patch(
-                'term_timer.scripts.commands.routine.console', run.console,
+                'term_timer.scripts.commands.routine.SCREEN',
+                Screen(Console(file=run.output)),
             ),
             mock.patch.dict(runner_mod.CLIENTS, {
                 kind: client(kind) for kind in runner_mod.CLIENTS
@@ -365,7 +374,7 @@ class TestRoutineFile(unittest.IsolatedAsyncioTestCase):
                 ('/nowhere/missing.json', '', 1, 'Routine not found'),
                 ('missing', '', 1, 'Routine not found'),
                 ('testing', '{ not json', 1, 'Unreadable routine'),
-                ('testing', '{}', 0, 'No sessions defined'),
+                ('testing', '{}', 0, 'No step defined in routine testing.'),
                 (
                     'testing', '{"sessions": [{"type": "nap"}]}',
                     1, 'Unknown session type: nap',

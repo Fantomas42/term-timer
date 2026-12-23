@@ -8,7 +8,6 @@ from datetime import UTC
 from datetime import date
 from datetime import datetime
 from datetime import timedelta
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
 from unittest.mock import Mock
@@ -34,7 +33,6 @@ from term_timer.interface.design.screen import Screen
 from term_timer.interface.stats import DailySummaryReporter
 from term_timer.interface.stats import DrillStatisticsReporter
 from term_timer.interface.stats import SolveStatisticsReporter
-from term_timer.interface.stats import StatisticsPrinter
 from term_timer.interface.stats import TrainerStatisticsReporter
 from term_timer.solve import Solve
 from term_timer.stats import TARGET_ALWAYS
@@ -42,10 +40,6 @@ from term_timer.stats import TARGET_NEVER
 from term_timer.stats import DrillStatistics
 from term_timer.stats import Statistics
 from term_timer.stats import StatisticsTools
-
-if TYPE_CHECKING:
-    from term_timer.annotations import CaseReport
-    from term_timer.annotations import CfopReport
 
 
 class TestStatisticsTools(unittest.TestCase):
@@ -943,94 +937,6 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
             mock_solve.time_graph.assert_called_once()
             mock_solve.tps_graph.assert_called_once()
             mock_solve.recognition_graph.assert_called_once()
-
-    def test_case_table_skip_case_handling(self) -> None:
-        """Test case_table method with SKIP cases."""
-        with patch('term_timer.interface.stats.Table') as mock_table_class, \
-             patch('term_timer.interface.console.console.print'):
-            StatisticsPrinter.case_table(
-                'oll', [self.case_report('SKIP')], 'count', 'desc',
-            )
-
-        add_row = mock_table_class.return_value.add_row
-        add_row.assert_called_once()
-        self.assertEqual(
-            add_row.call_args.args[0], '[skipped]SKIPPED[/skipped]',
-        )
-
-    @staticmethod
-    def case_report(case: str, ao5: int | None = None) -> 'CaseReport':
-        """
-        Spell the statistics of a case.
-
-        Returns:
-            The report.
-
-        """
-        return {
-            'case': case,
-            'count': 1,
-            'frequency': 0.1,
-            'probability': 0.01,
-            'recognition': 100000000.0,
-            'execution': 500000000.0,
-            'time': 600000000.0,
-            'ao5': ao5,
-            'ao12': None,
-            'qtm': 5.0,
-            'tps': 8.3,
-            'etps': 8.6,
-        }
-
-    def test_case_table_sorting(self) -> None:
-        """The cases are sorted by name, or by a figure some lack."""
-        reports = [
-            self.case_report('27', 580000000),
-            self.case_report('21'),
-            self.case_report('33', 480000000),
-        ]
-
-        for sorting, ordering, expected in (
-                ('case', 'asc', ['21', '27', '33']),
-                ('case', 'desc', ['33', '27', '21']),
-                ('ao5', 'asc', ['21', '33', '27']),
-        ):
-            with self.subTest(sorting=sorting, ordering=ordering), \
-                    patch('term_timer.interface.stats.Table') as table, \
-                    patch('term_timer.interface.console.console.print'):
-                StatisticsPrinter.case_table(
-                    'oll', reports, sorting, ordering,
-                )
-                self.assertEqual(
-                    [
-                        re.findall(r'/(\d+)/\]', call.args[0])[0]
-                        for call in table.return_value.add_row.call_args_list
-                    ],
-                    expected,
-                )
-
-    def test_cfop_one_step_only(self) -> None:
-        """The steps asked for are the ones drawn."""
-        report: CfopReport = {
-            'analysed': 5,
-            'mean': 85.5,
-            'cases': {'oll': [], 'pll': []},
-        }
-
-        for oll_only, pll_only, expected in (
-                (False, False, ['oll', 'pll']),
-                (True, False, ['oll']),
-                (False, True, ['pll']),
-        ):
-            with self.subTest(expected), \
-                    patch.object(StatisticsPrinter, 'case_table') as table, \
-                    patch('term_timer.interface.console.console.print'):
-                StatisticsPrinter.cfop(
-                    report, oll_only=oll_only, pll_only=pll_only,
-                )
-                self.assertEqual(
-                    [call.args[0] for call in table.call_args_list], expected,
-                )
 
 
 def build_statistics(

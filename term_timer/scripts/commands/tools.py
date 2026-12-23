@@ -32,6 +32,12 @@ from term_timer.formatter import format_session_name
 from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.doctor import DoctorReporter
+from term_timer.interface.screens.cases import STEPS
+from term_timer.interface.screens.cases import CfopView
+from term_timer.interface.screens.cases import draw_cfop
+from term_timer.interface.screens.cases import nothing_met
+from term_timer.interface.screens.cases import plain_cfop
+from term_timer.interface.screens.cases import steps_met
 from term_timer.interface.screens.empty import draw_empty
 from term_timer.interface.screens.empty import plain_empty
 from term_timer.interface.screens.listing import Search
@@ -291,26 +297,31 @@ async def show_cfop(daemon: Consultation, options: Namespace) -> int:
         The exit code.
 
     """
-    console.print('Aggregating cases...', end='')
-    try:
-        report = await daemon.ask(
+    with SCREEN.waiting('Aggregating cases…'):
+        answer = await daemon.ask(
             'cfop.get',
             **selection(options),
             orientation=CUBE_ORIENTATION,
             trim=StatisticsTools.normalize_trim(STATS_TRIM),
         )
-    finally:
-        Terminal.clear_line(full=False)
-
-    if not report['total']:
+    if not answer['total']:
         return nothing_saved(options)
 
-    StatisticsPrinter.cfop(
-        cast('CfopReport', report),
-        oll_only=options.oll,
-        pll_only=options.pll,
-        sorting=options.sort,
-        ordering=options.order,
+    report = cast('CfopReport', answer)
+    chosen = [
+        step for step, only in (('oll', options.oll), ('pll', options.pll))
+        if only
+    ]
+    view = CfopView(
+        spell_selection(options), options.cube, chosen or STEPS,
+        options.sort, options.order,
+    )
+    if not steps_met(report, view):
+        show_nothing(nothing_met(view), 'term-timer solve -b')
+        return 0
+
+    SCREEN.present(
+        partial(draw_cfop, report, view), partial(plain_cfop, report, view),
     )
 
     return 0

@@ -4,11 +4,14 @@ import re
 import unittest
 from argparse import Namespace
 from collections.abc import Callable
+from datetime import UTC
+from datetime import datetime
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 from typing import Final
+from unittest.mock import AsyncMock
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
@@ -16,22 +19,39 @@ from rich.console import Console
 from rich.style import Style
 from rich.text import Text
 
+from term_timer.annotations import CaseReport
+from term_timer.annotations import CfopReport
 from term_timer.annotations import SessionReport
 from term_timer.arguments import get_parser
+from term_timer.client.consultation import ConsultationError
 from term_timer.client.summary import print_session_summary
 from term_timer.client.summary import print_step_summary
 from term_timer.constants import DNF
 from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.formatter import cube_name
+from term_timer.formatter import local_date
 from term_timer.formatter import plural
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.design.theme import TerminalTheme
+from term_timer.interface.screens.cases import CaseRow
+from term_timer.interface.screens.cases import CasesReport
+from term_timer.interface.screens.cases import CfopView
+from term_timer.interface.screens.cases import StateRow
+from term_timer.interface.screens.cases import draw_cases
+from term_timer.interface.screens.cases import draw_cfop
+from term_timer.interface.screens.cases import plain_cases
+from term_timer.interface.screens.cases import plain_cfop
+from term_timer.interface.screens.cases import sort_cases
 from term_timer.interface.screens.empty import draw_empty
 from term_timer.interface.screens.empty import plain_empty
 from term_timer.interface.screens.listing import Search
 from term_timer.interface.screens.listing import draw_listing
 from term_timer.interface.screens.listing import plain_listing
+from term_timer.interface.screens.notice import notice
+from term_timer.interface.screens.routines import RoutineRow
+from term_timer.interface.screens.routines import draw_routines
+from term_timer.interface.screens.routines import plain_routines
 from term_timer.interface.screens.sessions import draw_sessions
 from term_timer.interface.screens.sessions import plain_sessions
 from term_timer.interface.screens.stats import averages
@@ -41,7 +61,9 @@ from term_timer.interface.screens.stats import facts
 from term_timer.interface.screens.stats import plain_stats
 from term_timer.interface.screens.trend import draw_trend
 from term_timer.interface.screens.trend import plain_trend
+from term_timer.protocol.frames import ErrorCode
 from term_timer.scripts.commands import tools as tools_module
+from term_timer.scripts.commands import trainer as trainer_module
 from term_timer.solve import Solve
 from term_timer.stats import SolveStatistics
 from term_timer.tests.consultation import DirectConsultation
@@ -509,6 +531,248 @@ class TestTrendScreen(ScreenTestCase):
             ])
 
 
+def make_case(case: str, **changes: Any) -> CaseReport:  # ruff: ignore[any-type]
+    """
+    Make the statistics of a case met.
+
+    Returns:
+        The report.
+
+    """
+    report: CaseReport = {
+        'case': case, 'count': 1120, 'frequency': .1234, 'probability': .0555,
+        'recognition': 1.5 * SECOND, 'execution': 3.25 * SECOND,
+        'time': 4.75 * SECOND, 'ao5': int(4.5 * SECOND),
+        'ao12': int(4.6 * SECOND), 'qtm': 17.42, 'tps': 2.75, 'etps': 4.02,
+    }
+    report.update(changes)  # type: ignore[typeddict-item]
+
+    return report
+
+
+class TestCfopScreen(ScreenTestCase):
+    """The last layer cases met."""
+
+    @staticmethod
+    def report() -> CfopReport:
+        """
+        Make cases of every kind.
+
+        Returns:
+            Common and rare ones, and both skips.
+
+        """
+        # A skip still has the turn of its AUF, or nothing at all
+        nothing = dict.fromkeys(
+            ('recognition', 'execution', 'time', 'qtm', 'tps', 'etps'), 0,
+        )
+        return {
+            'analysed': 300, 'mean': 15.43, 'cases': {
+                'oll': [
+                    make_case('27'),
+                    make_case('21', count=3, ao5=None, ao12=None),
+                    make_case('SKIP', count=9, ao5=0, ao12=None, **nothing),
+                ],
+                'pll': [
+                    make_case('Aa'),
+                    make_case(
+                        'SKIP', recognition=.6 * SECOND, ao5=None, ao12=None,
+                    ),
+                ],
+            },
+        }
+
+    def test_widths(self) -> None:
+        """Some columns leave under 66 then 55, the averages never."""
+        report = self.report()
+        view = CfopView(f'session { LONG_NAME }')
+        drawings = self.draw_all(
+            lambda theme, width: draw_cfop(report, view, theme, width),
+        )
+        for width, text in drawings.items():
+            for word in (
+                    'OLL 2 cases', 'PLL 1 case ', 'sorted by count ↑',
+                    'OLL 27', 'PLL Aa', 'Skipped', 'Ao5', 'Ao12', 'Reco',
+                    'Exec', 'Time', '1120', '4.75', '4.60', 'B+', '15.43',
+                    '3x3x3',
+            ):
+                self.assertIn(word, text, width)
+            for title, least in (
+                    ('Prob.', 66), ('eTPS', 66), ('QTM', 55),
+                    ('╌ reco ━ exec', 120),
+            ):
+                self.assertEqual(title in text, width >= least, (title, width))
+            self.assertEqual(text.count('Grade CFOP'), 1)
+            self.assertEqual('╌━' in text, width >= 120)
+
+    def test_plain(self) -> None:
+        """Every column is there, in a single table."""
+        lines = plain_cfop(
+            self.report(), CfopView('all sessions', sort='ao5', order='desc'),
+        )
+        self.assertNotRegex('\n'.join(lines), DRAWN)
+        self.assertEqual(
+            lines[0], '# cfop, 3x3x3, all sessions, sorted by ao5 desc',
+        )
+        self.assertEqual(lines[1].split(), [
+            'Step', 'Case', 'Count', 'Freq.', 'Prob.', 'Reco', 'Exec', 'Time',
+            'Ao5', 'Ao12', 'QTM', 'TPS', 'eTPS',
+        ])
+        self.assertEqual(
+            [line.split()[:2] for line in lines[2:-2]],
+            [
+                ['OLL', '27'], ['OLL', 'SKIP'], ['OLL', '21'],
+                ['PLL', 'Aa'], ['PLL', 'SKIP'],
+            ],
+        )
+        self.assertEqual(
+            lines[3].split(),
+            ['OLL', 'SKIP', '9', '12.34%', '5.55%', *'--------'],
+        )
+        self.assertIn('0.60', lines[6])
+        self.assertEqual(lines[-2:], ['', 'Grade CFOP  B+ 15.43'])
+
+    def test_order(self) -> None:
+        """The cases are sorted by name, or by a figure some lack."""
+        reports = [
+            make_case('27', ao5=58), make_case('21', ao5=None),
+            make_case('33', ao5=48),
+        ]
+        for sort, order, expected in (
+                ('case', 'asc', ['21', '27', '33']),
+                ('case', 'desc', ['33', '27', '21']),
+                ('ao5', 'asc', ['21', '33', '27']),
+                ('count', 'asc', ['21', '27', '33']),
+        ):
+            self.assertEqual(
+                [
+                    case['case'] for case in
+                    sort_cases(reports, CfopView('', sort=sort, order=order))
+                ],
+                expected,
+            )
+
+
+class TestCasesScreen(ScreenTestCase):
+    """The cases of ``train --list``."""
+
+    DUE = datetime(2026, 12, 27, 12, tzinfo=UTC)
+
+    def report(self) -> CasesReport:
+        """
+        Make cases of every kind.
+
+        Returns:
+            A case well known, one lost, one a DNF and one never trained.
+
+        """
+        known = CaseRow(
+            'OLL 47', 'Anti-breakneck', 'http://localhost/47/', 118,
+            1_700_000_000, 2 * SECOND, int(2.5 * SECOND), 'up',
+            int(12.25 * SECOND), 'Stable', self.DUE,
+        )
+        return CasesReport('CFOP/OLL', [
+            known,
+            known._replace(
+                name='OLL 49', second_name='Right Back Squeezy', trend='down',
+                state='Relearning', overdue=True,
+            ),
+            CaseRow('OLL 50', attempts=5, last=1_700_000_000, best=0, ao5=0),
+            CaseRow('OLL 51'),
+        ], [
+            StateRow('New', 2, 0, []),
+            StateRow('Relearning', 1, 1, [2 * SECOND]),
+            StateRow('Stable', 1, 0, [3 * SECOND]),
+        ])
+
+    def test_widths(self) -> None:
+        """Neither a date nor a state is ever cut."""
+        report = self.report()
+        drawings = self.draw_all(
+            lambda theme, width: draw_cases(
+                report, ['filter Dot', 'state new'], theme, width,
+            ),
+        )
+        for width, text in drawings.items():
+            for word in (
+                    'CFOP/OLL cards', 'CFOP/OLL cases', 'Total', '2.50',
+                    '2026-12-27', 'Overdue', 'Relearning', 'Stable', 'New',
+                    '12.25', '↗', '↘', DNF, '4 cases', 'filter Dot',
+                    'state new',
+            ):
+                self.assertIn(word, text, width)
+            # A name of several words is whole, folded between them
+            if 'Name' in text:
+                for word in ('Right', 'Back', 'Squeezy', 'Anti-breakneck'):
+                    self.assertIn(word, text, width)
+            if width >= 100:
+                for word in ('Name', 'Count', 'Last', 'Right Back Squeezy'):
+                    self.assertIn(word, text, width)
+
+    def test_plain(self) -> None:
+        """Every column is there, a trend being a word."""
+        lines = plain_cases(self.report(), ['filter Dot'])
+        self.assertNotRegex('\n'.join(lines), DRAWN)
+        rows = [re.split(r'  +', line) for line in lines]
+        self.assertEqual(lines[0], '# train, CFOP/OLL, 4 cases, filter Dot')
+        self.assertEqual(rows[2], ['New', '2', '0', '-', '-', '-'])
+        self.assertEqual(rows[5], ['Total', '4', '1', '2.00', '2.50', '3.00'])
+        self.assertEqual(rows[7], [
+            'Case', 'Name', 'Count', 'Last', 'Best', 'Ao5', 'Trend', 'Ao12',
+            'State', 'Due',
+        ])
+        day = local_date(1_700_000_000)[:10]
+        self.assertEqual(rows[8:], [
+            ['OLL 47', 'Anti-breakneck', '118', day, '2.00', '2.50', 'up',
+             '12.25', 'Stable', '2026-12-27'],
+            ['OLL 49', 'Right Back Squeezy', '118', day, '2.00', '2.50',
+             'down', '12.25', 'Relearning', 'Overdue'],
+            ['OLL 50', '-', '5', day, DNF, DNF, '-', '-', 'New', '-'],
+            ['OLL 51', '-', '0', '-', '-', '-', '-', '-', 'New', '-'],
+        ])
+
+    def test_without_card(self) -> None:
+        """A step of a single case has neither states nor second name."""
+        report = CasesReport('CFOP/Cross', [CaseRow('Cross')], [])
+        drawings = self.draw_all(
+            lambda theme, width: draw_cases(report, [], theme, width),
+        )
+        for text in (*drawings.values(), '\n'.join(plain_cases(report, []))):
+            self.assertIn('Cross', text)
+            for word in ('cards', 'State', 'Due'):
+                self.assertNotIn(word, text)
+        self.assertNotIn('Name', drawings[160])
+
+
+class TestRoutinesScreen(ScreenTestCase):
+    """The routines."""
+
+    def test_routines(self) -> None:
+        """A comment is folded, whatever it holds."""
+        comment = 'Slow [bold] practice\nto lock the rhythm in first, ' * 4
+        routines = [
+            RoutineRow('daily', 5, ''), RoutineRow(LONG_NAME, 12, comment),
+        ]
+        place = '/home/someone/.term_timer/routines'
+        drawings = self.draw_all(
+            lambda theme, width: draw_routines(routines, place, theme, width),
+        )
+        for width, text in drawings.items():
+            for word in (
+                    'Routines', place, 'daily', '12', '[bold]',
+                    '2 routines', 'term-timer routine NAME',
+                    *LONG_NAME.split('-'),
+            ):
+                self.assertIn(word, text, width)
+            self.assertEqual(text.count('rhythm'), 4)
+
+        lines = plain_routines(routines, place)
+        self.assertNotRegex('\n'.join(lines), DRAWN)
+        self.assertEqual(lines[0], f'# routine, { place }')
+        self.assertEqual(lines[2].split(), ['daily', '5', '-'])
+        self.assertEqual(lines[3].count('[bold]'), 4)
+
+
 class TestEmptyScreen(ScreenTestCase):
     """A history without anything."""
 
@@ -526,6 +790,13 @@ class TestEmptyScreen(ScreenTestCase):
             plain_empty('No session yet.', 'term-timer solve'),
             ['No session yet. term-timer solve'],
         )
+
+    def test_notice(self) -> None:
+        """A sentence is written as it is, its light in no file."""
+        draw, write = notice('bad', f'Unreadable [x]: { LONG_NAME } twice')
+        for text in self.draw_all(draw).values():
+            self.assertTrue(text.startswith('✕ Unreadable [x]:'))
+        self.assertEqual(write(), [f'Unreadable [x]: { LONG_NAME } twice'])
 
     def test_plural(self) -> None:
         """Only one is singular."""
@@ -759,6 +1030,82 @@ class TestCommands(CommandTestCase):
                     self.assertEqual(code, expected)
                     for word in words:
                         self.assertIn(word, output)
+
+    def test_cfop(self) -> None:
+        """Both steps by default, those asked for, or none analysed."""
+        save_solves(3, 'soir', make_solves(10, 11), self.directory)
+        report = {
+            'total': 2, 'analysed': 2, 'mean': 15.43,
+            'cases': {'oll': [make_case('27')], 'pll': [make_case('Aa')]},
+        }
+        code, output = self.run_tool('cfop', '-u', 'soir')
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            output,
+            'No analysed solve for 3x3x3 in session soir. '
+            'term-timer solve -b\n',
+        )
+
+        for arguments, expected in (
+                ((), (True, True)),
+                (('--oll',), (True, False)),
+                (('--pll',), (False, True)),
+                (('--oll', '--pll'), (True, True)),
+        ):
+            with self.subTest(arguments), \
+                    patch.object(
+                        DirectConsultation, 'ask',
+                        AsyncMock(return_value=report),
+                    ):
+                code, output = self.run_tool('cfop', *arguments)
+                self.assertEqual(code, 0)
+                self.assertEqual(
+                    ('OLL   27' in output, 'PLL   Aa' in output), expected,
+                )
+                self.assertIn('Grade CFOP  B+ 15.43', output)
+
+    def test_train_list(self) -> None:
+        """The cases are listed with what restricts them, or an error."""
+        found = {
+            'cases': ['27'],
+            'trainings': {
+                '27': {'last_date': 1_700_000_000, 'timings': [2000]},
+            },
+        }
+        nothing = ConsultationError('No case in state "new"')
+        nothing.code = ErrorCode.NOT_FOUND
+        for error, options, expected, words in (
+                (None, ('-t', '3', '-e', 'new'), 0,
+                 ('# train, CFOP/OLL, 1 case, state new, 3 slowest', '2.00')),
+                (None, ('-c', '27'), 0, ('1 case, cases 27',)),
+                (None, ('-d', '-i', 'Dot', 'OCLL'), 0,
+                 ('1 case, filter Dot, OCLL, 5 least practiced',)),
+                (None, ('-n', '4'), 0, ('1 case, 4 at random',)),
+                (None, ('-n',), 0, ('1 case\n',)),
+                (nothing, (), 0, ('No case in state "new"\n',)),
+                (ConsultationError('Gone'), (), 1, ('Gone\n',)),
+                (None, ('-c', '27', '-i', 'Dot'), 1, ('cannot be used',)),
+        ):
+            parsed = get_parser().parse_args(
+                ['train', '-l', '-s', 'oll', *options],
+            )
+            codes: list[int] = []
+            with self.subTest(options=options, error=error), patch.object(
+                    trainer_module, 'Consultation',
+                    DirectConsultation(self.directory),
+            ), patch.object(
+                DirectConsultation, 'ask',
+                AsyncMock(return_value=found, side_effect=error),
+            ):
+                output = self.written(
+                    'term_timer.scripts.commands.trainer.SCREEN',
+                    lambda parsed=parsed, codes=codes: codes.append(  # type: ignore[misc]
+                        asyncio.run(trainer_module.trainer(parsed)),
+                    ),
+                )
+                self.assertEqual(codes, [expected])
+                for word in words:
+                    self.assertIn(word, output)
 
 
 class TestSummaries(CommandTestCase):

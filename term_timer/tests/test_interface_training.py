@@ -12,12 +12,13 @@ from rich.console import Console as RichConsole
 
 from term_timer.client.request import complete_options
 from term_timer.client.train import TrainScreen
+from term_timer.constants import SECOND
 from term_timer.constants import TREND_MIN_TIMINGS
 from term_timer.fsrs.rating import RatingBreakdown
 from term_timer.fsrs.scheduler import FSRSScheduler
+from term_timer.fsrs.storage import CaseTraining
 from term_timer.fsrs.storage import Trainings
-from term_timer.interface.console import console
-from term_timer.interface.training import CaseListing
+from term_timer.interface.training import cases_report
 from term_timer.interface.training import find_case
 from term_timer.interface.training import speed_trend
 from term_timer.routine import training_options as step_options
@@ -26,7 +27,6 @@ from term_timer.tests.trainings import CARDLESS
 from term_timer.tests.trainings import LEARNING
 from term_timer.tests.trainings import RELEARNING
 from term_timer.tests.trainings import REVIEW
-from term_timer.tests.trainings import SQUARE
 from term_timer.tests.trainings import STABLE
 from term_timer.tests.trainings import make_card
 from term_timer.tests.trainings import make_trainings
@@ -77,62 +77,68 @@ class TestSpeedTrend(unittest.TestCase):
                 self.assertEqual(bool(trend_of(timings)), bool(marker))
 
 
-class TestCaseListing(unittest.TestCase):
-    """The tables of ``train --list``."""
-
-    @staticmethod
-    def render(step: str, codes: list[str], trainings: Trainings) -> str:
-        """
-        Print the tables.
-
-        Returns:
-            What is read, on one line.
-
-        """
-        with console.capture() as capture:
-            CaseListing(step, codes, trainings).print_cases()
-
-        return ' '.join(capture.get().split())
+class TestCasesReport(unittest.TestCase):
+    """What ``train --list`` tells of the cases."""
 
     def test_cases(self) -> None:
-        """Every case is there, with its state."""
-        output = self.render(
-            'oll', [LEARNING, STABLE, '20'], make_trainings(),
+        """Every case is there, in the order of the codes."""
+        report = cases_report(
+            'oll', ['20', STABLE, CARDLESS, LEARNING], make_trainings(),
         )
-        for text in ('OLL 01', 'OLL 04', 'OLL 20', 'Learning', 'Stable'):
-            self.assertIn(text, output)
-        self.assertNotIn('OLL 02', output)
+        self.assertEqual(report.label, 'CFOP/OLL')
+        self.assertEqual(
+            [
+                (row.name, row.attempts, row.state, row.overdue)
+                for row in report.cases
+            ],
+            [
+                ('OLL 01', 1, 'Learning', True),
+                ('OLL 04', 1, 'Stable', False),
+                ('OLL 06', 1, 'New', False),
+                ('OLL 20', 0, 'New', False),
+            ],
+        )
+        trained, *_, never = report.cases
+        self.assertEqual(trained.second_name, 'Runway')
+        self.assertIn('/academy/CFOP/OLL/01/', trained.page)
+        self.assertEqual((trained.best, trained.ao5), (2 * SECOND, None))
+        self.assertTrue(trained.last)
+        self.assertIsNone(never.best)
+        self.assertIsNone(never.due)
 
-    def test_summary(self) -> None:
-        """Only the states having cases are counted."""
-        output = self.render(
-            'oll', [LEARNING, SQUARE, CARDLESS], make_trainings(),
+        self.assertEqual(
+            [(row.label, row.cases, row.overdue) for row in report.states],
+            [('New', 2, 0), ('Learning', 1, 1), ('Stable', 1, 0)],
         )
-        for text in ('Learning 2', 'New 1', 'Total 3'):
-            self.assertIn(text, output)
-        self.assertNotIn('Relearning', output)
+
+    def test_times(self) -> None:
+        """An average needs its timings, and can be a DNF."""
+        for timings, best, ao5, ao12, trend in (
+                ([], None, None, None, ''),
+                ([0], 0, None, None, ''),
+                ([1000, 0, 0, 0, 0], SECOND, 0, None, ''),
+                ([1000] * 12, SECOND, SECOND, SECOND, 'up'),
+        ):
+            with self.subTest(timings=timings):
+                training = CaseTraining(LEARNING, 0, timings)
+                row, = cases_report(
+                    'oll', [LEARNING],
+                    Trainings('CFOP', 'OLL', {LEARNING: training}),
+                ).cases
+                self.assertEqual(
+                    (row.best, row.ao5, row.ao12, row.trend),
+                    (best, ao5, ao12, trend),
+                )
 
     def test_step_of_one_case(self) -> None:
-        """A step without cards shows none."""
-        output = self.render(
+        """A step without cards has no state."""
+        report = cases_report(
             'cross', [find_case('cross', '').code],
             Trainings(method='CFOP', step='CROSS', cases={}),
         )
-        self.assertIn('Cross', output)
-        self.assertNotIn('Due', output)
-
-    def test_cells(self) -> None:
-        """What was never done is muted."""
-        muted = '[muted]N/A[/muted]'
-        self.assertEqual(CaseListing.best_cells([]), [muted] * 3)
-        self.assertEqual(
-            CaseListing.timing_cells(None, muted)[-1], muted,
-        )
-        for cell, value in zip(
-                CaseListing.best_cells([10 ** 9, 2 * 10 ** 9, 6 * 10 ** 9]),
-                ('1.00', '3.00', '6.00'), strict=True,
-        ):
-            self.assertIn(value, cell)
+        self.assertEqual([row.name for row in report.cases], ['Cross'])
+        self.assertFalse(report.states)
+        self.assertFalse(report.cases[0].page)
 
 
 class TestTrainScreen(unittest.TestCase):

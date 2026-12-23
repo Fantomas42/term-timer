@@ -64,14 +64,13 @@ write = 9
 ["interface/stats.py"]
 colour = 2
 import = 2
-write = 52
+write = 50
 
 ["interface/stopwatch.py"]
 write = 3
 
 ["interface/training.py"]
-import = 1
-write = 13
+write = 11
 
 ["manage.py"]
 write = 14
@@ -94,18 +93,11 @@ write = 8
 ["scripts/commands/reset.py"]
 write = 6
 
-["scripts/commands/routine.py"]
-import = 1
-write = 5
-
 ["scripts/commands/timer.py"]
 write = 2
 
 ["scripts/commands/tools.py"]
-write = 8
-
-["scripts/commands/trainer.py"]
-write = 4
+write = 7
 
 ["scripts/timer.py"]
 write = 1

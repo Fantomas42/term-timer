@@ -1,5 +1,6 @@
 """Trainer command."""
 from argparse import Namespace
+from functools import partial
 
 from term_timer.bluetooth.replay import load_trainer_replay
 from term_timer.client.consultation import Consultation
@@ -10,8 +11,11 @@ from term_timer.client.train import TrainClient
 from term_timer.engine.training import METHOD
 from term_timer.exceptions import ReplayError
 from term_timer.in_out import trainings_from_data
-from term_timer.interface.console import console
-from term_timer.interface.training import CaseListing
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.cases import draw_cases
+from term_timer.interface.screens.cases import plain_cases
+from term_timer.interface.screens.notice import notice
+from term_timer.interface.training import cases_report
 from term_timer.protocol.frames import ErrorCode
 
 # The replay derives its execution from the reference solution of the
@@ -39,6 +43,31 @@ def incompatible_options(options: Namespace) -> str:
     return ''
 
 
+def spell_restrictions(options: Namespace) -> list[str]:
+    """
+    Tell what the cases listed are restricted to.
+
+    Returns:
+        The options given, a few words each.
+
+    """
+    said = []
+    if options.case_codes:
+        said.append(f'cases { ", ".join(options.case_codes) }')
+    if options.filters:
+        said.append(f'filter { ", ".join(options.filters) }')
+    if options.states:
+        said.append(f'state { ", ".join(options.states) }')
+    if options.oldest > 0:
+        said.append(f'{ options.oldest } least practiced')
+    if options.slowest > 0:
+        said.append(f'{ options.slowest } slowest')
+    if options.random > 0:
+        said.append(f'{ options.random } at random')
+
+    return said
+
+
 async def list_cases(options: Namespace) -> int:
     """
     List the cases a session would go through, with how they stand.
@@ -54,16 +83,21 @@ async def list_cases(options: Namespace) -> int:
             )
     except ConsultationError as error:
         if error.code == ErrorCode.NOT_FOUND:
-            console.print(str(error), style='warning')
+            SCREEN.present(*notice('none', str(error)))
             return 0
-        console.print('😱', str(error), style='warning')
+        SCREEN.present(*notice('bad', str(error)))
         return 1
 
-    CaseListing(
+    report = cases_report(
         options.step,
         found['cases'],
         trainings_from_data(METHOD, options.step, found['trainings']),
-    ).print_cases()
+    )
+    restrictions = spell_restrictions(options)
+    SCREEN.present(
+        partial(draw_cases, report, restrictions),
+        partial(plain_cases, report, restrictions),
+    )
 
     return 0
 
@@ -78,13 +112,13 @@ async def trainer(options: Namespace) -> int:
     """
     incompatible = incompatible_options(options)
     if incompatible:
-        console.print('😱', incompatible, style='warning')
+        SCREEN.present(*notice('bad', incompatible))
         return 1
 
     try:
         replay = load_trainer_replay(options.replay)
     except ReplayError as error:
-        console.print('😱', str(error), style='warning')
+        SCREEN.present(*notice('bad', str(error)))
         return 1
 
     if options.list_cases:

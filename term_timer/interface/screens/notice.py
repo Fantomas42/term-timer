@@ -1,0 +1,32 @@
+"""A sentence alone: nothing found, or what went wrong."""
+from collections.abc import Callable
+
+from rich.text import Text
+
+from term_timer.interface.design.bricks.message import MessageKind
+from term_timer.interface.design.bricks.message import message
+from term_timer.interface.design.bricks.text import paint
+from term_timer.interface.design.plain import plain
+from term_timer.interface.design.theme import TerminalTheme
+
+
+def notice(
+        kind: MessageKind, sentence: str,
+) -> tuple[
+    Callable[[TerminalTheme, int], list[Text]], Callable[[], list[str]],
+]:
+    """
+    Prepare a sentence, the light being left out of a file.
+
+    Args:
+        kind: What the light tells.
+        sentence: The sentence, written as it is.
+
+    Returns:
+        What the door presents: the drawing, and the plain text.
+
+    """
+    def draw(theme: TerminalTheme, width: int) -> list[Text]:
+        return message(theme, kind, paint(theme, (sentence, 'text')), width)
+
+    return draw, lambda: [plain(sentence)]
