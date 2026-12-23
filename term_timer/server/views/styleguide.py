@@ -352,9 +352,9 @@ class DesignStyleguideView(View):
             'ceiling': 45,
             'kinds': [
                 {'key': 'daily', 'label': 'Daily', 'role': 'chart-1'},
-                {'key': 'default', 'label': 'Default', 'role': 'chart-3'},
+                {'key': 'default', 'label': 'default', 'role': 'chart-3'},
             ],
-            'labels': {'daily': 'Daily', 'default': 'Default'},
+            'labels': {'daily': 'Daily', 'default': 'default'},
         }
 
     @staticmethod

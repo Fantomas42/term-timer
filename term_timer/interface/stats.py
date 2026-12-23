@@ -418,10 +418,9 @@ class StatisticsPrinter:
             '[stats]Date       :[/stats] '
             f'[date]{ local_date(solve.date) }[/date]',
         )
+        session = sanitize_markup_text(format_session_name(solve.session))
         console.print(
-            '[stats]Session    :[/stats] '
-            f'[session]{ sanitize_markup_text(solve.session.title()) }'
-            '[/session]',
+            f'[stats]Session    :[/stats] [session]{ session }[/session]',
         )
         if solve.device:
             console.print(

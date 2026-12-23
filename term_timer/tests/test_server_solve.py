@@ -177,7 +177,9 @@ class TestAdvancedSolvePage(SolveServerTestCase):
     def test_breadcrumb(self) -> None:
         """Home, then the session, then the solve itself."""
         self.assertIn('<a href="/">Home</a>', self.body)
-        self.assertIn(f'<a href="/3/{ SESSION }/">Test 3x3x3</a>', self.body)
+        self.assertIn(
+            f'<a href="/3/{ SESSION }/">{ SESSION } 3x3x3</a>', self.body,
+        )
         self.assertIn('aria-current="page">#2</li>', self.body)
 
     def test_previous_and_next(self) -> None:

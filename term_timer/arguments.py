@@ -1238,7 +1238,7 @@ def cfop_arguments(subparsers: '_SubParsers') -> ArgumentParser:
         '--pll',
         action='store_true',
         help=(
-            'Display only OLL cases.\n'
+            'Display only PLL cases.\n'
             'Default: False.'
         ),
     )

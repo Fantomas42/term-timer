@@ -564,6 +564,14 @@ class TestCfopArguments(unittest.TestCase):
         self.assertTrue(args.oll)
         self.assertEqual(args.order, 'desc')
 
+    def test_cfop_help_names_each_step(self) -> None:
+        """Each flag describes its own cases."""
+        subparsers = ArgumentParser().add_subparsers(dest='command')
+        text = cfop_arguments(subparsers).format_help()
+
+        self.assertIn('Display only OLL cases', text)
+        self.assertIn('Display only PLL cases', text)
+
 
 class TestDoctorArguments(unittest.TestCase):
     """Tests for doctor command argument parsing."""

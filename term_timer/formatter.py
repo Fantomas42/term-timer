@@ -480,16 +480,16 @@ def sanitize_markup_text(text: str) -> str:
 
 def format_session_name(session_name: str) -> str:
     """
-    Format session name to a prettier version.
+    Name a session the way its file and the ``-u`` option do.
 
     Args:
-        session_name: Name of the session.
+        session_name: Name of the session, empty for the one without.
 
     Returns:
-        Session's name formatted.
+        The same name, ``default`` for the session without a name.
 
     """
-    return session_name.replace('-', ' ').title()
+    return session_name or 'default'
 
 
 def clean_url(string: str) -> str:

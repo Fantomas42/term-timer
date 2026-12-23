@@ -1,12 +1,14 @@
 """Solves panel for browsing solve list."""
 import re
 
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
 from textual.message import Message
 from textual.widgets import DataTable
 from textual.widgets import Static
 
+from term_timer.formatter import format_session_name
 from term_timer.formatter import format_time
 from term_timer.in_out import load_solves
 from term_timer.solve import Solve
@@ -102,8 +104,12 @@ class SolvesPanel(VerticalScroll):
         # Update header
         header = self.query_one(Static)
         header.update(
-            f'Solves: {cube_size}x{cube_size}x{cube_size} - {session_name} '
-            f'({len(self.solves)} solves)',
+            # A plain string would have its brackets read as markup
+            Text(
+                f'Solves: {cube_size}x{cube_size}x{cube_size} - '
+                f'{format_session_name(session_name)} '
+                f'({len(self.solves)} solves)',
+            ),
         )
 
         # Update table

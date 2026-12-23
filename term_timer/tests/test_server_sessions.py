@@ -269,7 +269,7 @@ class TestDashboardHelpers(TestCase):
         self.assertEqual(recent[0]['label'], 'Daily')
         self.assertEqual(recent[0]['detail'], '2 Jan 2026 #2')
         self.assertEqual(recent[1]['url'], '/3/default/4/')
-        self.assertEqual(recent[1]['label'], 'Default')
+        self.assertEqual(recent[1]['label'], 'default')
 
     def test_session_row_all_in_order(self) -> None:
         """The whole of the sessions is measured in the order of time."""
@@ -337,7 +337,7 @@ class TestDashboardPage(SessionPagesTestCase):
 
     def test_sessions_table(self) -> None:
         """The fixture session is listed, the daily logbook is not."""
-        self.assertIn(f'href="/3/{ SESSION }/">Test</a>', self.body)
+        self.assertIn(f'href="/3/{ SESSION }/">{ SESSION }</a>', self.body)
         self.assertNotIn('Daily logbook</a>', self.body)
 
     def test_last_solves(self) -> None:
@@ -458,5 +458,5 @@ class TestSessionSolvesShown(SessionPagesTestCase):
     def test_all_sessions_switch(self) -> None:
         """The switch counts every session and their whole."""
         body = self.page('/3/long/')
-        self.assertIn('Long <span>55</span>', body)
+        self.assertIn('long <span>55</span>', body)
         self.assertIn('All <span>58</span>', body)

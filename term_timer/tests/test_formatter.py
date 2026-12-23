@@ -753,35 +753,18 @@ class TestSanitizeMarkupText(unittest.TestCase):
 class TestFormatSessionName(unittest.TestCase):
     """Tests for format_session_name function."""
 
-    def test_format_session_name_with_dashes(self) -> None:
-        """Test format session name with dashes."""
-        result = format_session_name('my-session-name')
-        self.assertEqual(result, 'My Session Name')
-
-    def test_format_session_name_no_dashes(self) -> None:
-        """Test format session name no dashes."""
-        result = format_session_name('session')
-        self.assertEqual(result, 'Session')
+    def test_format_session_name_verbatim(self) -> None:
+        """The name of the file is kept as it is."""
+        for name in (
+                'my-session-name', 'session', 'practice-session-3x3x3',
+                'Already Formatted', 'MiXeD-CaSe-NaMe', '[b]x[/b]',
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(format_session_name(name), name)
 
     def test_format_session_name_empty(self) -> None:
-        """Test format session name empty."""
-        result = format_session_name('')
-        self.assertEqual(result, '')
-
-    def test_format_session_name_multiple_words(self) -> None:
-        """Test format session name multiple words."""
-        result = format_session_name('practice-session-3x3x3')
-        self.assertEqual(result, 'Practice Session 3X3X3')
-
-    def test_format_session_name_already_formatted(self) -> None:
-        """Test format session name already formatted."""
-        result = format_session_name('Already Formatted')
-        self.assertEqual(result, 'Already Formatted')
-
-    def test_format_session_name_mixed_case(self) -> None:
-        """Test format session name mixed case."""
-        result = format_session_name('MiXeD-CaSe-NaMe')
-        self.assertEqual(result, 'Mixed Case Name')
+        """The session without a name is the default one."""
+        self.assertEqual(format_session_name(''), 'default')
 
 
 class TestCleanUrl(unittest.TestCase):

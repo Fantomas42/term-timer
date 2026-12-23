@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from term_timer.constants import SOLVES_DIRECTORY
+from term_timer.formatter import format_session_name
 from term_timer.in_out import load_solves
 
 
@@ -11,13 +12,12 @@ class SessionInfo:
 
     cube_size: int
     session_name: str
-    pretty_name: str
     solve_count: int
 
     @property
     def display_name(self) -> str:
         """Formatted display name with solve count."""
-        return f'{self.pretty_name} ({self.solve_count})'
+        return f'{format_session_name(self.session_name)} ({self.solve_count})'
 
 
 @dataclass
@@ -36,54 +36,6 @@ class CubeGroup:
     def total_solves(self) -> int:
         """Total solve count across all sessions."""
         return sum(s.solve_count for s in self.sessions)
-
-
-def parse_session_name(session_name: str) -> str:  # ruff: ignore[too-many-return-statements]
-    """
-    Parse session name into pretty format.
-
-    Args:
-        session_name: Raw session name from file.
-
-    Returns:
-        Pretty formatted session name.
-
-    Examples:
-        >>> parse_session_name('default')
-        'Default'
-        >>> parse_session_name('scrambles-test')
-        'Scrambles: test'
-        >>> parse_session_name('seed-42')
-        'Seed: 42'
-        >>> parse_session_name('easy-cross')
-        'Easy Cross'
-        >>> parse_session_name('iterations-25')
-        'Iterations: 25'
-        >>> parse_session_name('my-custom-session')
-        'My Custom Session'
-
-    """
-    if not session_name or session_name == 'default':
-        return 'Default'
-
-    # Handle known patterns
-    if session_name.startswith('scrambles-'):
-        return f'Scrambles: {session_name[10:]}'
-
-    if session_name.startswith('seed-'):
-        return f'Seed: {session_name[5:]}'
-
-    if session_name.startswith('iterations-'):
-        return f'Iterations: {session_name[11:]}'
-
-    if session_name == 'easy-cross':
-        return 'Easy Cross'
-
-    if session_name == 'free-play':
-        return 'Free Play'
-
-    # Generic handling: replace hyphens with spaces and title case
-    return session_name.replace('-', ' ').title()
 
 
 def discover_sessions(cube_size: int) -> list[SessionInfo]:
@@ -110,7 +62,6 @@ def discover_sessions(cube_size: int) -> list[SessionInfo]:
                 SessionInfo(
                     cube_size=cube_size,
                     session_name='default',
-                    pretty_name=parse_session_name('default'),
                     solve_count=len(solves),
                 ),
             )
@@ -128,7 +79,6 @@ def discover_sessions(cube_size: int) -> list[SessionInfo]:
                     SessionInfo(
                         cube_size=cube_size,
                         session_name=session_name,
-                        pretty_name=parse_session_name(session_name),
                         solve_count=len(solves),
                     ),
                 )

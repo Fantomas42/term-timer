@@ -1903,7 +1903,7 @@ class TestStatisticsPrinterIndex(unittest.TestCase):
             }])
 
         self.assertNotIn('\x1b]52', output.getvalue())
-        self.assertIn('[/Bold]', recorder.export_text())
+        self.assertIn('[/bold]', recorder.export_text())
 
 
 class TestListingFilters(unittest.TestCase):
@@ -3590,7 +3590,7 @@ class TestSolveStatisticsReporterStoredMarkup(unittest.TestCase):
         raw, text = self.render(solve, detail=True)
 
         self.assertNotIn('\x1bc', raw)
-        self.assertIn('X[/Bold]', text)
+        self.assertIn('x[/bold]', text)
 
     def test_listing_session_link(self) -> None:
         """A session name cannot break out of the link of a solve."""

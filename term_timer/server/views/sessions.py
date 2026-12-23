@@ -598,6 +598,10 @@ class SessionDetailView(View):
         case_tables = self.compute_case_tables()
         session_series = self.compute_session_series()
         trend = self.compute_trend()
+        label = (
+            'All sessions' if self.session == 'all'
+            else format_session_name(self.session)
+        )
 
         return {
             'cube': self.cube,
@@ -608,15 +612,12 @@ class SessionDetailView(View):
             'case_uid': self.case_uid,
             'method_aggregation': self.method_aggregation,
             'today': datetime.now().astimezone().date(),
-            'label': (
-                'All sessions' if self.session == 'all'
-                else format_session_name(self.session)
-            ),
+            'label': label,
             'breadcrumb': [
                 {'label': 'Home', 'href': '/'},
                 {'label': f'{ self.cube }x{ self.cube }x{ self.cube }',
                  'href': '/#sessions'},
-                {'label': format_session_name(self.session), 'href': ''},
+                {'label': label, 'href': ''},
             ],
             'board': self.compute_board(session_series),
             'switch': self.compute_switch(),

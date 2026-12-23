@@ -1,4 +1,5 @@
 """Sessions panel for browsing cube sizes and sessions."""
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import VerticalScroll
 from textual.message import Message
@@ -81,7 +82,8 @@ class SessionsPanel(VerticalScroll):
             # Add session nodes
             for session in cube_group.sessions:
                 cube_node.add_leaf(
-                    session.display_name,
+                    # A plain string would have its brackets read as markup
+                    Text(session.display_name),
                     data={
                         'type': 'session',
                         'cube_size': session.cube_size,
