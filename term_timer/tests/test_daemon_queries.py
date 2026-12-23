@@ -346,6 +346,24 @@ class TestComputations(QueriesTestCase):
         with self.assertLogs('term_timer.daemon', 'ERROR'):
             self.serve(scenario)
 
+    def test_computation_never_started(self) -> None:
+        """No process left for a question is an error, not a silence."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                with patch.object(
+                        calculator.Calculation, 'run',
+                        side_effect=OSError(24, 'Too many open files'),
+                ):
+                    asked = asyncio.create_task(term.request('stats.get'))
+                    async with asyncio.timeout(5):
+                        self.assertEqual(
+                            await self.refusal(asked), 'internal',
+                        )
+                await term.request('stats.get')
+
+        with self.assertLogs('term_timer.daemon', 'ERROR'):
+            self.serve(scenario)
+
     def test_daemon_stopped(self) -> None:
         """A daemon asked to stop does not wait for its computations."""
         stuck = self.block()

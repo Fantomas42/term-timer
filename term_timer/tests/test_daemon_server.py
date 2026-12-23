@@ -553,6 +553,23 @@ class TestSessions(ServerTestCase):
 
         self.serve(scenario)
 
+    def test_command_that_is_no_name(self) -> None:
+        """It is refused, and the connection stays."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                commands: tuple[object, ...] = (['x'], {}, None, 3)
+                for command in commands:
+                    with self.subTest(command=command):
+                        self.assertEqual(
+                            await self.refusal(
+                                term.request(cast('str', command)),
+                            ),
+                            'bad_request',
+                        )
+                await term.request('sessions.list')
+
+        self.serve(scenario)
+
     def test_half_a_character(self) -> None:
         """What cannot be written in UTF-8 disconnects nobody."""
         async def scenario(_: Daemon) -> None:

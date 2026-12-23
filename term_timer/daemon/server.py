@@ -453,11 +453,13 @@ class Daemon:  # noqa: PLR0904
         """
         kind = frame.get('type')
 
-        if kind == 'request' and frame.get('command') in QUERIES:
-            self.ask(client, frame['command'], frame)
-            return None
         if kind == 'request':
-            return await self.execute(client, Fields(frame))
+            request = Fields(frame)
+            command = request.text('command')
+            if command in QUERIES:
+                self.ask(client, command, frame)
+                return None
+            return await self.execute(client, request)
         if kind == 'input':
             await self.take_input(client, Fields(frame))
             return None
@@ -546,6 +548,14 @@ class Daemon:  # noqa: PLR0904
                         error)
             client.tell(encode({
                 'type': 'response', 'id': number, 'error': error.as_error,
+            }))
+        except Exception as error:
+            # No process left to compute it, above all
+            logger.exception('Bug in %s', query.command)
+            client.tell(encode({
+                'type': 'response', 'id': number, 'error': ProtocolError(
+                    ErrorCode.INTERNAL, type(error).__name__,
+                ).as_error,
             }))
         else:
             # Spelled where it was computed, and never read again here
