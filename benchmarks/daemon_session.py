@@ -21,12 +21,15 @@ process reads the same monotonic clock, that Linux shares.
     python -m benchmarks.daemon_session
     python -m benchmarks.daemon_session --observers 3
     python -m benchmarks.daemon_session --queries --solves DIRECTORY
+    python -m benchmarks.daemon_session --writings
 
 ``--observers`` adds clients drawing the cube, following its gyroscope
 like the measured one, and makes it talk during the rush as well.
 ``--queries`` adds two clients asking for statistics and diagnostics
 without a pause, on the sessions of ``--solves`` when it is given: they
-are copied next to the one of the benchmark.
+are copied next to the one of the benchmark. ``--writings`` adds two
+others: one converts a large export, page after page, and merges it with
+a copy of the session, the other changes a solve of that session.
 
 It lasts about half a minute, twice that with the questions, and exits
 with 1 when a proof fails.
@@ -52,6 +55,7 @@ from benchmarks.harness import REPLAY
 from benchmarks.harness import SCRAMBLE
 from benchmarks.harness import SOLUTION
 from term_timer.client.connection import DaemonClient
+from term_timer.client.consultation import converted_solves
 from term_timer.client.launcher import DaemonLauncher
 from term_timer.config import DEFAULT_CONFIG
 from term_timer.protocol.discovery import DaemonLock
@@ -64,6 +68,11 @@ MS = 1_000_000
 # over the largest real one
 HISTORY = 1200
 
+FIRST_DATE = 1_700_000_000
+
+# Between two changes of ``--writings``, far more than anyone asks for
+EDIT_PERIOD = 0.1
+
 RUSH_SPEED = 10
 
 RUSH_SOLVES = 11
@@ -73,13 +82,16 @@ GYRO_PERIOD = 0.02
 # The promise of the plan, from a move to its event
 LATENCY_LIMIT = 5.0
 
-# First events the engine may make of a move
+# Solves of the export converted by ``--writings``, 5 MB of it
+EXPORTED = 8000
+
 # Asked without a pause, each line by a connection of its own
 QUESTIONS: tuple[tuple[tuple[str, dict[str, Any]], ...], ...] = (
     (('doctor.get', {'window': 300, 'trend': True}),),
     (('stats.get', {}), ('cfop.get', {}), ('solves.find', {})),
 )
 
+# First events the engine may make of a move
 DECISIONS = frozenset({
     'session.progress', 'session.state', 'session.step',
 })
@@ -113,7 +125,7 @@ def build_home(root: Path, solves_directory: Path | None = None) -> Path:
         shutil.copyfile(source, solves / f'3x3x3-{ name }.json')
     (solves / '3x3x3.json').write_text(json.dumps([
         {
-            'date': 1_700_000_000 + index * 60,
+            'date': FIRST_DATE + index * 60,
             'time': RECORDED_TIME + (index * 7919 % 9000) * MS,
             'scramble': SCRAMBLE,
             'timer': 'Term-Timer',
@@ -124,6 +136,35 @@ def build_home(root: Path, solves_directory: Path | None = None) -> Path:
     ], indent=1), 'utf-8')
 
     return home
+
+
+def add_exports(home: Path) -> None:
+    """
+    Make the files ``--writings`` converts, the same solves in both.
+
+    Args:
+        home: The home.
+
+    """
+    moves = ' '.join(f'{ move }@{ ms }' for move, ms in SOLUTION)
+    time_ms = RECORDED_TIME // MS
+    dates = [index * 60 for index in range(EXPORTED)]
+    (home / 'export.json').write_text(json.dumps({
+        'session1': [
+            [[0, time_ms], SCRAMBLE, '', date, [moves, '333']]
+            for date in dates
+        ],
+        'properties': {'sessionData': json.dumps({'1': {'opt': {}}})},
+    }), 'utf-8')
+    # Not the session itself: it changes all the time
+    shutil.copyfile(home / 'solves' / '3x3x3.json', home / 'history.json')
+    (home / 'merged.json').write_text(json.dumps([
+        {
+            'date': date, 'time': RECORDED_TIME, 'scramble': SCRAMBLE,
+            'moves': moves,
+        }
+        for date in dates
+    ]), 'utf-8')
 
 
 def saved_solves(home: Path) -> list[dict[str, Any]]:
@@ -311,6 +352,42 @@ async def watch(option: str, home: Path) -> asyncio.subprocess.Process:
     return process
 
 
+async def write(home: Path) -> None:
+    """Convert files and change a solve until killed (child process)."""
+    async def convert() -> None:
+        async with DaemonClient('importer', home=home) as client:
+            while True:
+                for command, args in (
+                        ('solves.import', {'path': str(home / 'export.json')}),
+                        ('sessions.merge', {'paths': [
+                            str(home / 'merged.json'),
+                            str(home / 'history.json'),
+                        ]}),
+                ):
+                    started = time.monotonic()
+                    await converted_solves(client.request, command, **args)
+                    report(command, started)
+
+    async def edit() -> None:
+        async with DaemonClient('editor', home=home) as client:
+            while True:
+                started = time.monotonic()
+                await client.request(
+                    'solves.edit', id=1, date=FIRST_DATE,
+                    comment=str(started),
+                )
+                report('solves.edit', started)
+                await asyncio.sleep(EDIT_PERIOD)
+
+    def report(command: str, started: float) -> None:
+        print(  # noqa: T201
+            command, (time.monotonic() - started) * 1000, flush=True,
+        )
+
+    print('ready', flush=True)  # noqa: T201
+    await asyncio.gather(convert(), edit())
+
+
 async def measure(
         home: Path, speed: float, solves: int, options: argparse.Namespace,
         *, gyro: bool,
@@ -331,7 +408,13 @@ async def measure(
     crowd = [
         await watch('--attend', home) for _ in range(options.observers)
     ]
-    curious = await watch('--ask', home) if options.queries else None
+    if options.writings:
+        add_exports(home)
+    others = [
+        await watch(name, home) for name, wanted in (
+            ('--ask', options.queries), ('--write', options.writings),
+        ) if wanted
+    ]
 
     await play(home, speed, solves, gyro=gyro or options.observers > 0)
     output, _ = await observer.communicate()
@@ -339,9 +422,9 @@ async def measure(
         await process.wait()
     memory = resident_memory(home)
     answers = ''
-    if curious is not None:
-        curious.kill()
-        answers = (await curious.communicate())[0].decode()
+    for process in others:
+        process.kill()
+        answers += (await process.communicate())[0].decode()
     await launcher.stop()
 
     return {
@@ -472,7 +555,7 @@ async def run(options: argparse.Namespace) -> bool:
             build_home(root, options.solves), RUSH_SPEED, RUSH_SOLVES,
             options, gyro=False,
         )
-        if options.queries:
+        if options.queries or options.writings:
             # One daemon computing at a time, as on a real machine
             pace, rush = await paced, await rushed
             losses = await lose(root)
@@ -541,10 +624,15 @@ def main() -> int:
         '-s', '--solves', type=Path,
         help='Directory of sessions the questions are about.',
     )
+    parser.add_argument(
+        '-w', '--writings', action='store_true',
+        help='Convert files and change a solve without a pause.',
+    )
     parser.add_argument('--ask', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--attend', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--observe', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--victim', type=Path, help=argparse.SUPPRESS)
+    parser.add_argument('--write', type=Path, help=argparse.SUPPRESS)
     options = parser.parse_args()
 
     if options.observe:
@@ -552,6 +640,9 @@ def main() -> int:
         return 0
     if options.ask:
         asyncio.run(ask(options.ask))
+        return 0
+    if options.write:
+        asyncio.run(write(options.write))
         return 0
     if options.attend:
         asyncio.run(attend(options.attend))
