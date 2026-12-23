@@ -14,6 +14,7 @@ from term_timer.constants import DNF
 from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
+from term_timer.formatter import format_step_moves
 from term_timer.methods.base import Analyser
 from term_timer.solve import Solve
 
@@ -889,11 +890,6 @@ class TestSolveReportLines(unittest.TestCase):
         solve = Solve(1000000000, 1012345678, "R U R'")
         self.assertEqual(solve.report_line, '')
 
-    def test_method_line_without_method_applied(self) -> None:
-        """Test method_line without method analysis."""
-        solve = Solve(1000000000, 1012345678, "R U R'")
-        self.assertEqual(solve.method_line, '')
-
     def test_method_text_without_advanced(self) -> None:
         """Test method_text without moves."""
         solve = Solve(1000000000, 1012345678, "R U R'")
@@ -1029,7 +1025,7 @@ class TestSolveReconstructionStepMethods(unittest.TestCase):
             'qtm': 0,
         }
         step_summary = cast('StepSummary', step_summary_dict)
-        result = solve.reconstruction_step_line(step_summary, multiple=False)
+        result = format_step_moves(solve, step_summary, multiple=False)
         self.assertEqual(result, '')
 
     def test_reconstruction_step_text_empty_moves(self) -> None:

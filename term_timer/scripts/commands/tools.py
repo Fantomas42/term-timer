@@ -43,6 +43,7 @@ from term_timer.interface.screens.empty import plain_empty
 from term_timer.interface.screens.listing import Search
 from term_timer.interface.screens.listing import draw_listing
 from term_timer.interface.screens.listing import plain_listing
+from term_timer.interface.screens.notice import notice
 from term_timer.interface.screens.sessions import draw_sessions
 from term_timer.interface.screens.sessions import plain_sessions
 from term_timer.interface.screens.stats import LARGE_WIDTH
@@ -352,7 +353,7 @@ async def show_detail(daemon: Consultation, options: Namespace) -> int:
             return nothing_saved(options)
 
         if answer['solve'] is None:
-            console.print(f'Invalid solve #{ solve_id }', style='warning')
+            SCREEN.present(*notice('bad', f'Invalid solve #{ solve_id }'))
             continue
 
         solve = Solve(

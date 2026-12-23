@@ -22,6 +22,7 @@ from term_timer.formatter import format_alg_cubing_url
 from term_timer.formatter import format_alg_moves
 from term_timer.formatter import format_alg_triggers
 from term_timer.formatter import format_fluency
+from term_timer.formatter import format_step_moves
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.formatter import fsrs_state_label
 from term_timer.fsrs.rating import BAND_AGAIN
@@ -876,7 +877,7 @@ class TrainingReporter:
         if aufs or optimal:
             comment = f' [comment]//{ aufs }{ optimal }[/comment]'
 
-        algo_str = solve.reconstruction_step_line(step, multiple=True)
+        algo_str = format_step_moves(solve, step, multiple=True)
         return f'[consign]{ algo_str }[/consign]{ comment }'
 
     @staticmethod

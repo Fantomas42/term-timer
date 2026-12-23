@@ -19,6 +19,7 @@ from term_timer.constants import SolveFlagInput
 from term_timer.doctor import generate_solve_diagnostics
 from term_timer.formatter import format_duration
 from term_timer.formatter import format_session_name
+from term_timer.formatter import format_step_moves
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.highlights import generate_solve_highlights
 from term_timer.in_out import load_all_solves
@@ -491,7 +492,7 @@ class SolveDetailView(SolveLocation, View):
             },
             'issues': {
                 'tokens': [] if virtual else alg_tokens(
-                    solve.reconstruction_step_line(step, multiple=True),
+                    format_step_moves(solve, step, multiple=True),
                 ),
                 'metrics': [
                     metric('Pauses', str(pauses), count_tone(pauses, 1)),

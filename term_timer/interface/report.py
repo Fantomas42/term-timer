@@ -1,7 +1,11 @@
 """Lines displayed before and after a solve."""
+from functools import partial
 from typing import TYPE_CHECKING
 
 from term_timer.formatter import format_time
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.reconstruction import draw_analysis
+from term_timer.interface.screens.reconstruction import plain_analysis
 from term_timer.printer import print_cube_scrambled
 from term_timer.stats import TARGET_ALWAYS
 
@@ -110,8 +114,10 @@ class SolveReporter:
             solve: The solve, its method and orientation set.
 
         """
-        if self.show_reconstruction:
-            self.console.print(solve.method_line, end='')
+        if self.show_reconstruction and solve.method_applied:
+            SCREEN.present(
+                partial(draw_analysis, solve), partial(plain_analysis, solve),
+            )
         if self.show_time_graph:
             solve.time_graph()
         if self.show_tps_graph:

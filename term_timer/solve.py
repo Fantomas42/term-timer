@@ -13,11 +13,9 @@ from urllib.parse import quote
 import plotext as plt
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeOrientation
-from cubing_algs.cases import get_case
 from cubing_algs.constants import PAUSE_CHAR
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
-from cubing_algs.transform.auf import remove_auf_moves
 from cubing_algs.transform.optimize import optimize_do_undo_moves
 from cubing_algs.transform.optimize import optimize_double_moves
 from cubing_algs.transform.optimize import optimize_repeat_three_moves
@@ -42,24 +40,17 @@ from term_timer.constants import SolveFlag
 from term_timer.doctor import Diagnostic
 from term_timer.doctor import generate_solve_diagnostics
 from term_timer.doctor import group_solve_diagnostics
-from term_timer.formatter import format_alg_aufs
 from term_timer.formatter import format_alg_cubing_url
-from term_timer.formatter import format_alg_diff
-from term_timer.formatter import format_alg_moves
-from term_timer.formatter import format_alg_pauses
-from term_timer.formatter import format_alg_triggers
 from term_timer.formatter import format_cube_db_url
 from term_timer.formatter import format_duration
 from term_timer.formatter import format_fluency
 from term_timer.formatter import format_grade
-from term_timer.formatter import format_term_timer_case_url
 from term_timer.formatter import format_time
 from term_timer.highlights import generate_solve_highlights
 from term_timer.methods import get_method_analyser
 from term_timer.methods.annotations import StepSummary
 from term_timer.methods.annotations import TrackedStep
 from term_timer.methods.base import Analyser
-from term_timer.methods.base import get_step_config
 from term_timer.orientation import get_orientation_faces
 from term_timer.orientation import get_orientation_moves
 from term_timer.transform import prettify_moves
@@ -853,218 +844,6 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             f'{ metric_string }'
             f'[tps]{ self.tps:.2f} TPS[/tps] '
             f'{ ending }'
-        )
-
-    @cached_property
-    def method_line(self) -> str:  # ruff: ignore[complex-structure, too-many-branches, too-many-locals, too-many-statements]
-        """
-        Generate detailed step-by-step method analysis display.
-
-        Returns:
-            Multi-line Rich-formatted string showing each solving step with
-            moves, timing, recognition, execution, case info, and AUFs
-
-        """
-        if not self.method_applied:
-            return ''
-
-        line = ''
-        if self.orientation_moves:
-            line += (
-                '[step]Orientation:[/step] '
-                f'[rotation]{ self.orientation_moves!s }[/rotation] '
-                f'[comment]// { self.orientation_faces }[/comment]\n'
-            )
-
-        step: StepSummary
-        for index, step in enumerate(self.method_applied.summary):
-
-            header = ''
-            if step['type'] == 'substep':
-                header += f'[substep]- { step["name"]:<9}:[/substep] '
-            else:
-                header += f'[step]{ step["name"]:<11}:[/step] '
-
-            if step['type'] == 'skipped':
-                line += (
-                    f'{ header }[skipped]SKIP[/skipped]\n'
-                )
-                continue
-
-            footer = ''
-            if step['type'] != 'virtual':
-                if step['total']:
-                    ratio_execution = step['execution'] / step['total'] * 12
-                    ratio_recognition = step['recognition'] / step['total'] * 12
-                else:
-                    ratio_execution = 12
-                    ratio_recognition = 0
-
-                footer += (
-                    '\n'
-                    '[recognition]' +
-                    (round(ratio_recognition) * ' ') +
-                    '[/recognition]' +
-                    (round(ratio_execution) * ' ') +
-                    ' [consign]' +
-                    self.reconstruction_step_line(step, multiple=False) +
-                    '[/consign]'
-                )
-
-                aufs = ''
-                if step['aufs'][0]:
-                    aufs += f' +{ step["aufs"][0] } pre-AUF'
-                if step['aufs'][1]:
-                    aufs += f' +{ step["aufs"][1] } post-AUF'
-
-                infos = ''
-                if step['case_infos']:
-                    infos += f' { ", ".join(step["case_infos"]) }'
-
-                if step['case']:
-                    step_code = step['name'].split(' ')[0]
-                    step_case = get_case(step_code, step['case'])
-                    link = format_term_timer_case_url(step_case)
-
-                    optimal = ''
-                    optimal_htm = step_case.optimal_htm
-                    if optimal_htm:
-                        delta_htm = step['moves_prettified'].transform(
-                            remove_auf_moves,
-                        ).metrics.htm - optimal_htm
-
-                        if delta_htm > 0:
-                            optimal = f' +{ delta_htm } oHTM'
-
-                    footer += (
-                        ' [comment]// '
-                        f'[link={ link }]{ step_case.pretty_name }[/link]'
-                        f'{ infos }{ aufs }{ optimal }[/comment]'
-                    )
-                elif infos or aufs:
-                    footer += (
-                        f' [comment]//{ infos }{ aufs }[/comment]'
-                    )
-
-            move_klass = self.method_applied.normalize_value(
-                'moves', step['name'],
-                step['moves_prettified'].metrics.htm,
-                'result',
-            )
-            percent_klass = self.method_applied.normalize_value(
-                'percent', step['name'],
-                step['total_percent'],
-                'duration-p',
-            )
-
-            tps = self.compute_tps(step['qtm'], step['total'])
-            if not step['execution']:
-                tps_exec = tps
-            else:
-                tps_exec = self.compute_tps(step['qtm'], step['execution'])
-
-            fluency = self.compute_fluency(step['moves'])
-            fluency_line = ''
-            if fluency > 0:
-                fluency_line = format_fluency(
-                    fluency, step=step['type'] != 'virtual',
-                )
-
-            line += (
-                f'{ header }'
-                f'[{ move_klass }]'
-                f'{ step["moves_prettified"].metrics.htm:>2} HTM'
-                f'[/{ move_klass }] '
-                f'[recognition]'
-                f'{ format_duration(step["recognition"]):>5}s[/recognition] '
-                f'[recognition-p]'
-                f'{ step["recognition_percent"]:5.2f}%[/recognition-p] '
-                f'[execution]'
-                f'{ format_duration(step["execution"]):>5}s[/execution] '
-                f'[execution-p]'
-                f'{ step["execution_percent"]:5.2f}%[/execution-p] '
-                f'[duration]'
-                f'{ format_duration(step["total"]):>5}s[/duration] '
-                f'[{ percent_klass }]'
-                f'{ step["total_percent"]:5.2f}%[/{ percent_klass }] '
-                f'[tps]{ tps:.2f} TPS[/tps] '
-                f'[tps-e]{ tps_exec:.2f} eTPS[/tps-e] '
-                f'{ fluency_line }'
-                f'{ footer }\n'
-            )
-
-            transition_overhead = self.transition_overheads.get(index)
-            if transition_overhead:
-                line += (
-                    '             [trans-overhead]'
-                    f'↳ +{ transition_overhead } QTM lost in transition'
-                    '[/trans-overhead]\n'
-                )
-
-        return line
-
-    def reconstruction_step_line(
-            self,
-            step: StepSummary,
-            *,
-            multiple: bool = False,
-    ) -> str:
-        """
-        Format a single step's moves with highlighting and annotations.
-
-        Args:
-            step: Step summary containing moves and metadata
-            multiple: If True, show multiple pause characters per pause
-
-        Returns:
-            Rich-formatted string with move differences, triggers, AUFs,
-            and pauses highlighted
-
-        """
-        if not step['moves']:
-            return ''
-
-        speed = int(self.move_speed / MS_TO_NS_FACTOR)
-        source, compressed = self.missed_moves_pair(
-            step['moves_humanized'],
-        )
-        source_paused = source.transform(
-            pause_moves(
-                speed,
-                PAUSE_FACTOR,
-                multiple=multiple,
-            ),
-            untime_moves,
-            optimize_double_moves,
-        )
-        compressed_paused = compressed.transform(
-            pause_moves(
-                speed,
-                PAUSE_FACTOR,
-                multiple=multiple,
-            ),
-            untime_moves,
-            optimize_double_moves,
-        )
-
-        pre_auf = step['aufs'][0] or 0
-        post_auf = step['aufs'][1] or 0
-
-        return format_alg_pauses(
-            format_alg_triggers(
-                format_alg_moves(
-                    format_alg_aufs(
-                        format_alg_diff(
-                            source_paused,
-                            compressed_paused,
-                        ),
-                        pre_auf,
-                        post_auf,
-                    ),
-                ),
-                get_step_config(step['name'], 'triggers', []),
-            ),
-            self, step, multiple=multiple,
         )
 
     def reconstruction_step_text(

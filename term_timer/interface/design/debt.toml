@@ -14,7 +14,7 @@ write = 4
 write = 1
 
 ["client/review.py"]
-write = 4
+write = 3
 
 ["client/routine.py"]
 write = 4
@@ -50,7 +50,7 @@ style = 1
 write = 2
 
 ["interface/report.py"]
-write = 10
+write = 9
 
 ["interface/scrambler.py"]
 write = 4
@@ -64,7 +64,7 @@ write = 9
 ["interface/stats.py"]
 colour = 2
 import = 2
-write = 50
+write = 29
 
 ["interface/stopwatch.py"]
 write = 3
@@ -74,9 +74,6 @@ write = 11
 
 ["manage.py"]
 write = 14
-
-["printer.py"]
-write = 2
 
 ["scripts/commands/daemon.py"]
 write = 7
@@ -97,7 +94,7 @@ write = 6
 write = 2
 
 ["scripts/commands/tools.py"]
-write = 7
+write = 6
 
 ["scripts/timer.py"]
 write = 1

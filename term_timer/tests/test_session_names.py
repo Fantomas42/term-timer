@@ -1,12 +1,9 @@
 """A session carries the name of its file, on every screen."""
 import functools
 import html
-import io
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
-from rich.console import Console as RichConsole
-from rich.theme import Theme
 from textual.widgets import Static
 from textual.widgets import Tree
 
@@ -15,9 +12,9 @@ from term_timer.browse.panels.sessions import SessionsPanel
 from term_timer.browse.panels.solves import SolvesPanel
 from term_timer.in_out import load_all_solves
 from term_timer.in_out import load_solves
-from term_timer.interface.console import theme as console_theme
+from term_timer.interface.screens.detail import DetailView
+from term_timer.interface.screens.detail import plain_detail
 from term_timer.interface.screens.sessions import plain_sessions
-from term_timer.interface.stats import StatisticsPrinter
 from term_timer.tests.test_server_solve import SCRAMBLE
 from term_timer.tests.test_server_solve import SECOND
 from term_timer.tests.test_server_solve import SolveServerTestCase
@@ -25,16 +22,6 @@ from term_timer.tests.test_server_solve import SolveServerTestCase
 NAMES = (
     'reprise-lent', 'MiXeD-Name', 'seed-42', 'easy-cross', '[b]x[bold]',
 )
-DETAIL = {
-    'show_highlights': False,
-    'show_doctor': False,
-    'show_cube': False,
-    'show_reconstruction': False,
-    'show_tps_graph': False,
-    'show_time_graph': False,
-    'show_fluency_graph': False,
-    'show_recognition_graph': False,
-}
 
 
 class SessionNamesTestCase(SolveServerTestCase):
@@ -54,17 +41,6 @@ class SessionNamesTestCase(SolveServerTestCase):
 
 class TestTerminalNames(SessionNamesTestCase):
     """The names written by index and detail."""
-
-    def setUp(self) -> None:
-        """Record what is printed."""
-        super().setUp()
-        self.recorder = RichConsole(
-            file=io.StringIO(), record=True, width=200,
-            highlighter=None, theme=Theme(console_theme),
-        )
-        patcher = patch('term_timer.interface.stats.console', self.recorder)
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
     def test_index(self) -> None:
         """Each row starts with the name of the file."""
@@ -86,10 +62,9 @@ class TestTerminalNames(SessionNamesTestCase):
                 solve = load_all_solves(
                     3, [name], [], [], directory=self.solves_directory,
                 )[0]
-                StatisticsPrinter.detail(solve, **DETAIL)
                 shown = next(
-                    line.split(':', 1)[1].strip()
-                    for line in self.recorder.export_text().splitlines()
+                    line.split(maxsplit=1)[1]
+                    for line in plain_detail(solve, DetailView())
                     if line.startswith('Session')
                 )
                 self.assertEqual(shown, name)

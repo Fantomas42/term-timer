@@ -9,17 +9,14 @@ from datetime import date
 from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING
-from typing import cast
 
 import plotext as plt
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.cases.case import Case
-from cubing_algs.vcube import VCube
 from rich import box
 from rich.table import Table
 
 from term_timer.config import STATS_GRAPH_SERIES
-from term_timer.config import STATS_SOLVE_METRICS
 from term_timer.constants import DAILY_DAYS_LISTED
 from term_timer.constants import DAILY_DNF_SQUARE
 from term_timer.constants import DAILY_ZONE_EDGES
@@ -34,28 +31,25 @@ from term_timer.constants import PUNCHCARD_WEEKS
 from term_timer.constants import SECOND
 from term_timer.constants import WEEK_DAYS
 from term_timer.formatter import compute_padding
-from term_timer.formatter import cube_name
 from term_timer.formatter import format_duration
-from term_timer.formatter import format_flag
 from term_timer.formatter import format_fluency
 from term_timer.formatter import format_fsrs_due
 from term_timer.formatter import format_fsrs_state
-from term_timer.formatter import format_grade
-from term_timer.formatter import format_score
-from term_timer.formatter import format_session_name
 from term_timer.formatter import format_summary_row
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.formatter import format_time
 from term_timer.formatter import local_date
-from term_timer.formatter import sanitize_markup_text
 from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.detail import DetailView
+from term_timer.interface.screens.detail import draw_detail
+from term_timer.interface.screens.detail import plain_detail
+from term_timer.interface.screens.notice import notice
 from term_timer.interface.screens.stats import draw_stats
 from term_timer.interface.screens.stats import plain_stats
 from term_timer.interface.screens.trend import draw_trend
 from term_timer.interface.screens.trend import has_trend
 from term_timer.interface.screens.trend import plain_trend
-from term_timer.printer import print_cube_scrambled
 from term_timer.solve import Solve
 from term_timer.stats import DailySummary
 from term_timer.stats import DrillStatistics
@@ -64,7 +58,6 @@ from term_timer.stats import Statistics
 
 if TYPE_CHECKING:
     from term_timer.fsrs.storage import CaseTraining
-    from term_timer.methods.base import Analyser
 
 
 class StatisticsPrinter:
@@ -76,7 +69,7 @@ class StatisticsPrinter:
     """
 
     @staticmethod
-    def detail(  # ruff: ignore[complex-structure, too-many-branches, too-many-parameters, too-many-locals, too-many-statements]
+    def detail(  # ruff: ignore[too-many-parameters]
             solve: Solve,
             *,
             show_highlights: bool,
@@ -107,212 +100,13 @@ class StatisticsPrinter:
                 graph.
 
         """
-        console.print(
-            f'[title]Detail for { cube_name(solve.cube_size) } '
-            f'#{ solve.solve_id }[/title]',
+        view = DetailView(cube=show_cube, reconstruction=show_reconstruction)
+        SCREEN.present(
+            partial(draw_detail, solve, view),
+            partial(plain_detail, solve, view),
         )
-        console.print(
-            '[stats]Time       :[/stats] '
-            f'[time]{ format_time(solve.time) }[/time]',
-            format_flag(solve.flag),
-        )
-        console.print(
-            '[stats]Date       :[/stats] '
-            f'[date]{ local_date(solve.date) }[/date]',
-        )
-        session = sanitize_markup_text(format_session_name(solve.session))
-        console.print(
-            f'[stats]Session    :[/stats] [session]{ session }[/session]',
-        )
-        if solve.device:
-            console.print(
-                '[stats]Cube       :[/stats] '
-                f'[device]{ solve.device }[/device]',
-            )
-        if solve.timer:
-            console.print(
-                '[stats]Timer      :[/stats] '
-                f'[timer]{ solve.timer }[/timer]',
-            )
-
-        if solve.analysable:
-            solve_score = cast('float', solve.score)
-            grade = format_grade(solve_score)
-            grade_klass = grade.lower()
-            grade_line = (
-                f' [grade_{ grade_klass }]'
-                f'{ grade:<2}'
-                f'[/grade_{ grade_klass }]'
-                f' { format_score(solve_score) }'
-            )
-            console.print(f'[stats]Grade      :[/stats]{ grade_line }')
-
-            method_applied = cast('Analyser', solve.method_applied)
-            method_score = method_applied.score
-            grade = format_grade(method_score)
-            grade_klass = grade.lower()
-            grade_line = (
-                f' [grade_{ grade_klass }]'
-                f'{ grade:<2}'
-                f'[/grade_{ grade_klass }]'
-                f' { format_score(method_score) }'
-            )
-            console.print(
-                f'[stats]Grade { solve.method_analyser.name:<5}:[/stats]'
-                f'{ grade_line }',
-            )
-
-            recognition_time = format_time(
-                solve.recognition_time,
-                allow_dnf=False,
-            )
-            recog_klass = method_applied.normalize_value(
-                'solve', 'recognition',
-                solve.recognition_percent, 'recognition-p',
-            )
-            console.print(
-                '[stats]Recognition:[/stats] '
-                f'[result]{ recognition_time }[/result]'
-                f' [{ recog_klass }]'
-                f'{ solve.recognition_percent:.2f}%'
-                f'[{ recog_klass }]',
-            )
-
-            execution_time = format_time(
-                solve.execution_time,
-                allow_dnf=False,
-            )
-            exec_klass = method_applied.normalize_value(
-                'solve', 'execution',
-                solve.execution_percent, 'execution-p',
-            )
-            console.print(
-                '[stats]Execution  :[/stats] '
-                f'[result]{ execution_time }[/result]'
-                f' [{ exec_klass }]'
-                f'{ solve.execution_percent:.2f}%'
-                f'[{ exec_klass }]',
-            )
-
-            metric_string = '[stats]Metrics    :[/stats] '
-            for metric in STATS_SOLVE_METRICS:
-                value = solve.metrics[metric]
-                metric_string += (
-                    f'[{ metric }]{ value } { metric.upper() }[/{ metric }] '
-                )
-            metric_string += f'[tps]{ solve.tps:.2f} TPS[/tps] '
-
-            console.print(metric_string)
-
-            missed_string = '[stats]Overhead   :[/stats] '
-            all_missed_moves = solve.all_missed_moves
-            execution_missed_moves = solve.execution_missed_moves
-            transition_missed_moves = solve.transition_missed_moves
-            if all_missed_moves:
-                missed_string += (
-                    f'[warning]{ all_missed_moves } QTM[/warning]'
-                )
-                if execution_missed_moves:
-                    missed_string += (
-                        ' [exec-overhead]'
-                        f'(+{ execution_missed_moves } execution)'
-                        '[/exec-overhead]'
-                    )
-                if transition_missed_moves:
-                    missed_string += (
-                        ' [trans-overhead]'
-                        f'(+{ transition_missed_moves } transition)'
-                        '[/trans-overhead]'
-                    )
-            else:
-                missed_string += '[success]Optimal execution[/success]'
-
-            console.print(missed_string)
-
-            fluency_string = '[stats]Fluency    :[/stats] '
-            fluency = solve.fluency
-
-            if fluency > 0:
-                fluency_string += format_fluency(fluency)
-            else:
-                fluency_string += '[result]N/A[/result]'
-
-            console.print(fluency_string)
-
-            pauses_string = '[stats]Pauses     :[/stats] '
-            if solve.execution_pauses:
-                pauses_string += (
-                    f'[caution]{ solve.execution_pauses }[/caution]'
-                )
-            else:
-                pauses_string += '[success]None[/success]'
-
-            console.print(pauses_string)
-
-            if solve.rotations:
-                rotations_string = '[stats]Rotations  :[/stats] '
-                if solve.rotations > 3:
-                    rotations_string += (
-                        f'[warning]{ solve.rotations }[/warning]'
-                    )
-                else:
-                    rotations_string += (
-                        f'[caution]{ solve.rotations }[/caution]'
-                    )
-
-                console.print(rotations_string)
-
-            aufs_string = '[stats]Adjusts UF :[/stats] '
-            if solve.aufs > 5:
-                aufs_string += (
-                    f'[warning]{ solve.aufs }[/warning]'
-                )
-            elif solve.aufs > 2:
-                aufs_string += (
-                    f'[caution]{ solve.aufs }[/caution]'
-                )
-            elif solve.aufs:
-                aufs_string += (
-                    f'[success]{ solve.aufs }[/success]'
-                )
-            else:
-                aufs_string += '[success]None[/success]'
-
-            console.print(aufs_string)
-
-        if solve.comment:
-            console.print(
-                '[stats]Comment    :[/stats] '
-                f'[comment]{ sanitize_markup_text(solve.comment) }'
-                '[/comment]',
-            )
-
-        console.print(
-            '[stats]Scramble   :[/stats] '
-            f'[consign]{ sanitize_markup_text(str(solve.scramble)) }'
-            '[/consign]',
-        )
-        if show_cube:
-            cube = VCube(size=solve.cube_size)
-            cube.rotate(solve.scramble)
-
-            print_cube_scrambled(
-                cube, 'UF', solve.scramble,
-            )
 
         if solve.advanced:
-            if show_reconstruction:
-                console.print(
-                    '[title]Reconstruction '
-                    f'{ solve.method_analyser.name }[/title]',
-                    f'[localhost][link={ solve.link_term_timer }]'
-                    'Term-Timer[/link][/localhost]',
-                    f'[algcubing][link={ solve.link_alg_cubing }]'
-                    'alg.cubing.net[/link][/algcubing]',
-                    f'[cubedb][link={ solve.link_cube_db }]'
-                    'cubedb.net[/link][/cubedb]',
-                )
-                console.print(solve.method_line, end='')
             if show_time_graph:
                 solve.time_graph()
             if show_tps_graph:
@@ -388,10 +182,7 @@ class SolveStatisticsReporter(SolveStatistics):
         try:
             solve = self.stack[solve_id - 1]
         except IndexError:
-            console.print(
-                f'Invalid solve #{ solve_id }',
-                style='warning',
-            )
+            SCREEN.present(*notice('bad', f'Invalid solve #{ solve_id }'))
             return
 
         solve.method_name = method

@@ -3,6 +3,7 @@ import unittest
 from datetime import UTC
 from datetime import datetime
 
+from term_timer.formatter import format_step_moves
 from term_timer.methods.cfop import CF4OPAnalyser
 from term_timer.solve import Solve
 from term_timer.tests.utils import get_method_applied
@@ -297,7 +298,7 @@ class TestSolve03(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
         for source, expected in zip(inputs, outputs, strict=True):
             with self.subTest(name=source['name']):
                 self.assertEqual(
-                    self.solve.reconstruction_step_line(source, multiple=False),
+                    format_step_moves(self.solve, source, multiple=False),
                     expected,
                 )
 
@@ -319,7 +320,7 @@ class TestSolve03(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
         for source, expected in zip(inputs, outputs, strict=True):
             with self.subTest(name=source['name']):
                 self.assertEqual(
-                    self.solve.reconstruction_step_line(source, multiple=True),
+                    format_step_moves(self.solve, source, multiple=True),
                     expected,
                 )
 

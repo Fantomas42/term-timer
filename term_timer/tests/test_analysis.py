@@ -1,44 +1,38 @@
 """Tests for the analysis of a solve sent and learnt again."""
-import io
 import json
 import unittest
 from unittest.mock import patch
 
-from rich.console import Console as RichConsole
-from rich.theme import Theme
-
 from term_timer.analysis import learn_analysis
 from term_timer.analysis import spell_analysis
-from term_timer.interface.console import theme as console_theme
-from term_timer.interface.stats import StatisticsPrinter
+from term_timer.interface.design.theme import TerminalTheme
+from term_timer.interface.screens.detail import DetailView
+from term_timer.interface.screens.detail import draw_detail
+from term_timer.interface.screens.detail import plain_detail
 from term_timer.methods.base import Analyser
 from term_timer.solve import Solve
 from term_timer.tests import test_solve_32
 from term_timer.tests import test_solve_108
 from term_timer.tests import test_solve_short
 
+THEME = TerminalTheme('nuit', {})
 
-def draw(solve: Solve) -> str:
+
+def draw(solve: Solve) -> list[str]:
     """
-    Draw everything there is to draw of a solve.
+    Draw everything there is to draw of a solve, and write it for a file.
 
     Returns:
-        The text.
+        The lines, their colours included.
 
     """
-    output = io.StringIO()
-    recorder = RichConsole(
-        file=output, width=150, highlighter=None, theme=Theme(console_theme),
-    )
-    with patch('term_timer.interface.stats.console', recorder):
-        StatisticsPrinter.detail(
-            solve, show_highlights=True, show_doctor=True, show_cube=False,
-            show_reconstruction=True, show_tps_graph=False,
-            show_time_graph=False, show_fluency_graph=False,
-            show_recognition_graph=False,
-        )
+    view = DetailView()
 
-    return output.getvalue()
+    return [
+        *(line.markup for line in draw_detail(solve, view, THEME, 150)),
+        *plain_detail(solve, view),
+        solve.highlights(), solve.diagnostics(),
+    ]
 
 
 class TestAnalysis(unittest.TestCase):

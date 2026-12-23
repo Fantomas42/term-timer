@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING
 from term_timer.aggregator import SolvesDoctorAggregator
 from term_timer.formatter import format_time
 from term_timer.interface.console import console
+from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.doctor import DoctorReporter
+from term_timer.interface.screens.notice import notice
 from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
 
@@ -170,10 +172,7 @@ def print_scramble_details(
     code = 0
     for solve_id in options.detail:
         if solve_id < 1 or solve_id > len(stack):
-            console.print(
-                f'Invalid solve #{ solve_id }',
-                style='warning',
-            )
+            SCREEN.present(*notice('bad', f'Invalid solve #{ solve_id }'))
             code = 1
             continue
 

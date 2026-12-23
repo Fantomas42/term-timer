@@ -14,6 +14,9 @@ from cubing_algs.constants import INNER_MOVES
 from cubing_algs.constants import OUTER_WIDE_MOVES
 from cubing_algs.constants import PAUSE_CHAR
 from cubing_algs.constants import ROTATIONS
+from cubing_algs.transform.optimize import optimize_double_moves
+from cubing_algs.transform.pause import pause_moves
+from cubing_algs.transform.timing import untime_moves
 from fsrs import State
 from rich.markup import escape
 
@@ -25,12 +28,14 @@ from term_timer.constants import FLUENCY_STEP_LOW_THRESHOLD
 from term_timer.constants import FLUENCY_STEP_MEDIUM_THRESHOLD
 from term_timer.constants import GHOST_DELTA_WIDTH
 from term_timer.constants import MS_TO_NS_FACTOR
+from term_timer.constants import PAUSE_FACTOR
 from term_timer.constants import PLUS_TWO
 from term_timer.constants import RESUME_LABEL_WIDTH
 from term_timer.constants import RESUME_VALUE_WIDTH
 from term_timer.constants import SECOND
 from term_timer.constants import SolveFlag
 from term_timer.methods.annotations import StepSummary
+from term_timer.methods.base import get_step_config
 from term_timer.triggers import TRIGGERS_REGEX
 from term_timer.triggers import apply_trigger_outside_blocks
 
@@ -275,6 +280,25 @@ def format_summary_row(
     return f'{ line }{ detail }'.rstrip()
 
 
+def score_tone(score: float) -> str:
+    """
+    Judge a solve score.
+
+    Args:
+        score: Numeric solve score.
+
+    Returns:
+        Name of its style: green for score >= 14, orange for 8-14, red
+        for < 8.
+
+    """
+    if score < 8:
+        return 'red'
+    if score < 14:
+        return 'orange'
+    return 'green'
+
+
 def format_score(score: float) -> str:
     """
     Format solve score with color coding based on quality.
@@ -283,15 +307,10 @@ def format_score(score: float) -> str:
         score: Numeric solve score to format.
 
     Returns:
-        Formatted score string with Rich markup for color coding
-        (green for score >= 14, orange for 8-14, red for < 8).
+        Formatted score string with Rich markup for color coding.
 
     """
-    style = 'green'
-    if score < 14:
-        style = 'orange'
-    if score < 8:
-        style = 'red'
+    style = score_tone(score)
 
     return f'[{ style }]{ score:.2f}[/{ style }]'
 
@@ -439,17 +458,17 @@ def format_relative_delay(delay: timedelta) -> str:
     return f'in { amount }'
 
 
-def format_fluency(fluency: int, *, step: bool = False) -> str:
+def fluency_tone(fluency: int, *, step: bool = False) -> str:
     """
-    Format fluency score from his value.
+    Judge a fluency score.
 
     Args:
-        fluency: Fluency value to format.
+        fluency: Fluency value.
         step: Whether the value comes from a single step rather than a
             whole solve, selecting the higher step thresholds.
 
     Returns:
-        Fluency value formatted.
+        Name of its style.
 
     """
     medium = FLUENCY_MEDIUM_THRESHOLD
@@ -458,11 +477,25 @@ def format_fluency(fluency: int, *, step: bool = False) -> str:
         medium = FLUENCY_STEP_MEDIUM_THRESHOLD
         low = FLUENCY_STEP_LOW_THRESHOLD
 
-    fluency_klass = 'warning'
     if fluency >= medium:
-        fluency_klass = 'success'
-    elif fluency >= low:
-        fluency_klass = 'caution'
+        return 'success'
+    if fluency >= low:
+        return 'caution'
+    return 'warning'
+
+
+def format_fluency(fluency: int) -> str:
+    """
+    Format the fluency score of a whole solve.
+
+    Args:
+        fluency: Fluency value to format.
+
+    Returns:
+        Fluency value formatted.
+
+    """
+    fluency_klass = fluency_tone(fluency)
 
     return (
         f'[{ fluency_klass }]'
@@ -822,3 +855,52 @@ def format_alg_moves(algorithm: str) -> str:
             )
 
     return ' '.join(algorithm_parts)
+
+
+def format_step_moves(
+        solve: 'Solve', step: StepSummary, *, multiple: bool = False,
+) -> str:
+    """
+    Format the moves of a step with highlighting and annotations.
+
+    Args:
+        solve: Solve the step belongs to.
+        step: Step summary containing moves and metadata.
+        multiple: Whether to show multiple pause markers (default: False).
+
+    Returns:
+        String with Rich markup tags around the move differences, triggers,
+        AUFs and pauses, empty for a step without moves.
+
+    """
+    if not step['moves']:
+        return ''
+
+    source, compressed = (
+        algorithm.transform(
+            pause_moves(
+                int(solve.move_speed / MS_TO_NS_FACTOR),
+                PAUSE_FACTOR,
+                multiple=multiple,
+            ),
+            untime_moves,
+            optimize_double_moves,
+        )
+        for algorithm in solve.missed_moves_pair(step['moves_humanized'])
+    )
+
+    pre_auf, post_auf = step['aufs']
+
+    return format_alg_pauses(
+        format_alg_triggers(
+            format_alg_moves(
+                format_alg_aufs(
+                    format_alg_diff(source, compressed),
+                    pre_auf or 0,
+                    post_auf or 0,
+                ),
+            ),
+            get_step_config(step['name'], 'triggers', []),
+        ),
+        solve, step, multiple=multiple,
+    )

@@ -16,6 +16,7 @@ from term_timer.client import review as review_mod
 from term_timer.client.request import parse_date
 from term_timer.interface import stats as stats_mod
 from term_timer.interface.console import theme as console_theme
+from term_timer.interface.design.screen import Screen
 from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.scripts.commands import daily as daily_mod
 from term_timer.solve import Solve
@@ -108,8 +109,10 @@ class TestDailyReview(unittest.TestCase):
         options = self.parse(*args)
         with (
                 patch.object(review_mod, 'console', recorder),
+                patch.object(review_mod, 'SCREEN', Screen(recorder)),
                 patch.object(daily_mod, 'console', recorder),
                 patch.object(stats_mod, 'console', recorder),
+                patch.object(stats_mod, 'SCREEN', Screen(recorder)),
                 patch.object(
                     daily_mod, 'Consultation',
                     DirectConsultation(self.solves),
@@ -178,7 +181,7 @@ class TestDailyReview(unittest.TestCase):
         code, output = self.run_command('-n', '2')
 
         self.assertEqual(code, 0)
-        self.assertIn('Detail for 3x3x3 #2', output)
+        self.assertIn('# detail, 3x3x3, #2', output)
         self.assertNotIn('Attempts', output)
         self.assertNotIn('Daily summary', output)
 
@@ -189,8 +192,8 @@ class TestDailyReview(unittest.TestCase):
         code, output = self.run_command('-n', '1', '2')
 
         self.assertEqual(code, 0)
-        self.assertIn('Detail for 3x3x3 #1', output)
-        self.assertIn('Detail for 3x3x3 #2', output)
+        self.assertIn('# detail, 3x3x3, #1', output)
+        self.assertIn('# detail, 3x3x3, #2', output)
 
     def test_detail_of_an_unknown_attempt(self) -> None:
         """An id naming no attempt is reported."""
@@ -209,7 +212,7 @@ class TestDailyReview(unittest.TestCase):
 
         self.assertEqual(code, 1)
         self.assertIn('Invalid solve #0', output)
-        self.assertIn('Detail for 3x3x3 #1', output)
+        self.assertIn('# detail, 3x3x3, #1', output)
 
     def test_detail_without_attempts(self) -> None:
         """Detailing a day with no solve warns."""
@@ -232,7 +235,7 @@ class TestDailyReview(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertIn(DAY, output)
-        self.assertNotIn('Detail for', output)
+        self.assertNotIn('# detail', output)
         self.assertNotIn('Attempts', output)
 
     def test_summary_is_the_one_of_the_solves(self) -> None:

@@ -1,6 +1,7 @@
 """Tests for solve short."""
 import unittest
 
+from term_timer.formatter import format_step_moves
 from term_timer.solve import Solve
 from term_timer.tests.utils import get_method_applied
 
@@ -124,7 +125,7 @@ class TestSolveShortAutoOrientation(TestSolveShort):
         for source, expected in zip(inputs, outputs, strict=True):
             with self.subTest(name=source['name']):
                 self.assertEqual(
-                    self.solve.reconstruction_step_line(source, multiple=False),
+                    format_step_moves(self.solve, source, multiple=False),
                     expected,
                 )
 
@@ -230,7 +231,7 @@ class TestSolveShortDFOrientation(TestSolveShort):
         for source, expected in zip(inputs, outputs, strict=True):
             with self.subTest(name=source['name']):
                 self.assertEqual(
-                    self.solve.reconstruction_step_line(source, multiple=False),
+                    format_step_moves(self.solve, source, multiple=False),
                     expected,
                 )
 

@@ -19,6 +19,7 @@ from term_timer.formatter import format_ghost_delta
 from term_timer.in_out import scramble_to_key
 from term_timer.interface import stats as stats_mod
 from term_timer.interface.console import theme as console_theme
+from term_timer.interface.design.screen import Screen
 from term_timer.interface.sounds import STEP_AHEAD_FUNDAMENTAL
 from term_timer.interface.sounds import STEP_BEHIND_FUNDAMENTAL
 from term_timer.interface.sounds import SoundPlayer
@@ -406,8 +407,10 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
         )
         with (
                 patch.object(review_mod, 'console', recorder),
+                patch.object(review_mod, 'SCREEN', Screen(recorder)),
                 patch.object(ghost_mod, 'console', recorder),
                 patch.object(stats_mod, 'console', recorder),
+                patch.object(stats_mod, 'SCREEN', Screen(recorder)),
                 patch.object(
                     ghost_mod, 'Consultation',
                     DirectConsultation(self.solves),
@@ -625,7 +628,7 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
         code, output = self.run_command('1', '-n', '2')
 
         self.assertEqual(code, 0)
-        self.assertIn('Detail for 3x3x3 #2', output)
+        self.assertIn('# detail, 3x3x3, #2', output)
         self.assertNotIn('Attempts', output)
         self.assertNotIn('Summary on Ghost', output)
 
