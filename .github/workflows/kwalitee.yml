@@ -39,4 +39,4 @@ jobs:
         pip install -e .[dev]
     - name: Running the tests
       run: |
-        pytest term_timer --cov=term_timer -n auto --dist loadfile
+        pytest term_timer -n auto --dist loadfile

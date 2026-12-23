@@ -55,10 +55,10 @@ test:
 	pytest term_timer -q
 
 test-short:
-	pytest term_timer -q --tb=short
+	pytest term_timer -q --tb=short --no-cov
 
 test-cov:
-	pytest term_timer --cov=term_timer --cov-report=html --cov-report=term-missing
+	pytest term_timer --cov-report=html --cov-report=term-missing
 	@echo ""
 	@echo "Coverage report generated in htmlcov/index.html"
 

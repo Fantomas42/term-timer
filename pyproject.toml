@@ -16,6 +16,9 @@ classifiers = [
   "Programming Language :: Python",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Programming Language :: Python :: 3 :: Only",
 ]
 dependencies = [
@@ -132,13 +135,20 @@ pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportMissingImports = true
 
+[tool.pytest]
+addopts = ["--cov=term_timer"]
+
 [tool.coverage.run]
 branch = true
+# The daemon and the clients run in processes of their own in the tests
+patch = ["subprocess"]
 omit = [
-  "term_timer/tests/*",
-  "term_timer/poc/*",
-  "term_timer/scripts/*",
+  "*/term_timer/tests/*",
+  "*/term_timer/poc/*",
 ]
 
 [tool.coverage.report]
 show_missing = true
+# The floor measured on 2026-12-23, to raise up to 100 like cubing-algs.
+# A run of part of the suite is under it: give it --no-cov.
+fail_under = 92

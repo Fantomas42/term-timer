@@ -4,8 +4,8 @@ Benchmarks of what runs between the stop of the timer and the prompt.
 Every round analyses a fresh solve, the analyses being cached on it.
 Run them with:
 
-    pytest benchmarks --benchmark-autosave
-    pytest benchmarks --benchmark-compare
+    pytest benchmarks --no-cov --benchmark-autosave
+    pytest benchmarks --no-cov --benchmark-compare
 """
 import os
 from contextlib import redirect_stdout

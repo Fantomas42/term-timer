@@ -5,8 +5,8 @@ Each benchmark feeds the moves of the recorded solve to the engine that
 decides of them, the way there being measured by the benchmark of the
 daemon. Run them with:
 
-    pytest benchmarks --benchmark-autosave
-    pytest benchmarks --benchmark-compare
+    pytest benchmarks --no-cov --benchmark-autosave
+    pytest benchmarks --no-cov --benchmark-compare
 """
 import math
 import os

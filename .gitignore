@@ -8,3 +8,5 @@ include/
 lib/
 .benchmarks/
 audits/
+.coverage
+.coverage.*

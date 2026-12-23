@@ -5,8 +5,8 @@ The frames are rendered in truecolor for a terminal, and written to
 /dev/null so that the terminal emulator never enters the measure. Run
 them with:
 
-    pytest benchmarks --benchmark-autosave
-    pytest benchmarks --benchmark-compare
+    pytest benchmarks --no-cov --benchmark-autosave
+    pytest benchmarks --no-cov --benchmark-compare
 """
 import os
 from collections.abc import Iterator
