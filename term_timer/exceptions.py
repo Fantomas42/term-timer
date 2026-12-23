@@ -20,10 +20,6 @@ class EmptyCasePoolError(InvalidCaseError):
     """Raised when the case selection options leave no case to train."""
 
 
-class InvalidAlgorithmError(Exception):
-    """Raised when an invalid algorithm is given."""
-
-
 class InvalidOrientationError(Exception):
     """Raised when an invalid cube orientation is specified."""
 
@@ -35,6 +31,5 @@ class ReplayError(Exception):
 SESSION_ERRORS: Final[tuple[type[Exception], ...]] = (
     CubingAlgsError,
     CubeDisconnectedError,
-    InvalidAlgorithmError,
     InvalidCaseError,
 )
