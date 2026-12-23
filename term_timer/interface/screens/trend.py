@@ -70,12 +70,13 @@ def seconds(times: Sequence[int | None]) -> list[float | None]:
     return [time / SECOND if time else None for time in times]
 
 
-def draw_trend(
+def draw_trend(  # ruff: ignore[too-many-parameters, too-many-positional-parameters]
         report: GraphReport,
         title: str,
         note: str,
         theme: TerminalTheme,
         width: int,
+        noun: str = 'solve',
 ) -> list[Text]:
     """
     Draw the times and their averages, solve after solve.
@@ -86,6 +87,7 @@ def draw_trend(
         note: Where the solves come from, empty to tell nothing.
         theme: The theme to take the colours from.
         width: Columns available.
+        noun: What one of the solves is called.
 
     Returns:
         The lines, none wider than asked.
@@ -125,7 +127,7 @@ def draw_trend(
         width,
         foot=paint(
             theme, (f'{ note } · ' if note else '', 'dim'),
-            (hold(plural(report['total'], 'solve')), 'text'),
+            (hold(plural(report['total'], noun)), 'text'),
         ),
         colour='accent',
     )

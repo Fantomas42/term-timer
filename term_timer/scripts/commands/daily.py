@@ -1,5 +1,6 @@
 """Daily scramble command."""
 from argparse import Namespace
+from functools import partial
 
 from term_timer.client.consultation import Consultation
 from term_timer.client.consultation import ConsultationError
@@ -7,14 +8,18 @@ from term_timer.client.consultation import stored_solves
 from term_timer.client.race import DailyClient
 from term_timer.client.request import parse_date
 from term_timer.client.request import race_request
+from term_timer.client.review import daily_subject
 from term_timer.client.review import print_scramble_details
 from term_timer.client.review import print_scramble_review
 from term_timer.client.review import read_attempts
 from term_timer.constants import DAILY_DIRECTORY
-from term_timer.formatter import cube_name
-from term_timer.interface.console import console
-from term_timer.interface.stats import DailySummaryReporter
+from term_timer.formatter import format_cube_option
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.daily import draw_dailies
+from term_timer.interface.screens.daily import plain_dailies
+from term_timer.interface.screens.notice import notice
 from term_timer.protocol.frames import Kind
+from term_timer.stats import DailySummary
 
 
 async def daily_attempts(
@@ -38,19 +43,17 @@ async def daily_attempts(
         ),
         options.cube, day, DAILY_DIRECTORY,
     )
+    subject = daily_subject(day, options.cube)
     if not attempts:
-        console.print(
-            f'🤔 No solves recorded for daily { day }.', style='warning',
-        )
+        SCREEN.present(*notice(
+            'none', f'No solve recorded for daily { day }.', subject.command,
+        ))
         return 1
 
     if options.detail:
         return print_scramble_details(options, attempts)
 
-    return print_scramble_review(
-        options, attempts,
-        f'Daily summary for { day } on { cube_name(options.cube) }',
-    )
+    return print_scramble_review(options, attempts, subject)
 
 
 async def daily_summary(daemon: Consultation, cube: int) -> int:
@@ -62,15 +65,18 @@ async def daily_summary(daemon: Consultation, cube: int) -> int:
 
     """
     answer = await daemon.ask('dailies.list', cube_size=cube)
-    if not answer['total']:
-        console.print('🤔 No daily solves recorded yet.', style='warning')
-        return 1
+    summary = DailySummary.from_days(cube, answer['days'])
+    if not summary.played_days:
+        # A day whose attempts are all DNF is not a day played
+        SCREEN.present(*notice(
+            'none', 'No daily solved yet.',
+            f'term-timer daily{ format_cube_option(cube) }',
+        ))
+        return 0 if answer['total'] else 1
 
-    summary = DailySummaryReporter.from_days(cube, answer['days'])
-    summary.print_summary()
-    console.print()
-    summary.punchcard()
-    summary.days_table()
+    SCREEN.present(
+        partial(draw_dailies, summary), partial(plain_dailies, summary),
+    )
 
     return 0
 
@@ -99,5 +105,5 @@ async def daily(options: Namespace) -> int:
                 return await daily_summary(daemon, options.cube)
             return await daily_attempts(daemon, options, day)
     except ConsultationError as error:
-        console.print(f'😱 { error }', style='warning', markup=False)
+        SCREEN.present(*notice('bad', str(error)))
         return 1

@@ -8,8 +8,6 @@ from typing import Any
 from typing import Final
 from typing import cast
 
-from cubing_algs.constants import DEFAULT_CUBE_SIZE
-
 from term_timer.analysis import learn_analysis
 from term_timer.annotations import CfopReport
 from term_timer.annotations import DoctorReport
@@ -29,6 +27,7 @@ from term_timer.constants import GRAPH_CONSOLE_LIMIT
 from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.formatter import cube_name
+from term_timer.formatter import format_cube_option
 from term_timer.formatter import format_session_name
 from term_timer.formatter import plural
 from term_timer.interface.design.screen import SCREEN
@@ -180,9 +179,9 @@ def nothing_saved(options: Namespace) -> int:
         )
         return 1
 
-    size = '' if options.cube == DEFAULT_CUBE_SIZE else f' -c { options.cube }'
     show_nothing(
-        f'No saved solves yet for { cube }.', f'term-timer solve{ size }',
+        f'No saved solves yet for { cube }.',
+        f'term-timer solve{ format_cube_option(options.cube) }',
     )
 
     return 1

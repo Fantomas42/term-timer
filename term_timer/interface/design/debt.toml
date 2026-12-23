@@ -10,9 +10,6 @@ write = 4
 ["client/race.py"]
 write = 1
 
-["client/review.py"]
-write = 2
-
 ["client/routine.py"]
 write = 4
 
@@ -52,7 +49,7 @@ write = 9
 ["interface/stats.py"]
 colour = 2
 import = 2
-write = 27
+write = 15
 
 ["interface/stopwatch.py"]
 write = 3
@@ -62,12 +59,6 @@ write = 11
 
 ["manage.py"]
 write = 14
-
-["scripts/commands/daily.py"]
-write = 4
-
-["scripts/commands/ghost.py"]
-write = 6
 
 ["scripts/commands/manage.py"]
 write = 8

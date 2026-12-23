@@ -13,6 +13,9 @@ from typing import Final
 
 from term_timer.bluetooth.replay import load_scramble_replay
 from term_timer.client.cube import CubeSource
+from term_timer.client.review import Subject
+from term_timer.client.review import daily_subject
+from term_timer.client.review import ghost_subject
 from term_timer.client.review import print_scramble_review
 from term_timer.client.review import race_header
 from term_timer.client.solve import SolveClient
@@ -21,7 +24,6 @@ from term_timer.constants import GHOST_EMOJI
 from term_timer.constants import GHOSTS_DIRECTORY
 from term_timer.engine.race import join_reference
 from term_timer.exceptions import ReplayError
-from term_timer.formatter import cube_name
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
@@ -67,8 +69,8 @@ class RaceClient(SolveClient):
         raise NotImplementedError
 
     @property
-    def closing_title(self) -> str:
-        """What the race is called, at its end."""
+    def subject(self) -> Subject:
+        """The scramble, for the review of its attempts."""
         raise NotImplementedError
 
     @property
@@ -150,13 +152,17 @@ class RaceClient(SolveClient):
         ]
 
         if len(stack) > 1:
+            subject = self.subject
+            if self.options.free_play:
+                # What was not written cannot be read again
+                subject = subject._replace(command='')
             print_scramble_review(
                 self.options,
                 [
                     self.build_solve(data, rank)
                     for rank, data in enumerate(stack, 1)
                 ],
-                self.closing_title,
+                subject,
             )
 
 
@@ -172,9 +178,9 @@ class DailyClient(RaceClient):
         return f'[daily]📅 Daily Scramble - { self.info["name"] }[/daily]'
 
     @property
-    def closing_title(self) -> str:
-        """What the race is called, at its end."""
-        return f'Daily summary on { cube_name(self.options.cube) }'
+    def subject(self) -> Subject:
+        """The scramble, for the review of its attempts."""
+        return daily_subject(self.info['name'], self.options.cube)
 
 
 class GhostClient(RaceClient):
@@ -192,9 +198,11 @@ class GhostClient(RaceClient):
         )
 
     @property
-    def closing_title(self) -> str:
-        """What the race is called, at its end."""
-        return f'Summary on Ghost { self.race["label"] }'
+    def subject(self) -> Subject:
+        """The scramble, for the review of its attempts."""
+        return ghost_subject(
+            self.info['name'], self.race['label'], self.options.cube,
+        )
 
     @staticmethod
     def excuse(error: Exception) -> str:

@@ -4,15 +4,17 @@ from collections.abc import Iterable
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import NamedTuple
 
 from term_timer.aggregator import SolvesDoctorAggregator
+from term_timer.formatter import format_cube_option
 from term_timer.formatter import format_time
 from term_timer.formatter import plural
-from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.screens.doctor import DoctorView
 from term_timer.interface.screens.doctor import draw_doctor
 from term_timer.interface.screens.doctor import plain_doctor
+from term_timer.interface.screens.ghosts import KEY_SHORT
 from term_timer.interface.screens.notice import notice
 from term_timer.interface.screens.notice import parting
 from term_timer.interface.stats import SolveStatisticsReporter
@@ -20,6 +22,65 @@ from term_timer.solve import Solve
 
 if TYPE_CHECKING:
     from term_timer.solve import SolveData
+
+
+class Subject(NamedTuple):
+    """
+    The scramble whose attempts are reviewed.
+
+    Attributes:
+        title: What it is called on a screen.
+        name: What it is called in a file, where nothing is shortened.
+        command: What reads its attempts, empty when nothing can.
+
+    """
+
+    title: str
+    name: str
+    command: str = ''
+
+
+def daily_subject(day: str, cube_size: int) -> Subject:
+    """
+    Name the scramble of a day.
+
+    Args:
+        day: The day, as ``2026-12-23``.
+        cube_size: The cube.
+
+    Returns:
+        What it is called, and its command.
+
+    """
+    return Subject(
+        f'Daily { day }', f'daily { day }',
+        f'term-timer daily -d { day }{ format_cube_option(cube_size) }',
+    )
+
+
+def ghost_subject(key: str, label: str, cube_size: int) -> Subject:
+    """
+    Name the scramble of a ghost.
+
+    Its command takes the key, which stays the same whatever becomes of
+    the solve it started from.
+
+    Args:
+        key: The key of the scramble.
+        label: The rank of that solve, or the beginning of the key.
+        cube_size: The cube.
+
+    Returns:
+        What it is called, and its command.
+
+    """
+    rank = '' if key.startswith(label) else f' ({ label })'
+
+    return Subject(
+        f'Ghost { label }', f'ghost { key }{ rank }',
+        f'term-timer ghost { key[:KEY_SHORT] }'
+        f'{ format_cube_option(cube_size) }',
+    )
 
 
 def read_attempts(
@@ -115,7 +176,7 @@ def print_scramble_doctor(options: Namespace, stack: list[Solve]) -> None:
 def print_scramble_review(
         options: Namespace,
         stack: list[Solve],
-        title: str,
+        subject: Subject,
 ) -> int:
     """
     Print the review of the attempts recorded on a fixed scramble.
@@ -132,21 +193,20 @@ def print_scramble_review(
     Args:
         options: The parsed command options.
         stack: The attempts recorded on the scramble.
-        title: The heading naming the scramble reviewed.
+        subject: The scramble reviewed.
 
     Returns:
         Exit code (0 for success).
 
     """
-    console.print(f'[title]{ title }[/title]')
-
     stats = SolveStatisticsReporter(options.cube, stack)
-    stats.print_summary('Statistics', 'one scramble')
-    console.print()
-    stats.attempts_listing()
+    stats.print_summary(
+        subject.title, 'one scramble', subject.name, 'attempt',
+    )
+    stats.attempts_listing(subject.command)
 
     if options.show_time_graph:
-        stats.graph('Tendency')
+        stats.graph('Tendency', 'attempt')
 
     print_scramble_doctor(options, stack)
 

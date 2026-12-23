@@ -193,6 +193,19 @@ class ListingReport(TypedDict):
     solves: list[ListedSolve]
 
 
+class GhostReport(TypedDict):
+    """A scramble of the ghost library."""
+
+    key: str
+    # Rank of the solve it started from, when it is among the ones selected
+    id: int | None
+    date: int
+    scramble: str
+    attempts: int
+    # 0 when every attempt is a DNF
+    best: int
+
+
 class SessionReport(TypedDict):
     """What an index tells of a session."""
 

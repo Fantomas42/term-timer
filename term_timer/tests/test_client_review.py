@@ -12,6 +12,7 @@ from term_timer.client import review as review_mod
 from term_timer.client.race import DailyClient
 from term_timer.client.race import GhostClient
 from term_timer.client.request import race_request
+from term_timer.client.review import Subject
 from term_timer.client.review import print_scramble_doctor
 from term_timer.client.review import print_scramble_review
 from term_timer.client.review import race_header
@@ -177,7 +178,7 @@ class TestPrintScrambleReview(unittest.TestCase):
         manager = mock.Mock()
 
         with (
-                mock.patch.object(review_mod, 'console', recorder),
+                mock.patch.object(review_mod, 'SCREEN', Screen(recorder)),
                 mock.patch.object(
                     SolveStatisticsReporter, 'print_summary',
                     manager.print_summary,
@@ -190,7 +191,9 @@ class TestPrintScrambleReview(unittest.TestCase):
                     SolveStatisticsReporter, 'graph', manager.graph,
                 ),
         ):
-            print_scramble_review(options, [make_solve()], 'Round')
+            print_scramble_review(
+                options, [make_solve()], Subject('Round', 'round'),
+            )
 
         return [name for name, _args, _kwargs in manager.mock_calls]
 
@@ -236,6 +239,7 @@ class TestReviewOfARace(unittest.IsolatedAsyncioTestCase):
                     options = get_parser().parse_args(
                         [kind, *(['1'] if kind == 'ghost' else [])],
                     )
+                    options.free_play = len(stored) < 2
                     client = client_class(options, race_request(options))
                     client.info = {'name': 'x', 'race': {'label': '#1'}}
                     client.solves = [
@@ -259,3 +263,8 @@ class TestReviewOfARace(unittest.IsolatedAsyncioTestCase):
                         ],
                         reviewed,
                     )
+                    # What was not written cannot be read again
+                    for call in review.call_args_list:
+                        self.assertEqual(
+                            bool(call.args[2].command), len(stored) == 2,
+                        )

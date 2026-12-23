@@ -162,7 +162,11 @@ def draw_rows(
     return rows
 
 
-def scramble_room(rows: Sequence[Sequence[Text]], width: int) -> int:
+def scramble_room(
+        rows: Sequence[Sequence[Text]],
+        width: int,
+        columns: Sequence[Column] = COLUMNS,
+) -> int:
     """
     Look for the room of the scrambles next to their solves.
 
@@ -170,8 +174,9 @@ def scramble_room(rows: Sequence[Sequence[Text]], width: int) -> int:
     rather than sending them all under their rows.
 
     Args:
-        rows: The cells of each solve.
+        rows: The cells of each solve, the scramble being the last one.
         width: Columns available.
+        columns: The columns of these cells.
 
     Returns:
         The columns of the scrambles, 0 when too many would be folded.
@@ -183,7 +188,7 @@ def scramble_room(rows: Sequence[Sequence[Text]], width: int) -> int:
     ]
     taken = total([
         max(size, len(column.title))
-        for size, column in zip(widths, COLUMNS[:-1], strict=True) if size
+        for size, column in zip(widths, columns[:-1], strict=True) if size
     ], GAPS[1])
     room = width - taken - GAPS[1]
     folded = sum(1 for scramble in scrambles if scramble.cell_len > room)

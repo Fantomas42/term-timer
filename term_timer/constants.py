@@ -59,12 +59,6 @@ WEEK_DAYS: Final = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
 
 MONTH_INITIALS: Final = 'JFMAMJJASOND'
 
-# A full block filling its cell, twice per week so the punchcard reads as
-# squares. Weeks are capped to keep the widest grid under 80 characters,
-# the missed and blank cells matching the width of a played one.
-PUNCHCARD_CELL: Final = '██'
-PUNCHCARD_WEEKS: Final = 38
-
 PUNCHCARD_LEVELS: Final = (1, 2, 4, 6)
 PUNCHCARD_STYLES: Final = (
     'punchcard-1',
@@ -84,9 +78,6 @@ DAILY_ZONE_EDGES: Final = (20, 25, 30)
 DAILY_TIMES_CEILING: Final = 0.95
 DAILY_ZONE_SQUARES: Final = ('🟩', '🟨', '🟧', '🟥')
 DAILY_DNF_SQUARE: Final = '⬛'
-
-RESUME_LABEL_WIDTH: Final = 6
-RESUME_VALUE_WIDTH: Final = 13
 
 STEP_DELTA_WIDTH: Final = 6
 GHOST_SPLIT_WIDTH: Final = 6

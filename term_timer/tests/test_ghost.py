@@ -406,10 +406,8 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
             record=True, width=120, theme=Theme(console_theme),
         )
         with (
-                patch.object(review_mod, 'console', recorder),
                 patch.object(review_mod, 'SCREEN', Screen(recorder)),
-                patch.object(ghost_mod, 'console', recorder),
-                patch.object(stats_mod, 'console', recorder),
+                patch.object(ghost_mod, 'SCREEN', Screen(recorder)),
                 patch.object(stats_mod, 'SCREEN', Screen(recorder)),
                 patch.object(
                     ghost_mod, 'Consultation',
@@ -454,7 +452,7 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
             [make_solve(date=1), make_solve(), make_solve(date=1766883500)],
         )
 
-        self.assertIn('#2', output)
+        self.assertRegex(output, rf'\n2  { key }')
 
     def test_summary_scramble_has_no_control_character(self) -> None:
         """A stored scramble cannot send a sequence to the terminal."""
@@ -477,7 +475,7 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
 
         _code, output = self.summarize([])
 
-        self.assertIn(key[:8], output)
+        self.assertIn(key, output)
 
     def test_summary_without_matching_reference(self) -> None:
         """A ghost whose seed is out of the pool shows no id."""
@@ -486,8 +484,7 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
 
         _code, output = self.summarize([make_solve(date=1)])
 
-        self.assertIn('---', output)
-        self.assertNotIn('#', output)
+        self.assertRegex(output, rf'\n-  { key }')
 
     def test_summary_best_counts_keyboard_attempts(self) -> None:
         """An attempt without reconstruction can hold the best time."""
@@ -567,7 +564,7 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
         code, output = self.run_command('1', '-r')
 
         self.assertEqual(code, 1)
-        self.assertIn('No ghost attempts recorded yet', output)
+        self.assertIn('No attempt recorded yet', output)
 
     def test_missing_reference(self) -> None:
         """Naming no scramble is an error, whatever is asked."""
@@ -618,8 +615,7 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
         code, output = self.run_command('1', '-r')
 
         self.assertEqual(code, 0)
-        self.assertIn('Attempts', output)
-        self.assertIn('#2', output)
+        self.assertIn('# attempts, 3x3x3, 2 attempts', output)
 
     def test_detail_shows_a_single_attempt(self) -> None:
         """--detail prints the detail alone, without the review."""
@@ -629,8 +625,8 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
 
         self.assertEqual(code, 0)
         self.assertIn('# detail, 3x3x3, #2', output)
-        self.assertNotIn('Attempts', output)
-        self.assertNotIn('Summary on Ghost', output)
+        self.assertNotIn('# attempts', output)
+        self.assertNotIn('# ghost', output)
 
     def test_detail_of_an_unknown_attempt(self) -> None:
         """An id naming no attempt is reported."""

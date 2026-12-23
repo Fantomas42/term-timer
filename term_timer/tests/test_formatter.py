@@ -18,7 +18,6 @@ from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.formatter import clean_url
-from term_timer.formatter import compute_padding
 from term_timer.formatter import format_alg_aufs
 from term_timer.formatter import format_alg_cubing_url
 from term_timer.formatter import format_alg_diff
@@ -38,7 +37,6 @@ from term_timer.formatter import format_metric
 from term_timer.formatter import format_relative_delay
 from term_timer.formatter import format_score
 from term_timer.formatter import format_session_name
-from term_timer.formatter import format_summary_row
 from term_timer.formatter import format_term_timer_session_url
 from term_timer.formatter import format_time
 from term_timer.formatter import fsrs_state_label
@@ -46,60 +44,6 @@ from term_timer.formatter import sanitize_markup_text
 
 if TYPE_CHECKING:
     from term_timer.methods.annotations import StepSummary
-
-
-class TestComputePadding(unittest.TestCase):
-    """Tests for compute_padding function."""
-
-    def test_compute_padding_small(self) -> None:
-        """Test compute padding small."""
-        result = compute_padding(5)
-        self.assertEqual(result, 1)
-
-    def test_compute_padding_boundary_ten(self) -> None:
-        """Test compute padding boundary ten."""
-        result = compute_padding(10)
-        self.assertEqual(result, 2)
-
-    def test_compute_padding_medium(self) -> None:
-        """Test compute padding medium."""
-        result = compute_padding(15)
-        self.assertEqual(result, 2)
-
-    def test_compute_padding_boundary_hundred(self) -> None:
-        """Test compute padding boundary hundred."""
-        result = compute_padding(100)
-        self.assertEqual(result, 3)
-
-    def test_compute_padding_large(self) -> None:
-        """Test compute padding large."""
-        result = compute_padding(150)
-        self.assertEqual(result, 3)
-
-    def test_compute_padding_boundary_thousand(self) -> None:
-        """Test compute padding boundary thousand."""
-        result = compute_padding(1000)
-        self.assertEqual(result, 4)
-
-    def test_compute_padding_very_large(self) -> None:
-        """Test compute padding very large."""
-        result = compute_padding(1500)
-        self.assertEqual(result, 4)
-
-    def test_compute_padding_zero(self) -> None:
-        """Test compute padding zero."""
-        result = compute_padding(0)
-        self.assertEqual(result, 1)
-
-    def test_compute_padding_negative(self) -> None:
-        """Test compute padding negative."""
-        result = compute_padding(-10)
-        self.assertEqual(result, 1)
-
-    def test_compute_padding_very_large_value(self) -> None:
-        """Test compute padding very large value."""
-        result = compute_padding(999999)
-        self.assertEqual(result, 4)
 
 
 class TestFormatFloat(unittest.TestCase):
@@ -345,66 +289,6 @@ class TestFormatDelta(unittest.TestCase):
         delta_ns = -50 * MS_TO_NS_FACTOR
         expected = '[green]-0.05[/green]'
         self.assertEqual(format_delta(delta_ns), expected)
-
-
-class TestFormatSummaryRow(unittest.TestCase):
-    """Tests for format_summary_row function."""
-
-    cells = (
-        ('Days', '14', 'result'),
-        ('Solves', '50', 'result'),
-    )
-
-    def test_format_summary_row_cells(self) -> None:
-        """Each cell holds its label, its value and its style."""
-        result = format_summary_row(self.cells)
-
-        self.assertEqual(
-            result,
-            '[stats]Days  :[/stats] [result]14[/result]           '
-            '[stats]Solves:[/stats] [result]50[/result]',
-        )
-
-    def test_format_summary_row_aligns_the_next_cell(self) -> None:
-        """A longer value keeps the next label on the same column."""
-        short = format_summary_row(self.cells)
-        long = format_summary_row(
-            (
-                ('Days', '2026-05-17', 'result'),
-                ('Solves', '50', 'result'),
-            ),
-        )
-
-        self.assertEqual(
-            short.index('[stats]Solves'),
-            long.index('[stats]Solves'),
-        )
-
-    def test_format_summary_row_trims_the_last_padding(self) -> None:
-        """A line without detail ends on its last value."""
-        self.assertFalse(format_summary_row(self.cells).endswith(' '))
-
-    def test_format_summary_row_detail(self) -> None:
-        """The detail closes the line after the last padding."""
-        result = format_summary_row(self.cells, '[detail]3.57 per day[/detail]')
-
-        self.assertTrue(result.endswith('   [detail]3.57 per day[/detail]'))
-
-    def test_format_summary_row_prefix(self) -> None:
-        """The prefix opens the line, styled as the labels."""
-        result = format_summary_row(self.cells, prefix='Global ')
-
-        self.assertTrue(result.startswith('[stats]Global [/stats][stats]Days'))
-
-    def test_format_summary_row_style(self) -> None:
-        """The label style is customizable."""
-        result = format_summary_row(self.cells, style='title')
-
-        self.assertIn('[title]Days  :[/title]', result)
-
-    def test_format_summary_row_without_cells(self) -> None:
-        """A line without cell holds nothing."""
-        self.assertEqual(format_summary_row(()), '')
 
 
 class TestFormatScore(unittest.TestCase):

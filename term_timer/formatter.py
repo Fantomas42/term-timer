@@ -10,6 +10,7 @@ from urllib.parse import quote
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases.case import Case
 from cubing_algs.constants import AUF_CHAR
+from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import INNER_MOVES
 from cubing_algs.constants import OUTER_WIDE_MOVES
 from cubing_algs.constants import PAUSE_CHAR
@@ -30,8 +31,6 @@ from term_timer.constants import GHOST_DELTA_WIDTH
 from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import PAUSE_FACTOR
 from term_timer.constants import PLUS_TWO
-from term_timer.constants import RESUME_LABEL_WIDTH
-from term_timer.constants import RESUME_VALUE_WIDTH
 from term_timer.constants import SECOND
 from term_timer.constants import SolveFlag
 from term_timer.methods.annotations import StepSummary
@@ -43,29 +42,6 @@ if TYPE_CHECKING:
     from fsrs import Card
 
     from term_timer.solve import Solve
-
-
-def compute_padding(max_value: float) -> int:
-    """
-    Compute padding width based on maximum value.
-
-    Args:
-        max_value: The maximum value to determine padding for.
-
-    Returns:
-        Number of characters needed for padding (1 for < 10, 2 for < 100,
-        3 for < 1000, 4 for >= 1000).
-
-    """
-    padding = 1
-    if max_value >= 1000:
-        padding = 4
-    elif max_value >= 100:
-        padding = 3
-    elif max_value >= 10:
-        padding = 2
-
-    return padding
 
 
 def cube_name(size: int) -> str:
@@ -245,39 +221,6 @@ def format_ghost_delta(delta: int) -> str:
 
     value = format_duration(delta)
     return f'[green]▲ { value:>{ GHOST_DELTA_WIDTH }}[/green]'
-
-
-def format_summary_row(
-        cells: tuple[tuple[str, str, str], ...],
-        detail: str = '',
-        prefix: str = '',
-        style: str = 'stats',
-) -> str:
-    """
-    Format a line of labelled values as fixed width columns.
-
-    Args:
-        cells: Label, formatted value and value style of each cell of the
-            line, every value being padded so that the next cell always
-            opens on the same column.
-        detail: Rich markup closing the line, qualifying its values.
-        prefix: String to prepend to the line for indentation.
-        style: Rich console style name for formatting labels.
-
-    Returns:
-        Rich markup of the line, trimmed of the padding of its last cell.
-
-    """
-    line = f'[{ style }]{ prefix }[/{ style }]' if prefix else ''
-
-    for label, value, value_style in cells:
-        padding = ' ' * max(RESUME_VALUE_WIDTH - len(value), 0)
-        line += (
-            f'[{ style }]{ label:<{RESUME_LABEL_WIDTH}}:[/{ style }] '
-            f'[{ value_style }]{ value }[/{ value_style }]{ padding }'
-        )
-
-    return f'{ line }{ detail }'.rstrip()
 
 
 def score_tone(score: float) -> str:
@@ -638,6 +581,20 @@ def format_cube_db_url(title: str, setup: str, alg: str) -> str:
     )
 
 
+def format_cube_option(cube_size: int) -> str:
+    """
+    Spell the option choosing a cube, to complete a command to run.
+
+    Args:
+        cube_size: The cube.
+
+    Returns:
+        The option after a space, nothing for the cube by default.
+
+    """
+    return '' if cube_size == DEFAULT_CUBE_SIZE else f' -c { cube_size }'
+
+
 def format_term_timer_session_url(cube_size: int, session_name: str) -> str:
     """
     Generate URL for local Term Timer web interface session.
@@ -660,6 +617,24 @@ def format_term_timer_session_url(cube_size: int, session_name: str) -> str:
         f'http://{ domain }:{ port }'
         f'/{ cube_size }/{ quote(session_name, safe="") }/'
     )
+
+
+def format_term_timer_daily_url(cube_size: int, day: str) -> str:
+    """
+    Generate URL for local Term Timer web interface day.
+
+    Args:
+        cube_size: Cube size of the daily.
+        day: The day, as ``2026-12-23``.
+
+    Returns:
+        Local HTTP URL to view this day in the web interface.
+
+    """
+    domain = SERVER_CONFIG.get('domain', 'localhost')
+    port = SERVER_CONFIG.get('port', 8333)
+
+    return f'http://{ domain }:{ port }/daily/{ cube_size }/{ day }/'
 
 
 def format_term_timer_case_url(case: Case) -> str:

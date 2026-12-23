@@ -366,6 +366,7 @@ def draw_stats(  # ruff: ignore[too-many-parameters, too-many-positional-paramet
         times: Sequence[int],
         theme: TerminalTheme,
         width: int,
+        noun: str = 'solve',
 ) -> list[Text]:
     """
     Draw statistics, in two frames on a large screen.
@@ -378,6 +379,7 @@ def draw_stats(  # ruff: ignore[too-many-parameters, too-many-positional-paramet
             drawn on a large screen.
         theme: The theme to take the colours from.
         width: Columns available.
+        noun: What one of the solves is called.
 
     Returns:
         The lines, none wider than asked.
@@ -387,10 +389,10 @@ def draw_stats(  # ruff: ignore[too-many-parameters, too-many-positional-paramet
         theme, (title, 'bold text'),
         (f' { cube_name(report["cube_size"]) }', 'dim'),
     )
-    noun = 'solve' if report['total'] == 1 else 'solves'
+    plural_mark = '' if report['total'] == 1 else 's'
     foot = paint(
         theme, (f'{ note } · ' if note else '', 'dim'),
-        (hold(f'{ solves_done(report) } { noun }'), 'text'),
+        (hold(f'{ solves_done(report) } { noun }{ plural_mark }'), 'text'),
     )
     # A lone solve has no shape
     large = width >= LARGE_WIDTH and bool(slices(report))

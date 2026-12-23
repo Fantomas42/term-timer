@@ -6,7 +6,6 @@ Everything here draws and nothing computes: the figures come from
 """
 from bisect import bisect_right
 from datetime import date
-from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -17,34 +16,30 @@ from rich import box
 from rich.table import Table
 
 from term_timer.config import STATS_GRAPH_SERIES
-from term_timer.constants import DAILY_DAYS_LISTED
+from term_timer.constants import DAILY_DIRECTORY
 from term_timer.constants import DAILY_DNF_SQUARE
 from term_timer.constants import DAILY_ZONE_EDGES
 from term_timer.constants import DAILY_ZONE_SQUARES
 from term_timer.constants import DNF
 from term_timer.constants import GRAPH_CONSOLE_LIMIT
-from term_timer.constants import MONTH_INITIALS
-from term_timer.constants import PLUS_TWO
-from term_timer.constants import PUNCHCARD_CELL
-from term_timer.constants import PUNCHCARD_STYLES
-from term_timer.constants import PUNCHCARD_WEEKS
 from term_timer.constants import SECOND
-from term_timer.constants import WEEK_DAYS
-from term_timer.formatter import compute_padding
 from term_timer.formatter import format_duration
 from term_timer.formatter import format_fluency
 from term_timer.formatter import format_fsrs_due
 from term_timer.formatter import format_fsrs_state
-from term_timer.formatter import format_summary_row
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.formatter import format_time
-from term_timer.formatter import local_date
 from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.attempts import Attempt
+from term_timer.interface.screens.attempts import AttemptsView
+from term_timer.interface.screens.attempts import draw_attempts
+from term_timer.interface.screens.attempts import plain_attempts
 from term_timer.interface.screens.detail import DetailView
 from term_timer.interface.screens.detail import draw_detail
 from term_timer.interface.screens.detail import plain_detail
 from term_timer.interface.screens.notice import notice
+from term_timer.interface.screens.notice import parting
 from term_timer.interface.screens.solve_graphs import GraphsView
 from term_timer.interface.screens.stats import draw_stats
 from term_timer.interface.screens.stats import plain_stats
@@ -124,6 +119,7 @@ class SolveStatisticsReporter(SolveStatistics):
 
     def print_summary(
             self, title: str = 'Statistics', note: str = '',
+            command: str = '', noun: str = 'solve',
     ) -> None:
         """
         Compute and display the summary of the solves.
@@ -131,15 +127,19 @@ class SolveStatisticsReporter(SolveStatistics):
         Args:
             title: What the figures are about.
             note: Where the solves come from.
+            command: What they are about in a file, the title by default.
+            noun: What one of the solves is called.
 
         """
         report = self.summary_report()
         SCREEN.present(
-            partial(draw_stats, report, title, note, self.stack_time),
-            partial(plain_stats, title.lower(), report, note),
+            partial(
+                draw_stats, report, title, note, self.stack_time, noun=noun,
+            ),
+            partial(plain_stats, command or title.lower(), report, note),
         )
 
-    def graph(self, title: str = 'Tendencies') -> None:
+    def graph(self, title: str = 'Tendencies', noun: str = 'solve') -> None:
         """
         Compute and display the trends of the solves.
 
@@ -148,12 +148,14 @@ class SolveStatisticsReporter(SolveStatistics):
 
         Args:
             title: Title of the graph.
+            noun: What one of the solves is called.
 
         """
         report = self.graph_report(STATS_GRAPH_SERIES[:GRAPH_CONSOLE_LIMIT])
         if has_trend(report):
+            SCREEN.present(*parting())
             SCREEN.present(
-                partial(draw_trend, report, title, ''),
+                partial(draw_trend, report, title, '', noun=noun),
                 partial(plain_trend, title.lower(), report, ''),
             )
 
@@ -189,48 +191,39 @@ class SolveStatisticsReporter(SolveStatistics):
 
         StatisticsPrinter.detail(solve, **shown)
 
-    def attempts_listing(self) -> None:
+    def attempts_listing(self, command: str = '') -> None:
         """
         List the attempts recorded on a fixed scramble, oldest first.
 
-        Every attempt shares the scramble of the file, so the scramble
-        column of the general listing would repeat itself on each line
-        and is dropped: what is left reads as the log of the round.
+        The index is the position of the attempt in the file, the very one
+        ``--detail`` takes as argument.
 
-        The penalty travels in the time itself — a DNF reads DNF, a +2
-        reads its penalised time — so no flag column trails the lines
-        either. The index is the position of the attempt in the file,
-        the very one ``detail`` takes as argument.
+        Args:
+            command: What shows the attempts, empty when nothing can read
+                them again.
+
         """
-        max_count = compute_padding(len(self.stack)) + 1
-
-        console.print('[title]Solve Attempts[/title]')
-
-        for index, solve in enumerate(self.stack, start=1):
-            time_klass = 'result'
-            if solve.flag == DNF:
-                time_klass = 'dnf'
-            elif solve.flag == PLUS_TWO:
-                time_klass = 'plus-two'
-            elif solve.final_time == self.best:
-                time_klass = 'success'
-            elif solve.final_time == self.worst:
-                time_klass = 'warning'
-
-            console.print(
-                f'[localhost]{ f"#{ index }":{" "}>{ max_count }}[/localhost]',
-                f'[{ time_klass }]{ format_time(solve.final_time) }'
-                f'[/{ time_klass }]',
-                f'[muted]{ local_date(solve.date) }[/muted]',
-            )
+        view = AttemptsView(
+            self.cube_size,
+            [
+                Attempt(
+                    rank, solve.final_time, solve.date, solve.flag,
+                    # The web has no page for the attempts of a ghost
+                    solve.link_term_timer
+                    if solve.directory == DAILY_DIRECTORY else '',
+                )
+                for rank, solve in enumerate(self.stack, 1)
+            ],
+            command,
+        )
+        SCREEN.present(*parting())
+        SCREEN.present(
+            partial(draw_attempts, view), partial(plain_attempts, view),
+        )
 
 
 class DailySummaryReporter(DailySummary):
-    """
-    Formats and displays the participation summary of daily sessions.
-
-    Renders the summary to the console and a day to its share card.
-    """
+    """The participation summary, able to write a day to its share card."""
 
     @staticmethod
     def zone_index(time: int) -> int | None:
@@ -292,213 +285,6 @@ class DailySummaryReporter(DailySummary):
         time = f'{ best / SECOND:.2f}' if best else DNF
 
         return f'{ title } · { day } · { time }\n{ self.squares(day) }'
-
-    def print_summary(self, prefix: str = '', style: str = 'stats') -> None:
-        """
-        Display attendance and streak statistics to the console.
-
-        Values are laid out on two columns of labelled cells, a third
-        column holding the detail qualifying the line.
-
-        Args:
-            prefix: String to prepend to each line for indentation.
-            style: Rich console style name for formatting labels.
-
-        """
-        if not self.played_days:
-            return
-
-        console.print(
-            f'[title]Daily summary for { self.cube_name }[/title]',
-        )
-        console.print(
-            format_summary_row(
-                (
-                    ('Days', str(len(self.played_days)), 'result'),
-                    ('Solves', str(self.total_solves), 'result'),
-                ),
-                f'[detail]{ self.solves_per_day:.2f} per day[/detail]',
-                prefix, style,
-            ),
-        )
-        console.print(
-            format_summary_row(
-                (
-                    ('Since', str(self.played_days[0]), 'result'),
-                    ('Span', f'{ self.span } days', 'result'),
-                ),
-                f'[detail]{ (self.participation * 100):05.2f}% played[/detail]',
-                prefix, style,
-            ),
-        )
-        console.print(
-            format_summary_row(
-                (
-                    ('Streak', str(len(self.current_streak)), 'result'),
-                    ('Record', str(len(self.longest_streak)), 'result'),
-                ),
-                f'[detail]{ self.longest_streak[0] } → '
-                f'{ self.longest_streak[-1] }[/detail]',
-                prefix, style,
-            ),
-        )
-        if self.days_since_last:
-            plural = 's' if self.days_since_last > 1 else ''
-            ago = f'{ self.days_since_last } day{ plural }'
-        else:
-            ago = 'today'
-
-        if self.daily_done:
-            badge = '[success]✅ Daily done[/success]'
-        else:
-            badge = '[caution]⏳ Daily pending[/caution]'
-
-        console.print(
-            format_summary_row(
-                (
-                    ('Last', str(self.played_days[-1]), 'result'),
-                    ('Ago', ago, 'result'),
-                ),
-                badge,
-                prefix, style,
-            ),
-        )
-
-        if self.best_day and self.worst_day:
-            best_day, best_time = self.best_day
-            worst_day, worst_time = self.worst_day
-            console.print(
-                format_summary_row(
-                    (
-                        ('Best', format_time(best_time), 'green'),
-                        ('Day', str(best_day), 'result'),
-                    ),
-                    prefix=prefix, style=style,
-                ),
-            )
-            console.print(
-                format_summary_row(
-                    (
-                        ('Worst', format_time(worst_time), 'red'),
-                        ('Day', str(worst_day), 'result'),
-                    ),
-                    prefix=prefix, style=style,
-                ),
-            )
-
-    def punchcard_cell(self, day: date) -> str:
-        """
-        Render a single punchcard cell for a day.
-
-        Args:
-            day: Day to render.
-
-        The day in progress is not a missed day while its daily is still
-        open: it keeps the dot of an unplayed day, in the caution style.
-
-        Returns:
-            Rich markup of the cell, blanks outside of the window.
-
-        """
-        width = len(PUNCHCARD_CELL)
-
-        if not self.played_days[0] <= day <= self.today:
-            return ' ' * width
-
-        if day not in self.days:
-            cell_style = 'caution' if day == self.today else 'muted'
-            return f'[{ cell_style }]{ "·" * width }[/{ cell_style }]'
-
-        cell_style = PUNCHCARD_STYLES[self.punchcard_level(day)]
-
-        return f'[{ cell_style }]{ PUNCHCARD_CELL }[/{ cell_style }]'
-
-    @staticmethod
-    def punchcard_header(weeks: list[date]) -> str:
-        """
-        Render the month header of the punchcard.
-
-        Args:
-            weeks: First day of each displayed week.
-
-        Returns:
-            Header string marking the initial of each starting month.
-
-        """
-        header = ''
-        month = 0
-
-        for week in weeks:
-            initial = (
-                week.month != month and MONTH_INITIALS[week.month - 1]
-            ) or ' '
-            header += initial.ljust(len(PUNCHCARD_CELL))
-            month = week.month
-
-        return header
-
-    def punchcard(self, weeks_limit: int = PUNCHCARD_WEEKS) -> None:
-        """
-        Display a participation punchcard, one column per week.
-
-        Args:
-            weeks_limit: Maximum number of weeks displayed, the most
-                recent ones being kept.
-
-        """
-        if not self.played_days:
-            return
-
-        first = self.played_days[0]
-        cursor = first - timedelta(days=first.weekday())
-
-        weeks = []
-        while cursor <= self.today:
-            weeks.append(cursor)
-            cursor += timedelta(days=7)
-
-        weeks = weeks[-weeks_limit:]
-
-        console.print(
-            '   ',
-            f'[result]{ self.punchcard_header(weeks) }[/result]',
-        )
-
-        for index, label in enumerate(WEEK_DAYS):
-            cells = ''.join(
-                self.punchcard_cell(week + timedelta(days=index))
-                for week in weeks
-            )
-            console.print(f'[date]{ label }[/date]', cells)
-
-    def days_table(self, limit: int = DAILY_DAYS_LISTED) -> None:
-        """
-        Display a table of the most recent played days.
-
-        Args:
-            limit: Maximum number of played days displayed.
-
-        """
-        if not self.days:
-            return
-
-        table = Table(box=box.SIMPLE)
-        table.add_column('Date', width=10)
-        table.add_column('Day', width=3)
-        table.add_column('Total', width=5, justify='right')
-        table.add_column('Mean', width=9, justify='right')
-        table.add_column('Best', width=9, justify='right')
-
-        for day, stats in list(self.days.items())[-limit:]:
-            table.add_row(
-                f'[localhost]{ day }[/localhost]',
-                f'[date]{ WEEK_DAYS[day.weekday()] }[/date]',
-                f'[result]{ stats.total }[/result]',
-                f'[stats]{ format_time(stats.mean) }[/stats]',
-                f'[time]{ format_time(stats.best) }[/time]',
-            )
-
-        console.print(table)
 
 
 class DrillStatisticsReporter(DrillStatistics):

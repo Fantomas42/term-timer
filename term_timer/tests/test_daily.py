@@ -108,10 +108,8 @@ class TestDailyReview(unittest.TestCase):
         )
         options = self.parse(*args)
         with (
-                patch.object(review_mod, 'console', recorder),
                 patch.object(review_mod, 'SCREEN', Screen(recorder)),
-                patch.object(daily_mod, 'console', recorder),
-                patch.object(stats_mod, 'console', recorder),
+                patch.object(daily_mod, 'SCREEN', Screen(recorder)),
                 patch.object(stats_mod, 'SCREEN', Screen(recorder)),
                 patch.object(
                     daily_mod, 'Consultation',
@@ -145,9 +143,8 @@ class TestDailyReview(unittest.TestCase):
         code, output = self.run_command('-r')
 
         self.assertEqual(code, 0)
-        self.assertIn(f'Daily summary for { DAY }', output)
-        self.assertIn('Attempts', output)
-        self.assertIn('#2', output)
+        self.assertIn(f'# daily { DAY }, 3x3x3, one scramble', output)
+        self.assertIn('# attempts, 3x3x3, 2 attempts', output)
 
     def test_review_lists_between_summary_and_graph(self) -> None:
         """The listing sits between the statistics and the graph."""
@@ -182,8 +179,8 @@ class TestDailyReview(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertIn('# detail, 3x3x3, #2', output)
-        self.assertNotIn('Attempts', output)
-        self.assertNotIn('Daily summary', output)
+        self.assertNotIn('# attempts', output)
+        self.assertNotIn('# daily', output)
 
     def test_detail_of_several_attempts(self) -> None:
         """--detail takes more than one id."""
@@ -225,7 +222,7 @@ class TestDailyReview(unittest.TestCase):
         code, output = self.run_command('-l')
 
         self.assertEqual(code, 1)
-        self.assertIn('No daily solves recorded yet', output)
+        self.assertIn('No daily solved yet', output)
 
     def test_summary_wins_over_review(self) -> None:
         """--summary is answered before --review."""
@@ -236,7 +233,7 @@ class TestDailyReview(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(DAY, output)
         self.assertNotIn('# detail', output)
-        self.assertNotIn('Attempts', output)
+        self.assertNotIn('# attempts', output)
 
     def test_summary_is_the_one_of_the_solves(self) -> None:
         """Only the times of the days are needed to sum them up."""
