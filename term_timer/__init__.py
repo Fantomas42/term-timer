@@ -1,7 +1,7 @@
 """Term Timer - Terminal-based speedcubing timer and training application."""
 import os
 
-__version__ = '0.1.0'
+__version__ = '0.2.0.dev0'
 
 # numpy, imported for the sounds, only runs elementwise arithmetic, yet
 # OpenBLAS starts one spinning thread per core when numpy is imported:

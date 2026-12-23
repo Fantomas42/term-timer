@@ -14,6 +14,25 @@ on:
 jobs:
   Checks:
     uses: ./.github/workflows/checks.yml
+  Version:
+    runs-on: "ubuntu-latest"
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        fetch-depth: 0
+    - name: Checking the version against the tags
+      run: |
+        version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" term_timer/__init__.py)
+        if [ -z "$version" ]; then
+          echo "::error::No __version__ = '...' line in term_timer/__init__.py"
+          exit 1
+        fi
+        tag="refs/tags/v$version"
+        if git rev-parse --quiet --verify "$tag" > /dev/null \
+            && [ "$(git rev-parse "$tag^{tree}")" != "$(git rev-parse "HEAD^{tree}")" ]; then
+          echo "::error::v$version is already the tag of other code: set __version__ to the next X.Y.Z.dev0 (RELEASING.md)"
+          exit 1
+        fi
   Kwalitee:
     runs-on: ${{ matrix.os }}
     strategy:

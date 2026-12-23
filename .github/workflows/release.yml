@@ -8,7 +8,45 @@ on:
 
 
 jobs:
-  Release:
+  Checks:
+    uses: ./.github/workflows/checks.yml
+  Build:
+    needs: Checks
+    runs-on: "ubuntu-latest"
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+    - name: Check the tag against __version__
+      run: |
+        version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" term_timer/__init__.py)
+        if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+          echo "::error::Tag $GITHUB_REF_NAME does not match __version__ '$version'"
+          exit 1
+        fi
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+      with:
+        python-version: "3.12"
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        # cubing-algs comes from PyPI, not from its develop branch as in
+        # the CI: a release is tested with what its users will install
+        pip install -e .[dev]
+    - name: Running the tests
+      run: |
+        pytest term_timer -n auto --dist loadfile
+    - name: Build the packages
+      run: |
+        python -m pip install build==1.6.1
+        python -m build
+    - name: Keep the packages for the publication
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: dist
+        path: dist/
+        if-no-files-found: error
+  Publish:
+    needs: Build
     runs-on: "ubuntu-latest"
     permissions:
       id-token: write
@@ -16,21 +54,11 @@ jobs:
       name: pypi
       url: https://pypi.org/p/term-timer
     steps:
-    - uses: actions/checkout@v6
-    - name: Set up Python
-      uses: actions/setup-python@v6
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        python-version: 3.12
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install .[dev]
-    - name: Running the tests
-      run: |
-        pytest term_timer
-    - name: Build packages
-      run: |
-        python -m pip install build
-        python -m build
+        name: dist
+        path: dist/
     - name: Publish release to PyPI
-      uses: pypa/gh-action-pypi-publish@release/v1
+      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      with:
+        skip-existing: true
