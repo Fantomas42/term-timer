@@ -23,6 +23,7 @@ from typing import NamedTuple
 import numpy as np
 
 from term_timer.config import TIMER_SOUND
+from term_timer.interface.design.screen import SCREEN
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -213,8 +214,8 @@ class SoundPlayer:  # ruff: ignore[too-many-public-methods]
 
     @staticmethod
     def bell() -> None:
-        """Emit the terminal bell character."""
-        print('\a', end='', flush=True)
+        """Ring the bell of the terminal, from any thread."""
+        SCREEN.ring()
 
     def play(self, get_wave: Callable[[], np.ndarray]) -> None:
         """

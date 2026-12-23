@@ -9,7 +9,8 @@ distribution and one wheel, for every platform.
 ## Before
 
 1. `develop` is green: the Kwalitee workflow passes, and locally
-   `pytest term_timer`, `mypy term_timer --strict`, `ruff check`.
+   `pytest term_timer`, `mypy term_timer --strict`, `ruff check`,
+   `python -m term_timer.interface.design lint`.
 2. The version of **cubing-algs** that term-timer needs is on PyPI, and
    the floor `cubing_algs>=` of `pyproject.toml` names it. The CI and the
    workstation install cubing-algs from its `develop` branch, users do

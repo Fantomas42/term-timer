@@ -1,0 +1,116 @@
+# What the screens still do round the design system, by file and by rule:
+# see lint.py. A count goes down with its screen, and never up.
+
+["banner.py"]
+write = 1
+
+["client/consultation.py"]
+write = 1
+
+["client/drill.py"]
+write = 4
+
+["client/race.py"]
+write = 1
+
+["client/review.py"]
+write = 4
+
+["client/routine.py"]
+write = 4
+
+["client/screen.py"]
+write = 5
+
+["client/solve.py"]
+write = 2
+
+["client/summary.py"]
+write = 1
+
+["client/train.py"]
+write = 4
+
+["interface/bluetooth.py"]
+write = 9
+
+["interface/commands.py"]
+write = 4
+
+["interface/console.py"]
+write = 1
+
+["interface/daemon.py"]
+import = 2
+
+["interface/doctor.py"]
+style = 1
+
+["interface/inspection.py"]
+write = 2
+
+["interface/report.py"]
+write = 10
+
+["interface/scrambler.py"]
+write = 4
+
+["interface/series.py"]
+write = 1
+
+["interface/sounds.py"]
+write = 9
+
+["interface/stats.py"]
+colour = 3
+import = 2
+write = 68
+
+["interface/stopwatch.py"]
+write = 3
+
+["interface/training.py"]
+import = 1
+write = 13
+
+["manage.py"]
+write = 14
+
+["printer.py"]
+write = 2
+
+["scripts/commands/daemon.py"]
+write = 7
+
+["scripts/commands/daily.py"]
+write = 4
+
+["scripts/commands/ghost.py"]
+write = 6
+
+["scripts/commands/manage.py"]
+write = 8
+
+["scripts/commands/reset.py"]
+write = 6
+
+["scripts/commands/routine.py"]
+import = 1
+write = 5
+
+["scripts/commands/timer.py"]
+write = 2
+
+["scripts/commands/tools.py"]
+write = 9
+
+["scripts/commands/trainer.py"]
+write = 4
+
+["scripts/timer.py"]
+write = 1
+
+["solve.py"]
+colour = 2
+import = 1
+style = 1

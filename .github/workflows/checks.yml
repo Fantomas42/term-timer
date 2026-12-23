@@ -26,3 +26,6 @@ jobs:
     - name: Analysing the code with Ruff
       run: |
         ruff check
+    - name: Analysing the screens with the design lint
+      run: |
+        python -m term_timer.interface.design lint

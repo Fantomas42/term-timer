@@ -1,7 +1,11 @@
 """Terminal control utilities for cursor and line management."""
-# ruff: file-ignore[print]
 from collections.abc import Generator
 from contextlib import contextmanager
+
+from term_timer.interface.design.screen import SCREEN
+
+# Columns wiped by a full clear, whatever was written there
+LINE_WIDTH = 100
 
 
 class Terminal:
@@ -22,26 +26,23 @@ class Terminal:
             None, for the duration of the hidden cursor.
 
         """
-        print('\033[?25l', end='', flush=True)
+        SCREEN.cursor(visible=False)
         try:
             yield
         finally:
-            print('\033[?25h', end='', flush=True)
+            SCREEN.cursor(visible=True)
 
     @staticmethod
     def clear_line(*, full: bool) -> None:
         """Clear the current terminal line."""
-        if full:
-            print(f'\r{ " " * 100}\r', flush=True, end='')
-        else:
-            print('\r', end='')
+        SCREEN.restart_line(blank=LINE_WIDTH if full else 0)
 
     @staticmethod
     def back(size: int) -> None:
         """Move cursor back by specified number of characters."""
-        print('\b' * size, end='')
+        SCREEN.back(size)
 
     @staticmethod
     def set_title(title: str) -> None:
         """Set the terminal window title."""
-        print(f'\033]0;{title}\007', end='', flush=True)
+        SCREEN.title(title)

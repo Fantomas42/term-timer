@@ -10,8 +10,9 @@ from term_timer.config import ASYNCIO_DEBUG
 from term_timer.config import DEBUG
 from term_timer.config import DISPLAY_BANNER
 from term_timer.interface.console import error_console
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.design.screen import piped
 from term_timer.interface.design.theme import current_theme
-from term_timer.interface.terminal import Terminal
 from term_timer.logger import LOGGING_PATH
 from term_timer.logger import configure_logging
 from term_timer.panic import install_panic
@@ -56,6 +57,18 @@ def main() -> int:
         Exit code (0 for success).
 
     """
+    with piped():
+        return start()
+
+
+def start() -> int:
+    """
+    Read the command line, and run the command it asks for.
+
+    Returns:
+        Exit code (0 for success).
+
+    """
     configure_logging()
     install_panic(LOGGING_PATH)
 
@@ -63,11 +76,12 @@ def main() -> int:
     command = COMMAND_RESOLUTIONS.get(options.command, options.command)
 
     if command not in {'merge', 'import'}:
-        Terminal.set_title(f'{ command.title() } - Term-Timer')
+        SCREEN.title(f'{ command.title() } - Term-Timer')
 
     if (
             command in BANNER_MODES
             and DISPLAY_BANNER
+            and SCREEN.drawing
             and not os.getenv('BOTTLE_CHILD')
     ):
         show_banner(BANNER_MODES[command])

@@ -1,8 +1,9 @@
 """Tests for the bricks of the terminal carrying words, and their page."""
+import re
 import unittest
 from collections import Counter
 from collections.abc import Callable
-from collections.abc import Iterator
+from collections.abc import Iterable
 from contextlib import redirect_stderr
 from contextlib import redirect_stdout
 from functools import partial
@@ -36,7 +37,7 @@ from term_timer.interface.design.bricks.text import named_style
 from term_timer.interface.design.bricks.text import paint
 from term_timer.interface.design.bricks.text import wrap
 from term_timer.interface.design.catalogue import SPECIMENS
-from term_timer.interface.design.catalogue import catalogue_page
+from term_timer.interface.design.catalogue import catalogue_blocks
 from term_timer.interface.design.theme import TerminalTheme
 
 THEME = TerminalTheme('nuit', {})
@@ -59,6 +60,17 @@ CONTENTS = (
     'first line\nsecond\tline\n',
 )
 
+# What a brick adds around a content, blanks included
+DRAWN = re.compile(r'[\s│─╭╮╰╯●]+')
+
+# What would break a line, or be copied by mistake
+FORBIDDEN = re.compile(f'[\n\t{ HARD_SPACE }]')
+
+THEMES = tuple(
+    TerminalTheme(name, {'session': 'black on #ffd23f'})
+    for name in ('nuit', 'dracula', 'papier')
+)
+
 
 def plain(lines: list[Text]) -> list[str]:
     """
@@ -79,9 +91,7 @@ def squeeze(text: str) -> str:
         The text without blanks, rules nor sides.
 
     """
-    return ''.join(
-        char for char in text if not char.isspace() and char not in '│─╭╮╰╯●'
-    )
+    return DRAWN.sub('', text)
 
 
 def style_of(line: Text, word: str) -> Style:
@@ -104,22 +114,22 @@ class BrickTestCase(unittest.TestCase):
 
     def assert_fits(self, lines: list[Text], width: int) -> None:
         """Fail when a line is too wide, or is not a single line."""
-        for line in lines:
-            self.assertLessEqual(line.cell_len, width, line.plain)
-            self.assertNotRegex(line.plain, f'[\n\t{ HARD_SPACE }]')
+        wide = [line.plain for line in lines if line.cell_len > width]
+        self.assertEqual(wide, [])
+        self.assertNotRegex(''.join(plain(lines)), FORBIDDEN)
 
     def assert_whole(
             self, draw: Callable[[str, int], list[Text]],
     ) -> None:
         """Fail when a content is cut or overflows, at any width."""
         for content in CONTENTS:
+            # Counted, a folded cell being mixed with its neighbours
+            expected = Counter(squeeze(content))
             for width in WIDTHS:
                 lines = draw(content, width)
                 self.assert_fits(lines, width)
-                # Counted, a folded cell being mixed with its neighbours
-                lost = Counter(squeeze(content))
-                lost -= Counter(squeeze(''.join(plain(lines))))
-                self.assertFalse(lost, (content[:20], width))
+                found = Counter(squeeze(''.join(plain(lines))))
+                self.assertLessEqual(expected, found, (content[:20], width))
 
 
 class TestText(BrickTestCase):
@@ -330,10 +340,15 @@ class TestFrame(BrickTestCase):
 
     def test_contents(self) -> None:
         """A text too long for its rule goes to the body, whole."""
-        for sides in (None, True):
-            for name in ('title', 'state', 'foot', 'body'):
-                with self.subTest(name=name, sides=sides):
-                    self.assert_whole(partial(self.fill, name, sides))
+        for name in ('title', 'state', 'foot', 'body'):
+            with self.subTest(name=name):
+                self.assert_whole(partial(self.fill, name, None))
+
+    def test_contents_between_sides(self) -> None:
+        """The same with sides, whatever the width."""
+        for name in ('title', 'state', 'foot', 'body'):
+            with self.subTest(name=name):
+                self.assert_whole(partial(self.fill, name, True))  # ruff: ignore[boolean-positional-value-in-call]
 
     def test_colours(self) -> None:
         """The light is the one of the frame, unless told otherwise."""
@@ -566,34 +581,68 @@ class TestSessionBricks(BrickTestCase):
             self.assert_fits(keys(THEME, offered * 6, width), width)
 
 
+class CataloguePages(BrickTestCase):
+    """
+    Every brick at every width, in a theme.
+
+    A page is drawn once for all it is checked for, and the widths are
+    shared between tests run side by side.
+    """
+
+    theme = THEME
+
+    def assert_pages(self, widths: Iterable[int]) -> None:
+        """Fail when a brick overflows or cuts anything."""
+        for width in widths:
+            head, *blocks = catalogue_blocks(self.theme, width)
+            self.assert_fits(head, width)
+            for specimen, lines in zip(SPECIMENS, blocks, strict=True):
+                with self.subTest(brick=specimen.title, width=width):
+                    self.assert_fits(lines, width)
+                    # Only the first one shows a text cut, and the last one
+                    # cuts a name
+                    if specimen not in {SPECIMENS[0], SPECIMENS[-1]}:
+                        text = ''.join(plain(lines))
+                        self.assertNotIn('…', text.replace('FB22…', ''))
+
+
+class TestCatalogueNuit(CataloguePages):
+    """The pages of the default theme."""
+
+    theme = THEMES[0]
+
+    def test_narrow(self) -> None:
+        """Every brick holds, frames without their sides."""
+        self.assert_pages(WIDTHS[:30])
+
+    def test_standard(self) -> None:
+        """Every brick holds from 80 columns."""
+        self.assert_pages(WIDTHS[30:70])
+
+    def test_wide(self) -> None:
+        """Every brick holds from 120 columns."""
+        self.assert_pages(WIDTHS[70:])
+
+
+class TestCatalogueDracula(TestCatalogueNuit):
+    """The pages of the second theme."""
+
+    theme = THEMES[1]
+
+
+class TestCataloguePapier(TestCatalogueNuit):
+    """The pages of the light theme."""
+
+    theme = THEMES[2]
+
+
 class TestCatalogue(BrickTestCase):
     """The page showing every brick."""
-
-    @staticmethod
-    def pages() -> Iterator[tuple[TerminalTheme, int]]:
-        """
-        Go through the themes and the widths.
-
-        Yields:
-            Each theme with each width.
-
-        """
-        for name in ('nuit', 'dracula', 'papier'):
-            theme = TerminalTheme(name, {'session': 'black on #ffd23f'})
-            for width in WIDTHS:
-                yield theme, width
-
-    def test_widths(self) -> None:
-        """Every brick holds in every width."""
-        for theme, width in self.pages():
-            with self.subTest(theme=theme.name, width=width):
-                self.assert_fits(catalogue_page(theme, width), width)
 
     def test_backgrounds(self) -> None:
         """Only the cube and the status bar paint a background."""
         painting = set()
-        for name in ('nuit', 'dracula', 'papier'):
-            theme = TerminalTheme(name, {'session': 'black on #ffd23f'})
+        for theme in THEMES:
             for specimen in SPECIMENS:
                 for line in specimen.draw(theme, 100):
                     for span in line.spans:
@@ -602,13 +651,6 @@ class TestCatalogue(BrickTestCase):
                             painting.add(specimen.title)
 
         self.assertEqual(painting, {'Cube', 'Status bar'})
-
-    def test_nothing_is_cut(self) -> None:
-        """No brick cuts anything, but a name in the status bar."""
-        for theme, width in self.pages():
-            for specimen in SPECIMENS[1:-1]:
-                text = ''.join(plain(specimen.draw(theme, width)))
-                self.assertNotIn('…', text.replace('FB22…', ''))
 
     def test_command(self) -> None:
         """The page is written at the width asked, in the theme asked."""

@@ -6,6 +6,7 @@ program, in a process of its own, with a keyboard and a screen. The
 screen is emulated just enough for what term-timer writes: rewinds,
 colors, titles and links.
 """
+import io
 import os
 import pty
 import re
@@ -19,6 +20,7 @@ import time
 from pathlib import Path
 from typing import Any
 from typing import Final
+from typing import override
 
 from rich.cells import cell_len
 
@@ -83,6 +85,21 @@ def render(output: str, columns: int = COLUMNS) -> list[str]:
                 column += width
 
     return [''.join(line).rstrip() for line in lines]
+
+
+class Watched(io.StringIO):
+    """What is written to a terminal."""
+
+    @override
+    def isatty(self) -> bool:
+        """
+        Claim to be a terminal.
+
+        Returns:
+            True.
+
+        """
+        return True
 
 
 class PseudoTerminal:

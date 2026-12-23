@@ -1,4 +1,5 @@
 """Cube: the drawing of cubing_algs, as lines a frame can hold."""
+from functools import lru_cache
 from typing import Final
 from typing import NamedTuple
 
@@ -29,6 +30,21 @@ class CubeLook(NamedTuple):
 
 
 CUBE_LOOK: Final = CubeLook()
+
+
+@lru_cache(maxsize=16)
+def decode(drawing: str) -> tuple[Text, ...]:
+    """
+    Read the terminal codes of a drawing, by far the slowest part of it.
+
+    Args:
+        drawing: What cubing_algs would have printed.
+
+    Returns:
+        Its lines, shared: they are copied before being changed.
+
+    """
+    return tuple(Text.from_ansi(drawing).split('\n'))
 
 
 def cube(  # ruff: ignore[too-many-parameters]
@@ -62,7 +78,7 @@ def cube(  # ruff: ignore[too-many-parameters]
             mode=mode, layout=layout, orientation=orientation,
             palette=look.palette, effect=look.effect, style=look.style,
         )
-        return list(Text.from_ansi(drawing).split('\n'))
+        return [line.copy() for line in decode(drawing)]
 
     end = as_text(note)
     linear = look.linear and not mode

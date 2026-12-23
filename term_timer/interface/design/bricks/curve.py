@@ -1,6 +1,7 @@
 """Curve: values in braille with their scale, what both graphs stand on."""
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import groupby
 from typing import Final
 from typing import NamedTuple
 
@@ -8,7 +9,6 @@ from rich.text import Text
 
 from term_timer.interface.design.bricks.text import align
 from term_timer.interface.design.bricks.text import paint
-from term_timer.interface.design.bricks.text import release
 from term_timer.interface.design.theme import TerminalTheme
 
 BRAILLE: Final = 0x2800
@@ -17,6 +17,9 @@ BRAILLE: Final = 0x2800
 DOTS: Final = ((0x40, 0x04, 0x02, 0x01), (0x80, 0x20, 0x10, 0x08))
 DOTS_WIDE: Final = len(DOTS)
 DOTS_HIGH: Final = len(DOTS[0])
+
+# Character of each set of dots, the rule of the mean when there is none
+GLYPHS: Final = ('─', *(chr(BRAILLE + mask) for mask in range(1, 0x100)))
 
 # Columns the numbers on the left take at least, and the axis after them
 NUMBERS: Final = 4
@@ -185,7 +188,7 @@ def trace(
         series: Sequence[Series],
         scale: Scale,
         room: int,
-) -> dict[tuple[int, int], tuple[int, str]]:
+) -> tuple[list[list[int]], list[list[str]]]:
     """
     Draw values, dot by dot.
 
@@ -196,10 +199,12 @@ def trace(
         room: Columns of the curve.
 
     Returns:
-        The dots and the colour of each character, by line and column.
+        The dots and the colour of each character, by line then column, a
+        character without a colour being empty.
 
     """
-    cells: dict[tuple[int, int], tuple[int, str]] = {}
+    masks = [[0] * room for _ in range(scale.rows)]
+    colours = [[''] * room for _ in range(scale.rows)]
     for one in series:
         former: tuple[int, int] | None = None
         spans = extents(one.values, room * DOTS_WIDE, extent=one.extent)
@@ -207,19 +212,23 @@ def trace(
             if span is None:
                 former = None
                 continue
-            bottom, top = sorted(scale.level(value) for value in span)
+            bottom = top = scale.level(span[0])
+            if span[1] != span[0]:
+                bottom, top = sorted((bottom, scale.level(span[1])))
             reached = bottom, top
             if former is not None:
                 # Join the column before, which may be far above or below
                 bottom = min(bottom, former[1] + 1)
                 top = max(top, former[0] - 1)
             former = reached
+            place = column // DOTS_WIDE
+            dots = DOTS[column % DOTS_WIDE]
             for dot in range(bottom, top + 1):
-                cell = scale.row(dot), column // DOTS_WIDE
-                mask = DOTS[column % DOTS_WIDE][dot % DOTS_HIGH]
-                cells[cell] = cells.get(cell, (0, ''))[0] | mask, one.colour
+                row = scale.row(dot)
+                masks[row][place] |= dots[dot % DOTS_HIGH]
+                colours[row][place] = one.colour
 
-    return cells
+    return masks, colours
 
 
 def curve(  # ruff: ignore[too-many-parameters]
@@ -258,11 +267,10 @@ def curve(  # ruff: ignore[too-many-parameters]
     marks = scale.marks(digits)
     margin = max(NUMBERS, *(len(text) for text in marks.values()))
     room = width - margin - AXIS
-    cells = trace(series, scale, room)
+    masks, colours = trace(series, scale, room)
     if mean is not None:
         ruled = scale.row(scale.level(mean))
-        for column in range(room):
-            cells.setdefault((ruled, column), (0, 'caution'))
+        colours[ruled] = [colour or 'caution' for colour in colours[ruled]]
 
     lines = []
     for row in range(rows):
@@ -272,14 +280,18 @@ def curve(  # ruff: ignore[too-many-parameters]
                   margin, right=True),
             (' ┤' if row in marks else ' │', 'line'),
         )
-        for column in range(room):
-            mask, colour = cells.get((row, column), (0, ''))
+        glyphs = ''.join(map(GLYPHS.__getitem__, masks[row]))
+        column = 0
+        for colour, group in groupby(colours[row]):
+            size = len(list(group))
             if colour:
-                char = chr(BRAILLE + mask) if mask else '─'
-                line.append(char, theme.style(colour))
+                line.append(
+                    glyphs[column:column + size], theme.style(colour),
+                )
             else:
-                line.append(' ')
-        lines.append(release(line))
+                line.append(' ' * size)
+            column += size
+        lines.append(line)
 
     return Curve(lines, margin, room)
 

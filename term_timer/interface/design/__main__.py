@@ -4,6 +4,7 @@ Command line of the design system of the terminal.
     python -m term_timer.interface.design colors
     python -m term_timer.interface.design colors --theme papier --color 16
     python -m term_timer.interface.design catalogue --width 60
+    python -m term_timer.interface.design lint
 """
 import argparse
 import sys
@@ -19,6 +20,9 @@ from term_timer.interface.design.bricks.text import align
 from term_timer.interface.design.bricks.text import flow
 from term_timer.interface.design.bricks.text import paint
 from term_timer.interface.design.catalogue import catalogue_page
+from term_timer.interface.design.lint import ScreenLint
+from term_timer.interface.design.screen import Screen
+from term_timer.interface.design.screen import piped
 from term_timer.interface.design.theme import ROLES
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.design.theme import read_source
@@ -148,6 +152,21 @@ def page_console(color: str | None) -> Console:
     )
 
 
+def lint() -> int:
+    """
+    Check the code of the screens.
+
+    Returns:
+        The process exit code, 1 when something has to be changed.
+
+    """
+    messages = ScreenLint().run()
+    for message in messages:
+        sys.stderr.write(f'{ message }\n')
+
+    return 1 if messages else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     Parse the command line and run the command.
@@ -180,7 +199,13 @@ def main(argv: list[str] | None = None) -> int:
             '--width', type=int,
             help='columns to fill, those of the terminal by default',
         )
+    commands.add_parser(
+        'lint', help='what goes round the design system, in the code',
+    )
     arguments = parser.parse_args(argv)
+    if arguments.command == 'lint':
+        return lint()
+
     if arguments.width is not None and arguments.width < MINIMUM_WIDTH:
         parser.error(f'--width: { MINIMUM_WIDTH } columns at least')
 
@@ -188,10 +213,10 @@ def main(argv: list[str] | None = None) -> int:
     if theme.notice:
         sys.stderr.write(f'{ theme.notice }\n')
 
-    console = page_console(arguments.color)
+    screen = Screen(page_console(arguments.color))
     draw = catalogue_page if arguments.command == 'catalogue' else color_page
-    for line in draw(theme, arguments.width or console.width):
-        console.print(line, soft_wrap=True)
+    with piped():
+        screen.show(draw(theme, arguments.width or screen.width))
 
     return 0
 

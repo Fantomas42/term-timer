@@ -673,6 +673,36 @@ SPECIMENS: Final = (
 )
 
 
+def catalogue_blocks(theme: TerminalTheme, width: int) -> list[list[Text]]:
+    """
+    Show every brick, each one apart.
+
+    Args:
+        theme: The theme to draw with.
+        width: Columns available.
+
+    Returns:
+        The head of the page, then the lines of each specimen.
+
+    """
+    return [
+        [paint(
+            theme, (theme.title, 'bold text'),
+            (f' · { width } columns', 'dim'),
+        )],
+        *(
+            [
+                Text(),
+                *section(theme, title, width),
+                *wrap(paint(theme, (note, 'dim')), width),
+                Text(),
+                *draw(theme, width),
+            ]
+            for title, note, draw in SPECIMENS
+        ),
+    ]
+
+
 def catalogue_page(theme: TerminalTheme, width: int) -> list[Text]:
     """
     Show every brick.
@@ -685,16 +715,4 @@ def catalogue_page(theme: TerminalTheme, width: int) -> list[Text]:
         The lines of the page, none wider than asked.
 
     """
-    lines = [paint(
-        theme, (theme.title, 'bold text'), (f' · { width } columns', 'dim'),
-    )]
-    for title, note, draw in SPECIMENS:
-        lines.extend((
-            Text(),
-            *section(theme, title, width),
-            *wrap(paint(theme, (note, 'dim')), width),
-            Text(),
-            *draw(theme, width),
-        ))
-
-    return lines
+    return [line for block in catalogue_blocks(theme, width) for line in block]

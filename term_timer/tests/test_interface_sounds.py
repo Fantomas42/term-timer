@@ -1,6 +1,5 @@
 """Tests for the SoundPlayer class."""
 import builtins
-import io
 import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
@@ -19,6 +18,7 @@ import numpy as np
 import term_timer.interface.sounds as sounds_mod
 from term_timer.interface.sounds import SoundPlayer
 from term_timer.interface.sounds import Tone
+from term_timer.tests.terminal import Watched
 
 FADE_THRESHOLD = 0.01
 
@@ -65,7 +65,7 @@ class TestSoundPlayerFallback(unittest.TestCase):
 
         methods = ('metronome_tick', 'solve_step', 'solve_scrambled',
                    'cube_connected', 'solve_success')
-        buf = io.StringIO()
+        buf = Watched()
         with patch('sys.stdout', buf):
             for method in methods:
                 getattr(player, method)()
@@ -103,7 +103,7 @@ class TestLoadDevice(unittest.TestCase):
     def test_returns_false_when_portaudio_is_missing(self) -> None:
         """Returns False, with a hint, when the import finds no PortAudio."""
         player = SoundPlayer()
-        buf = io.StringIO()
+        buf = Watched()
 
         with patch('sys.stdout', buf), patch.object(
             builtins, '__import__',
@@ -176,7 +176,7 @@ class TestSoundPlayerModes(unittest.TestCase):
 
         """
         mock_sd = MagicMock()
-        buf = io.StringIO()
+        buf = Watched()
 
         with fake_device(mock_sd) as player, \
                 patch.object(sounds_mod, 'TIMER_SOUND', new=mode), \
@@ -360,7 +360,7 @@ class TestSoundPlayerThread(unittest.TestCase):
         """A device failing in the thread rings the bell from then on."""
         mock_sd = MagicMock()
         mock_sd.play.side_effect = RuntimeError('device unplugged')
-        buf = io.StringIO()
+        buf = Watched()
 
         with fake_device(mock_sd) as player, patch('sys.stdout', buf), \
                 self.assertLogs(sounds_mod.logger, 'ERROR'):
@@ -376,7 +376,7 @@ class TestSoundPlayerThread(unittest.TestCase):
     def test_missing_device_rings_bell_for_queued_sounds(self) -> None:
         """Sounds queued before the device is found missing ring the bell."""
         player = SoundPlayer()
-        buf = io.StringIO()
+        buf = Watched()
 
         with patch.object(sounds_mod, 'TIMER_SOUND', new='audio'), \
                 patch.object(SoundPlayer, 'load_device', return_value=False), \

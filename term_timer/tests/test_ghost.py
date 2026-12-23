@@ -30,6 +30,7 @@ from term_timer.protocol.frames import ErrorCode
 from term_timer.scripts.commands import ghost as ghost_mod
 from term_timer.solve import Solve
 from term_timer.tests.consultation import DirectConsultation
+from term_timer.tests.terminal import Watched
 from term_timer.tests.writing import save_solves
 
 SHORT_SCRAMBLE = "L2 D' L' F' L'"
@@ -234,7 +235,7 @@ class TestGhostSounds(unittest.TestCase):
         player = SoundPlayer.__new__(SoundPlayer)
         player.available = False
 
-        buf = io.StringIO()
+        buf = Watched()
         with patch('sys.stdout', buf):
             player.solve_step_ahead()
             player.solve_step_behind()

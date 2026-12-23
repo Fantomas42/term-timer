@@ -14,7 +14,7 @@ help:
 	@echo "  make install-dev    Install with development dependencies"
 	@echo ""
 	@echo "Code Quality:"
-	@echo "  make lint           Check code style with Ruff"
+	@echo "  make lint           Check code style, and the design of the screens"
 	@echo "  make type-check     Check types with MyPy"
 	@echo "  make check          Run all quality checks (lint, type, test)"
 	@echo ""
@@ -45,6 +45,7 @@ install-dev: $(VENV)
 
 lint:
 	ruff check
+	python -m term_timer.interface.design lint
 	@echo "✓ Linting passed!"
 
 type-check:

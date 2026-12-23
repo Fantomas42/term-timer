@@ -3,6 +3,7 @@ import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import unittest
+from collections.abc import Callable
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
@@ -322,6 +323,8 @@ class TestGrid(BrickTestCase):
 class TestCube(BrickTestCase):
     """The drawing of cubing_algs, in lines."""
 
+    look = CubeLook(palette='dracula', effect='face-visible', style='')
+
     @staticmethod
     def letters(lines: Sequence[Text]) -> str:
         """
@@ -333,23 +336,29 @@ class TestCube(BrickTestCase):
         """
         return ''.join(sorted(''.join(plain(list(lines))).replace(' ', '')))
 
-    def test_every_size(self) -> None:
-        """No facelet is lost, in a line or unfolded, in a frame or not."""
+    def assert_every_size(self, look: CubeLook) -> None:
+        """Fail when a facelet is lost, in a frame or not."""
         for size in range(2, 8):
             state = VCube(size=size)
             state.rotate("R U F' L2 D")
             expected = ''.join(sorted(state.state))
-            for linear in (True, False):
-                look = CubeLook(linear, 'dracula', 'face-visible', '')
-                for width in range(50, 161, 3):
-                    lines = cube(state, width, orientation='DF', look=look)
-                    self.assert_fits(lines, width)
-                    self.assertEqual(self.letters(lines), expected)
-                    framed = frame(
-                        THEME, 'Scramble',
-                        cube(state, inner(width), look=look), width,
-                    )
-                    self.assert_fits(framed, width)
+            for width in range(50, 161, 3):
+                lines = cube(state, width, orientation='DF', look=look)
+                self.assert_fits(lines, width)
+                self.assertEqual(self.letters(lines), expected)
+                framed = frame(
+                    THEME, 'Scramble',
+                    cube(state, inner(width), look=look), width,
+                )
+                self.assert_fits(framed, width)
+
+    def test_every_size_linear(self) -> None:
+        """No facelet is lost in a line."""
+        self.assert_every_size(self.look._replace(linear=True))
+
+    def test_every_size_unfolded(self) -> None:
+        """No facelet is lost unfolded."""
+        self.assert_every_size(self.look._replace(linear=False))
 
     def test_layouts(self) -> None:
         """The layout is the one asked for, as long as there is room."""
@@ -367,6 +376,18 @@ class TestCube(BrickTestCase):
         self.assertEqual(len(cube(large, 84, look=unfolded)), 21)
         self.assertEqual(len(cube(large, 83, look=unfolded)), 15)
         self.assertEqual(len(cube(large, 50, look=unfolded)), 23)
+
+    def test_drawings_are_not_shared(self) -> None:
+        """Changing the lines of a cube leaves the next one alone."""
+        for linear in (True, False):
+            look = CubeLook(linear=linear)
+            first = cube(VCube(), 80, look=look)
+            expected = [cells(line) for line in first]
+            for line in first:
+                line.append('x')
+                line.stylize('bold')
+            again = cube(VCube(), 80, look=look)
+            self.assertEqual([cells(line) for line in again], expected)
 
     def test_mode(self) -> None:
         """A case keeps its layout, whatever the one of the user."""
@@ -411,14 +432,25 @@ class TestStatus(BrickTestCase):
 
         return line.plain
 
-    def test_widths(self) -> None:
-        """Each state holds in a line exactly as wide as the screen."""
-        for name in ('nuit', 'dracula', 'papier'):
-            theme = TerminalTheme(name, {})
-            for _, state in BARS:
-                for width in range(4, 161):
-                    self.text(state, width, theme)
+    def assert_widths(self, theme: str) -> None:
+        """Fail when a state is not exactly as wide as the screen."""
+        opened = TerminalTheme(theme, {})
+        for _, state in BARS:
+            for width in range(4, 161):
+                self.text(state, width, opened)
+
+    def test_nuit(self) -> None:
+        """Each state holds in a line, whatever its name is made of."""
+        self.assert_widths('nuit')
         self.text(replace(self.full, name='漢字 [b]é\nx' * 9), 90)
+
+    def test_dracula(self) -> None:
+        """Each state holds in a line, in the second theme."""
+        self.assert_widths('dracula')
+
+    def test_papier(self) -> None:
+        """Each state holds in a line, on a light background."""
+        self.assert_widths('papier')
 
     def test_departures(self) -> None:
         """Texts are shortened, then items leave in their order."""
@@ -430,7 +462,10 @@ class TestStatus(BrickTestCase):
             ('reprise-phase…',), ('● cube',), ('R 3/4', '12/50'),
             ('SOLVE', 'FREE', '▲ daemon'),
         )
-        everything = self.text(self.full, 200)
+        drawn = {
+            width: self.text(self.full, width) for width in range(4, 201)
+        }
+        everything = drawn[200]
         for text in shorter:
             self.assertIn(text, everything)
 
@@ -441,7 +476,7 @@ class TestStatus(BrickTestCase):
             widths = {
                 max(
                     width for width in range(4, widest + 1)
-                    if text not in self.text(self.full, width)
+                    if text not in drawn[width]
                 )
                 for text in texts
             }
@@ -582,21 +617,27 @@ class TestGraphs(BrickTestCase):
             for line in lines
         ]
 
-    def test_widths(self) -> None:
-        """Every graph fills the width without going over it."""
-        steps = [Stretch(name, 'step', 1) for name in ('Cross', 'F2L 1')]
+    def assert_fills(self, draw: Callable[[Values, int], list[Text]]) -> None:
+        """Fail when a graph does not fill the width, or goes over it."""
         for values in self.cases:
             for width in range(30, 161):
-                ranked = trend(values, width, mean=25.0, unit='s')
-                timed = solve_graph(
-                    THEME, 'Time', values, width, steps=steps, mean=25.0,
-                )
-                for lines in (ranked, timed):
-                    self.assert_fits(lines, width)
-                    self.assertEqual(
-                        max(line.cell_len for line in lines), width,
-                    )
-                    self.assertTrue(any(self.drawn(lines)))
+                lines = draw(values, width)
+                self.assert_fits(lines, width)
+                self.assertEqual(max(line.cell_len for line in lines), width)
+                self.assertTrue(any(self.drawn(lines)))
+
+    def test_trend_widths(self) -> None:
+        """The graph of a trend is as wide as asked."""
+        self.assert_fills(
+            lambda values, width: trend(values, width, mean=25.0, unit='s'),
+        )
+
+    def test_solve_widths(self) -> None:
+        """The graph of a solve is as wide as asked."""
+        steps = [Stretch(name, 'step', 1) for name in ('Cross', 'F2L 1')]
+        self.assert_fills(lambda values, width: solve_graph(
+            THEME, 'Time', values, width, steps=steps, mean=25.0,
+        ))
 
     def test_single_value(self) -> None:
         """A value alone is a level line, in the middle, told once."""
@@ -683,7 +724,7 @@ class TestGraphs(BrickTestCase):
             for width in WIDTHS:
                 numbers = [
                     int(number) for number in
-                    trend([1.0] * count, width)[-1].plain.split()
+                    trend([1.0] * count, width, rows=1)[-1].plain.split()
                 ]
                 self.assertEqual(numbers[0], 1)
                 self.assertEqual(numbers[-1], count)

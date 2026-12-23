@@ -34,11 +34,11 @@ UNDERLINED: Final = frozenset({*DEFAULT_TRIGGERS, 'pre-auf', 'post-auf'})
 # Characters without a width of their own, which would break a frame
 CONTROLS: Final = re.compile(r'[\x00-\x09\x0b-\x1f\x7f-\x9f]')
 
-# Where a line may be folded, the best places first: a gap, then a word
+# Where a line may be folded, the best places first
 BREAKS: Final = (
-    re.compile(r'( *)([^ ]+)'),
-    re.compile(rf'({ HARD_SPACE }*)([^{ HARD_SPACE }]+)'),
-    re.compile(r'()([^-]*-+|[^-]+)'),
+    re.compile(r'[^ ]+'),
+    re.compile(rf'[^{ HARD_SPACE }]+'),
+    re.compile(r'[^-]*-+|[^-]+'),
 )
 
 
@@ -55,6 +55,8 @@ def named_style(theme: TerminalTheme, name: str) -> Style:
 
     """
     *attributes, key = name.split()
+    if not attributes:
+        return theme.style(key)
 
     return theme.style(key) + Style.parse(' '.join(attributes))
 
@@ -145,6 +147,9 @@ def release(line: Text) -> Text:
 
     """
     line.plain = line.plain.replace(HARD_SPACE, ' ')
+    if len(line.spans) < 2:
+        return line
+
     spans: list[Span] = []
     ends: dict[tuple[int, str | Style], int] = {}
     for start, end, style in line.spans:
@@ -177,34 +182,42 @@ def cut(content: Content, width: int) -> Text:
     if line.cell_len <= width:
         return release(line)
 
-    kept = next(chop(line, width - cell_len(ELLIPSIS)))
+    start, end = next(
+        chop(line.plain, 0, len(line), width - cell_len(ELLIPSIS)),
+    )
+    kept = line[start:end]
     kept.rstrip()
 
     return release(Text.assemble(kept, ELLIPSIS))
 
 
-def chop(text: Text, width: int) -> Iterator[Text]:
+def chop(
+        plain: str,
+        start: int,
+        end: int,
+        width: int,
+) -> Iterator[tuple[int, int]]:
     """
     Split a text anywhere, for want of a better place.
 
     Yields:
-        The pieces, none wider than asked.
+        Where each piece starts and ends, none wider than asked.
 
     """
-    plain = text.plain
-    start = 0
-    for index in range(1, len(plain)):
+    for index in range(start + 1, end):
         if cell_len(plain[start:index + 1]) > width:
-            yield text[start:index]
+            yield start, index
             start = index
-    yield text[start:]
+    yield start, end
 
 
 def words(
-        text: Text,
+        plain: str,
+        start: int,
+        end: int,
         width: int,
         breaks: tuple[re.Pattern[str], ...] = BREAKS,
-) -> Iterator[tuple[Text, Text]]:
+) -> Iterator[tuple[int, int]]:
     """
     Split a line into what can be moved to the next one.
 
@@ -212,28 +225,27 @@ def words(
     then after a hyphen, and anywhere in the end.
 
     Args:
-        text: A single line.
+        plain: The text.
+        start: Where the line starts.
+        end: Where the line ends.
         width: Columns a word can take.
         breaks: Where to split, the best places first.
 
     Yields:
-        The gap before each word, and the word.
+        Where each word starts and ends, the gap before it left out.
 
     """
     if not breaks:
-        for piece in chop(text, width):
-            yield Text(), piece
+        yield from chop(plain, start, end, width)
         return
 
-    for match in breaks[0].finditer(text.plain):
-        gap = text[match.start(1):match.end(1)]
-        word = text[match.start(2):match.end(2)]
-        if word.cell_len <= width:
-            yield gap, word
-            continue
-        for between, piece in words(word, width, breaks[1:]):
-            yield Text.assemble(gap, between), piece
-            gap = Text()
+    for match in breaks[0].finditer(plain, start, end):
+        if cell_len(match[0]) <= width:
+            yield match.span()
+        else:
+            yield from words(
+                plain, *match.span(), width, breaks[1:],
+            )
 
 
 def wrap(content: Content, width: int, hang: int = 0) -> list[Text]:
@@ -255,20 +267,30 @@ def wrap(content: Content, width: int, hang: int = 0) -> list[Text]:
 
     # A comment often ends with a line feed: it is not one more line
     text.rstrip()
-    lines = [Text()]
-    for index, part in enumerate(text.split('\n', allow_blank=True)):
-        if index:
-            lines.append(Text(' ' * hang))
-        for gap, word in words(part, width - hang):
-            line = lines[-1]
-            if line.cell_len + gap.cell_len + word.cell_len > width:
-                gap = Text()  # ruff: ignore[redefined-for-or-with-target]
-                if line.cell_len > (hang if len(lines) > 1 else 0):
-                    line = Text(' ' * hang)
-                    lines.append(line)
-            lines[-1] = Text.assemble(line, gap, word)
+    plain = text.plain
+    # Folded by its places in the string: a text is slow to cut and to join
+    places: list[tuple[int, int]] = []
+    start = 0
+    for part in plain.split('\n'):
+        first = last = start
+        for word, end in words(
+                plain, start, start + len(part), width - hang,
+        ):
+            room = width - hang if places else width
+            if cell_len(plain[first:end]) > room:
+                if last > first:
+                    places.append((first, last))
+                first = word
+            last = end
+        places.append((first, last))
+        start += len(part) + 1
 
-    return [release(line) for line in lines]
+    blank = ' ' * hang
+
+    return [
+        release(Text.assemble(blank if index else '', text[start:end]))
+        for index, (start, end) in enumerate(places)
+    ]
 
 
 def align(line: Text, width: int, *, right: bool = False) -> Text:
