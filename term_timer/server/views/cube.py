@@ -22,7 +22,7 @@ from term_timer.server.views.base import View
 class CubeImageView(View):
     """View for displaying a cube in SVG."""
 
-    def __init__(  # noqa: PLR0913, PLR0917
+    def __init__(  # ruff: ignore[too-many-parameters, too-many-positional-parameters]
             self,
             cube_size: str,
             algorithm: str,
@@ -96,7 +96,7 @@ class CubeImageView(View):
 
         return get_orientation_moves(self.orientation) + algorithm
 
-    def as_view(self, _debug: bool) -> str:  # noqa: FBT001
+    def as_view(self, _debug: bool) -> str:  # ruff: ignore[boolean-annotated-positional-parameter]
         """
         Render the cube in SVG.
 

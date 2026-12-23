@@ -202,7 +202,7 @@ def install_panic(path: Path) -> None:
         path: The log file the reports are appended to.
 
     """
-    global panic_stream  # noqa: PLW0603
+    global panic_stream  # ruff: ignore[global-statement]
 
     if not DEBUG:
         return

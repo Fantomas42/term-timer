@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 # PLR0904 : this protocol declares more opcodes than the default limit
 # allows public methods, and the dispatch table gives each one a
 # handler.
-class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
+class GanGen4Driver(GanGen3Driver):  # ruff: ignore[too-many-public-methods]
     """
     GAN12 ui Maglev.
     GAN12 ui FreePlay2.
@@ -119,7 +119,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return name.upper().startswith('GANI4_')
 
-    def send_command_handler(self, command: str) -> bytes | bool:  # noqa: C901
+    def send_command_handler(self, command: str) -> bytes | bool:  # ruff: ignore[complex-structure]
         """
         Build and encrypt command messages for GAN Gen4 cube.
 
@@ -174,7 +174,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
             self.cypher.encrypt(msg),
         )
 
-    async def handle_mac_address(  # noqa: PLR6301
+    async def handle_mac_address(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -217,7 +217,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return [mac_address_payload]
 
-    async def handle_hardware_version(  # noqa: PLR6301
+    async def handle_hardware_version(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -264,7 +264,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return [hw_version_payload]
 
-    async def handle_software_version(  # noqa: PLR6301
+    async def handle_software_version(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -286,7 +286,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return [sw_version_payload]
 
-    async def handle_hardware_name(  # noqa: PLR6301
+    async def handle_hardware_name(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -313,7 +313,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return [hardware_name_payload]
 
-    async def handle_product_date(  # noqa: PLR6301
+    async def handle_product_date(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -336,7 +336,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return [product_date_payload]
 
-    async def handle_restart_reason(  # noqa: PLR6301
+    async def handle_restart_reason(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -436,7 +436,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return [gyro_payload]
 
-    async def handle_reset(  # noqa: PLR6301
+    async def handle_reset(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -461,9 +461,9 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return [reset_payload]
 
-    async def handle_restore(  # noqa: PLR6301
+    async def handle_restore(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the answer to a cube restore request.
 
@@ -483,7 +483,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return []
 
-    async def handle_gyroscope_config(  # noqa: PLR6301
+    async def handle_gyroscope_config(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -519,9 +519,9 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return [gyro_config_payload]
 
-    async def handle_face_rotation(  # noqa: PLR6301
+    async def handle_face_rotation(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the face rotation the cube is tracking.
 
@@ -558,9 +558,9 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return []
 
-    async def handle_exception_log(  # noqa: PLR6301
+    async def handle_exception_log(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the fault journal the cube keeps about itself.
 
@@ -604,7 +604,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
     async def handle_color_sensor_config(
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the colour sensor answering the high precision command.
 
@@ -635,7 +635,7 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
     async def handle_color_sensor_sample(
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log one indexed sample of the colour sensor.
 
@@ -656,9 +656,9 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return []
 
-    async def handle_raw_face_angle(  # noqa: PLR6301
+    async def handle_raw_face_angle(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the uncalibrated angle of one face.
 
@@ -682,9 +682,9 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return []
 
-    async def handle_raw_face_angle_pair(  # noqa: PLR6301
+    async def handle_raw_face_angle_pair(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the uncalibrated angles of two faces packed together.
 
@@ -711,9 +711,9 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return []
 
-    async def handle_timed_turn(  # noqa: PLR6301
+    async def handle_timed_turn(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log a turn timed on the clock of the cube, long form.
 
@@ -742,9 +742,9 @@ class GanGen4Driver(GanGen3Driver):  # noqa: PLR0904
 
         return []
 
-    async def handle_timed_turn_packed(  # noqa: PLR6301
+    async def handle_timed_turn_packed(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log a turn timed on the clock of the cube, packed form.
 

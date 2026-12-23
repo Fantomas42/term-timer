@@ -22,7 +22,7 @@ from term_timer.panic import report
 # The date is taken once, at import: a run started before midnight keeps
 # writing in the file of the day it was launched, which is what makes a
 # file readable as a sequence of sessions
-LOGGING_FILE: Final = datetime.now().strftime(  # noqa: DTZ005
+LOGGING_FILE: Final = datetime.now().strftime(  # ruff: ignore[call-datetime-now-without-tzinfo]
     'term-timer-%Y-%m-%d.log',
 )
 
@@ -172,7 +172,7 @@ def log_session_header() -> None:
     logger.info(
         'Term Timer %s started on %s, pid %d, command: %s',
         __version__,
-        datetime.now().isoformat(timespec='seconds'),  # noqa: DTZ005
+        datetime.now().isoformat(timespec='seconds'),  # ruff: ignore[call-datetime-now-without-tzinfo]
         os.getpid(),
         ' '.join(sys.argv),
     )
@@ -180,7 +180,7 @@ def log_session_header() -> None:
 
 def configure_logging() -> None:
     """Configure async logging with queue handler."""
-    global log_listener  # noqa: PLW0603
+    global log_listener  # ruff: ignore[global-statement]
 
     if DEBUG:
         logging.config.dictConfig(LOGGING_CONF)
@@ -220,7 +220,7 @@ def configure_logging() -> None:
 
 def shutdown_logging() -> None:
     """Shut down logging handlers and queue listener."""
-    global log_listener  # noqa: PLW0603
+    global log_listener  # ruff: ignore[global-statement]
 
     if log_listener:
         log_listener.stop()

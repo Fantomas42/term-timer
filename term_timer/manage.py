@@ -1,6 +1,6 @@
 """Changes of the solves shown to the user, and series of scrambles."""
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 from random import Random
 from typing import TYPE_CHECKING
 
@@ -239,7 +239,7 @@ class ScrambleManager:
     the timer, with optional cube visualization and scramble analysis.
     """
 
-    def __init__(  # noqa: PLR0913
+    def __init__(  # ruff: ignore[too-many-parameters]
             self, *,
             cube_size: int,
             scrambles: int,
@@ -350,7 +350,7 @@ class ScrambleManager:
         output_lines.extend(('# Scrambles', ''))
 
         # Metadata section
-        now = datetime.now(timezone.utc).astimezone()  # noqa: UP017
+        now = datetime.now(UTC).astimezone()
         timestamp = now.strftime('%Y-%m-%d %H:%M:%S')
 
         cube_size_str = (
@@ -432,4 +432,4 @@ class ScrambleManager:
                 output_lines.append('')
 
         # Print the complete markdown document
-        print('\n'.join(output_lines))  # noqa: T201
+        print('\n'.join(output_lines))  # ruff: ignore[print]

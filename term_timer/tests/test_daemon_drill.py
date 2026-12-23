@@ -35,7 +35,7 @@ class TestDrillSession(unittest.TestCase):
         self.addCleanup(self.worker.shutdown)
         self.told: list[tuple[str, dict[str, Any]]] = []
 
-    def build(self, **options: Any) -> DrillSession:  # noqa: ANN401
+    def build(self, **options: Any) -> DrillSession:  # ruff: ignore[any-type]
         """
         Prepare a session.
 
@@ -134,7 +134,7 @@ class TestDrillSession(unittest.TestCase):
                     await session.open(TERM)
                     if running:
                         engine = session.engine
-                        await session.act(lambda: engine.start('c1', 0))  # noqa: B023
+                        await session.act(lambda: engine.start('c1', 0))  # ruff: ignore[function-uses-loop-variable]
                     self.told.clear()
                     await asyncio.sleep(0.1)
                     self.assertEqual(self.told, [

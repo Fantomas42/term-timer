@@ -54,7 +54,7 @@ class TestParseDate(unittest.TestCase):
 
     def test_empty_is_today(self) -> None:
         """An unset date runs the scramble of the day."""
-        self.assertEqual(parse_date(''), date.today())  # noqa: DTZ011
+        self.assertEqual(parse_date(''), date.today())  # ruff: ignore[call-date-today]
 
     def test_explicit_date(self) -> None:
         """A date is read as YYYY-MM-DD."""

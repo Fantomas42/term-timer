@@ -154,7 +154,7 @@ class Bluetooth:
                 ),
                 timeout=10.0,
             )
-        except asyncio.TimeoutError:  # noqa: UP041
+        except TimeoutError:
             SOUND_PLAYER.cube_not_connected()
             self.clear_line(full=True)
             self.console.print(
@@ -290,7 +290,7 @@ class Bluetooth:
                 consumer,
                 BLUETOOTH_CONSUMER_STOP_TIMEOUT,
             )
-        except asyncio.TimeoutError:  # noqa: UP041
+        except TimeoutError:
             logger.warning(
                 'Bluetooth consumer did not stop in %ss, cancelled',
                 BLUETOOTH_CONSUMER_STOP_TIMEOUT,

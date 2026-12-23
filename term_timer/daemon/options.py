@@ -343,7 +343,7 @@ def read_day(options: Fields) -> str:
     """
     day = options.text('date', '')
     if not day:
-        return date.today().isoformat()  # noqa: DTZ011
+        return date.today().isoformat()  # ruff: ignore[call-date-today]
 
     msg = f'date is a day, YYYY-MM-DD: { day[:20]!r }'
     if not DATE_RE.fullmatch(day):
@@ -413,7 +413,7 @@ def daily_scramble(cube_size: int, day: str) -> str:
 
     """
     scramble, _cube = scrambler(
-        cube_size, 0, rng=Random(day),  # noqa: S311
+        cube_size, 0, rng=Random(day),  # ruff: ignore[suspicious-non-cryptographic-random-usage]
     )
 
     return str(scramble)
@@ -715,7 +715,7 @@ class ScrambleDrawer:
             ORIENTATION_FACE_MOVES[request.rules.orientation],
         )
         self.remaining = list(request.draw.scrambles)
-        self.rng = Random(request.draw.seed or None)  # noqa: S311
+        self.rng = Random(request.draw.seed or None)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def draw(self) -> Algorithm | None:
         """

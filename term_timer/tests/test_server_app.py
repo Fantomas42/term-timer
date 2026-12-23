@@ -1,5 +1,5 @@
 """Tests for server app."""
-# ruff: noqa: PT019
+# ruff: file-ignore[pytest-fixture-parameter-without-value]
 import contextlib
 import unittest
 from http import HTTPStatus
@@ -243,7 +243,7 @@ class TestSessionListView(unittest.TestCase):
 
         # Configure load_all_solves to return different data for each cube
         def load_solves_side_effect(
-                cube: int, *_args: Any, **_kwargs: Any,  # noqa: ANN401
+                cube: int, *_args: Any, **_kwargs: Any,  # ruff: ignore[any-type]
         ) -> list[Mock]:
             if cube == 2:
                 return [mock_solve1]

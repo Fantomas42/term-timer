@@ -35,7 +35,7 @@ class MoyuWeilong10Driver(Driver):
 
     service_uid: ClassVar[str] = MOYU_WEILONG_SERVICE
     state_characteristic_uid: ClassVar[str] = MOYU_WEILONG_STATE_CHARACTERISTIC
-    command_characteristic_uid: ClassVar[str] = MOYU_WEILONG_COMMAND_CHARACTERISTIC  # noqa: E501
+    command_characteristic_uid: ClassVar[str] = MOYU_WEILONG_COMMAND_CHARACTERISTIC  # ruff: ignore[line-too-long]
     encrypter: ClassVar[type[GanGen2CubeEncrypter]] = GanGen2CubeEncrypter
     factor: ClassVar[int] = pow(2, 30)
     GYROSCOPE_BASIS: ClassVar[Quaternion] = GYROSCOPE_SENSOR_BASIS
@@ -297,7 +297,7 @@ class MoyuWeilong10Driver(Driver):
 
         return [facelets_payload]
 
-    async def handle_hardware(  # noqa: PLR6301
+    async def handle_hardware(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -333,7 +333,7 @@ class MoyuWeilong10Driver(Driver):
 
         return [hardware_payload]
 
-    async def handle_gyroscope_config(  # noqa: PLR6301
+    async def handle_gyroscope_config(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """

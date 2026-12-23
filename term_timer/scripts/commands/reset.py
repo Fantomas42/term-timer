@@ -45,7 +45,7 @@ async def wait_for_reset_result(
 
         try:
             events = await asyncio.wait_for(queue.get(), timeout=remaining)
-        except asyncio.TimeoutError:  # noqa: UP041
+        except TimeoutError:
             return None
 
         if events is None:

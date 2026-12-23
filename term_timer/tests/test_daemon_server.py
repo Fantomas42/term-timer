@@ -81,7 +81,7 @@ class ServerTestCase(unittest.TestCase):
 
     def serve(
             self, scenario: Callable[[Daemon], Awaitable[None]],
-            **options: Any,  # noqa: ANN401
+            **options: Any,  # ruff: ignore[any-type]
     ) -> None:
         """Run a scenario against a daemon, never forever."""
         async def bounded() -> None:
@@ -94,7 +94,7 @@ class ServerTestCase(unittest.TestCase):
                     ),
                 )
                 running = asyncio.create_task(daemon.run())
-                while read_address(self.home) is None:  # noqa: ASYNC110
+                while read_address(self.home) is None:  # ruff: ignore[async-busy-wait]
                     await asyncio.sleep(0.001)
                 try:
                     await scenario(daemon)
@@ -246,7 +246,7 @@ class TestDoor(ServerTestCase):
         """Nobody listens for the network."""
         async def scenario(daemon: Daemon) -> None:
             await asyncio.sleep(0)
-            assert daemon.server is not None  # noqa: S101
+            assert daemon.server is not None  # ruff: ignore[assert]
             self.assertEqual(
                 [
                     socket.getsockname()[0]
@@ -389,7 +389,7 @@ class TestSessions(ServerTestCase):
                 session = next(iter(daemon.sessions.values()))
                 async with session.lock:
                     await term.send('cube.move', move='F', clock=10**12)
-                    while not session.passing:  # noqa: ASYNC110
+                    while not session.passing:  # ruff: ignore[async-busy-wait]
                         await asyncio.sleep(0)
                     async with self.client('cast') as cast_client:
                         early = cast_client.welcome['sessions'][0]

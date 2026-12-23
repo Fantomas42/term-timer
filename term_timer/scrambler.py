@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from term_timer.annotations import TrainingCase
 
 
-def scrambler(  # noqa: PLR0913
+def scrambler(  # ruff: ignore[too-many-parameters]
         cube_size: int,
         iterations: int,
         *,

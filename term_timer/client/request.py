@@ -50,8 +50,8 @@ def parse_date(raw: str) -> date:
 
     """
     if raw:
-        return datetime.strptime(raw, '%Y-%m-%d').date()  # noqa: DTZ007
-    return date.today()  # noqa: DTZ011
+        return datetime.strptime(raw, '%Y-%m-%d').date()  # ruff: ignore[call-datetime-strptime-without-zone]
+    return date.today()  # ruff: ignore[call-date-today]
 
 
 def attempt_request(options: Namespace, solves: int) -> dict[str, Any]:
@@ -83,7 +83,7 @@ def attempt_request(options: Namespace, solves: int) -> dict[str, Any]:
     }
 
 
-def race_request(options: Namespace, **target: Any) -> dict[str, Any]:  # noqa: ANN401
+def race_request(options: Namespace, **target: Any) -> dict[str, Any]:  # ruff: ignore[any-type]
     """
     Spell the command line of a race the way the daemon takes it.
 

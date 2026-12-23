@@ -66,7 +66,7 @@ def feed(
 
 
 def scrambling_engine(
-        **options: Any,  # noqa: ANN401
+        **options: Any,  # ruff: ignore[any-type]
 ) -> tuple[tuple[SessionEngine], dict[str, object]]:
     """
     Build an engine whose solved cube waits for the scramble moves.
@@ -79,7 +79,7 @@ def scrambling_engine(
 
 
 def solving_engine(
-        **options: Any,  # noqa: ANN401
+        **options: Any,  # ruff: ignore[any-type]
 ) -> tuple[tuple[SessionEngine], dict[str, object]]:
     """
     Build an engine whose cube is scrambled.

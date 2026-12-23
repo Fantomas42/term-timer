@@ -118,7 +118,7 @@ class DaemonOptions:
     queue_size: int = QUEUE_SIZE
 
 
-class Daemon:  # noqa: PLR0904
+class Daemon:  # ruff: ignore[too-many-public-methods]
     """Server of the protocol, for the clients of one machine."""
 
     def __init__(

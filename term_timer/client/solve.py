@@ -115,7 +115,7 @@ FRESH: Final = SECOND // 10
 Step = Callable[[], Awaitable[None]]
 
 
-class SolveClient:  # noqa: PLR0904
+class SolveClient:  # ruff: ignore[too-many-public-methods]
     """
     A solving session, seen from a terminal.
 
@@ -224,7 +224,7 @@ class SolveClient:  # noqa: PLR0904
         """
         return SolveScreen(self.options)
 
-    def build_cube(self) -> CubeSource:  # noqa: PLR6301
+    def build_cube(self) -> CubeSource:  # ruff: ignore[unused-self]
         """
         Prepare the cube of a session that is no step of a routine.
 
@@ -686,7 +686,7 @@ class SolveClient:  # noqa: PLR0904
         """
         self.inbox.put_nowait(step)
 
-    async def ask(self, command: str, **args: Any) -> None:  # noqa: ANN401
+    async def ask(self, command: str, **args: Any) -> None:  # ruff: ignore[any-type]
         """
         Command the session.
 
@@ -771,7 +771,7 @@ class SolveClient:  # noqa: PLR0904
 
         await self.look_for_cube()
 
-    async def look_for_cube(self, **options: Any) -> bool:  # noqa: ANN401
+    async def look_for_cube(self, **options: Any) -> bool:  # ruff: ignore[any-type]
         """
         Look for the cube, the observers being told.
 
@@ -953,7 +953,7 @@ class SolveClient:  # noqa: PLR0904
             **self.rate(char),
         )
 
-    def rate(self, char: str) -> dict[str, int]:  # noqa: ARG002, PLR6301
+    def rate(self, char: str) -> dict[str, int]:  # ruff: ignore[unused-method-parameter, unused-self]
         """
         Read a rating in the key deciding of an attempt.
 

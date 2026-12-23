@@ -7,8 +7,8 @@ References :
 """
 import logging
 import time
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 from typing import ClassVar
 
 from cubing_algs.facelets import cubies_to_facelets
@@ -261,7 +261,7 @@ class GanGen2Driver(Driver):
             overflow_payload: DisconnectEventDict = {
                 'event': 'disconnect',
                 'clock': time.perf_counter_ns(),
-                'timestamp': datetime.now(tz=timezone.utc),  # noqa: UP017
+                'timestamp': datetime.now(tz=UTC),
             }
             evicted_events.append(overflow_payload)
 
@@ -527,9 +527,9 @@ class GanGen2Driver(Driver):
 
         return await self.evict_move_buffer()
 
-    async def handle_face_angles(  # noqa: PLR6301
+    async def handle_face_angles(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the raw face angles streamed by the cube.
 
@@ -627,7 +627,7 @@ class GanGen2Driver(Driver):
 
         return [facelets_payload]
 
-    async def handle_hardware(  # noqa: PLR6301
+    async def handle_hardware(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list[EventDict]:
         """
@@ -736,9 +736,9 @@ class GanGen2Driver(Driver):
 
         return await self.evict_move_buffer()
 
-    async def handle_account_binding(  # noqa: PLR6301
+    async def handle_account_binding(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the answer of the cube to an account binding request.
 

@@ -1,5 +1,5 @@
 """Tests for stats."""
-# ruff: noqa: ANN401, ERA001
+# ruff: file-ignore[any-type, commented-out-code]
 import io
 import random
 import re
@@ -1512,7 +1512,7 @@ class TestBestRollingDNFEquivalence(unittest.TestCase):
 
     def test_random_stacks_match_reference(self) -> None:
         """Randomized DNF stacks stay equivalent to the reference."""
-        rng = random.Random(20260620)  # noqa: S311
+        rng = random.Random(20260620)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         limits = [3, 5, 12, 25, 50]
         for _ in range(400):
             size = rng.randint(0, 60)
@@ -1721,7 +1721,7 @@ class TestBpaWpa(unittest.TestCase):
     def test_differential_against_brute_force(self) -> None:
         """Random windows (incl. DNFs) match the pure-Python oracle."""
         dnf_probability = 0.15
-        rng = random.Random(20260620)  # noqa: S311
+        rng = random.Random(20260620)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         for _ in range(2000):
             limit = rng.choice([5, 12])
             count = rng.randint(limit - 1, limit + 8)
@@ -1867,7 +1867,7 @@ class TestTargetToBeatBestAo(unittest.TestCase):
     def test_differential_against_brute_force(self) -> None:
         """Random sessions (incl. DNFs) match the pure-Python oracle."""
         dnf_probability = 0.15
-        rng = random.Random(20260621)  # noqa: S311
+        rng = random.Random(20260621)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         for _ in range(2000):
             limit = rng.choice([5, 12])
             count = rng.randint(limit, limit + 10)
@@ -1944,7 +1944,7 @@ class TestListingFilters(unittest.TestCase):
         self.assertEqual(filters.max_time, 20 * SECOND)
 
 
-class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
+class TestMatchesFilters(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for SolveStatisticsReporter.matches_filters method."""
 
     def test_empty_filters_matches_everything(self) -> None:
@@ -2800,7 +2800,7 @@ class TestTrainerStatisticsPrintSummary(unittest.TestCase):
         )
 
 
-class TestDailySummaryReporter(unittest.TestCase):  # noqa: PLR0904
+class TestDailySummaryReporter(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for DailySummaryReporter class."""
 
     def setUp(self) -> None:

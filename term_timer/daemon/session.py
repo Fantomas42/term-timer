@@ -79,7 +79,7 @@ class Kept(NamedTuple):
 Publisher = Callable[['HostedSession', str, dict[str, Any], str], None]
 
 
-class HostedSession:  # noqa: PLR0904
+class HostedSession:  # ruff: ignore[too-many-public-methods]
     """
     A session, whoever comes and goes around it.
 
@@ -232,7 +232,7 @@ class HostedSession:  # noqa: PLR0904
             await self.act(lambda: self.engine.close(reason))
         except ProtocolError as error:
             if not self.engine.ended:
-                logger.error(  # noqa: TRY400
+                logger.error(  # ruff: ignore[logging-error-instead-of-exception]
                     'Session %s ended without its last solve: %s',
                     self.sid, error,
                 )

@@ -86,7 +86,7 @@ def spell_answer(query: Query, directory: Path) -> tuple[str, str]:
         return ErrorCode.STORAGE_FAILED, str(error)
     except ProtocolError as error:
         return error.code, str(error)
-    except Exception:  # noqa: BLE001
+    except Exception:  # ruff: ignore[catch-exception-or-base-exception]
         return BUG, traceback.format_exc()
 
     if len(text) > MAX_FRAME - ENVELOPE:
@@ -251,7 +251,7 @@ class Calculator:
         it runs, whatever the files become.
         """
         if self.context.get_start_method() == 'forkserver':
-            from multiprocessing import forkserver  # noqa: PLC0415
+            from multiprocessing import forkserver  # ruff: ignore[import-outside-top-level]
 
             self.context.set_forkserver_preload([__name__])
             self.waiters.submit(forkserver.ensure_running)

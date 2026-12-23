@@ -85,7 +85,7 @@ def change_solves(command: str, options: Namespace) -> int:
 
 
 async def convert(
-        name: str, command: str, **args: Any,  # noqa: ANN401
+        name: str, command: str, **args: Any,  # ruff: ignore[any-type]
 ) -> tuple[dict[str, Any], list[Any]]:
     """
     Have the daemon convert files into solves.
@@ -130,7 +130,7 @@ def import_solves(source: str) -> int:
         console.print('Invalid export format', style='warning')
         return 1
 
-    print(json.dumps(solves, indent=1))  # noqa: T201
+    print(json.dumps(solves, indent=1))  # ruff: ignore[print]
 
     return 0
 
@@ -161,7 +161,7 @@ def merge_sessions(paths: list[str]) -> int:
             style='warning',
         )
 
-    print(json.dumps(solves, indent=1))  # noqa: T201
+    print(json.dumps(solves, indent=1))  # ruff: ignore[print]
 
     return 0
 
@@ -191,7 +191,7 @@ def manage(command: str, options: Namespace) -> int:
         return change_solves(command, options)
 
     if command == 'scramble':
-        rng = Random(options.seed) if options.seed else Random()  # noqa: S311
+        rng = Random(options.seed) if options.seed else Random()  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
         scramble_manager = ScrambleManager(
             cube_size=options.cube,

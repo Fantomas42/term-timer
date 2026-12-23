@@ -36,7 +36,7 @@ SHORT_SCRAMBLE = "L2 D' L' F' L'"
 SHORT_MOVES = 'L@0 F@507 L@1019 D@1768 L@2518 L@2608'
 
 
-def make_solve(  # noqa: PLR0913
+def make_solve(  # ruff: ignore[too-many-parameters]
         date: int = 1766883476,
         time: int = 2608404439,
         scramble: str = SHORT_SCRAMBLE,
@@ -344,7 +344,7 @@ class TestReference(unittest.TestCase):
                 ('ffffffff', 'Invalid scramble key ffffffff'),
                 (
                     'abcd',
-                    'Ambiguous scramble key abcd: '  # noqa: ISC004
+                    'Ambiguous scramble key abcd: '  # ruff: ignore[implicit-string-concatenation-in-collection-literal]
                     'abcd00000000aa, abcd00000000bb',
                 ),
                 (self.key, f'Empty scramble key { self.key }'),
@@ -353,7 +353,7 @@ class TestReference(unittest.TestCase):
                 self.assertEqual(self.refuse(reference), message)
 
 
-class TestGhostLibrary(unittest.TestCase):  # noqa: PLR0904
+class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for the ghost summary and review handlers."""
 
     def setUp(self) -> None:

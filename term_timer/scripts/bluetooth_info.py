@@ -400,7 +400,7 @@ def check_state(
     return True
 
 
-async def consumer_cb(  # noqa: C901, PLR0912, PLR0913, PLR0915
+async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too-many-parameters, too-many-statements]
         queue: asyncio.Queue[list[EventDict] | None],
         report: SessionReport,
         *, show_cube: bool,
@@ -588,7 +588,7 @@ async def consumer_cb(  # noqa: C901, PLR0912, PLR0913, PLR0915
                 )
 
 
-async def client_cb(  # noqa: PLR0913
+async def client_cb(  # ruff: ignore[too-many-parameters]
         queue: asyncio.Queue[list[EventDict] | None],
         time: int,
         filter_name: str,
@@ -762,7 +762,7 @@ def linear_regression(
     var_x = n * sum_xx - sum_x * sum_x
     cov_xy = n * sum_xy - sum_x * sum_y
 
-    slope = 1.0 if var_x < 1e-3 else cov_xy / var_x  # noqa: PLR2004
+    slope = 1.0 if var_x < 1e-3 else cov_xy / var_x  # ruff: ignore[magic-value-comparison]
     intercept = 0.0 if n < 1 else sum_y / n - slope * sum_x / n
 
     return (slope, intercept)

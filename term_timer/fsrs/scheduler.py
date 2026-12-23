@@ -265,7 +265,7 @@ class FSRSScheduler:
         """
         weights = case_weights([probabilities[c] for c in candidates])
 
-        return choices(candidates, weights=weights, k=1)[0]  # noqa: S311
+        return choices(candidates, weights=weights, k=1)[0]  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def focus_case(self, cards: dict[str, Card]) -> str | None:
         """

@@ -62,7 +62,7 @@ class SolvingSession(HostedSession):
             request: SessionRequest,
             *,
             directory: Path = SOLVES_DIRECTORY,
-            **hosting: Any,  # noqa: ANN401
+            **hosting: Any,  # ruff: ignore[any-type]
     ) -> None:
         """
         Prepare a session, not opened yet.

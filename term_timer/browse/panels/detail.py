@@ -126,9 +126,9 @@ class DetailPanel(VerticalScroll):
         # Rich exposes no public setter for the color system, but it must
         # be forced so the capture keeps ANSI styling even when the console
         # is not attached to a color-capable terminal.
-        original_color_system = console._color_system  # noqa: SLF001
+        original_color_system = console._color_system  # ruff: ignore[private-member-access]
         console.width = width
-        console._color_system = ColorSystem.TRUECOLOR  # noqa: SLF001
+        console._color_system = ColorSystem.TRUECOLOR  # ruff: ignore[private-member-access]
         try:
             with console.capture() as capture:
                 reporter.detail(
@@ -153,6 +153,6 @@ class DetailPanel(VerticalScroll):
                 )
         finally:
             console.width = original_width
-            console._color_system = original_color_system  # noqa: SLF001
+            console._color_system = original_color_system  # ruff: ignore[private-member-access]
 
         return Text.from_ansi(capture.get())

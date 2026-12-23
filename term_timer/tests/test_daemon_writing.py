@@ -272,7 +272,7 @@ class TestWritingInSession(WritingTestCase):
                 told: list[tuple[str, dict[str, Any]]] = []
                 while not told or told[-1][0] != 'session.scramble':
                     event = await term.events.get()
-                    assert event is not None  # noqa: S101
+                    assert event is not None  # ruff: ignore[assert]
                     told.append((event['topic'], event['data']))
 
                 self.assertNotIn('session.solve', dict(told))
@@ -302,7 +302,7 @@ class TestWritingInSession(WritingTestCase):
 class TestConversion(WritingTestCase):
     """Files read for a command that shows them, none being written."""
 
-    def ask(self, command: str, **args: Any) -> tuple[str, Any]:  # noqa: ANN401
+    def ask(self, command: str, **args: Any) -> tuple[str, Any]:  # ruff: ignore[any-type]
         """
         Ask a question, computed here.
 

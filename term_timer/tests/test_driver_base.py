@@ -1,7 +1,7 @@
 """Tests for driver base."""
 import unittest
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 from typing import TYPE_CHECKING
 from typing import ClassVar
 from unittest.mock import Mock
@@ -49,7 +49,7 @@ class DispatchDriver(BaseDriver):
         0x01: 'handle_probe',
     }
 
-    async def handle_probe(  # noqa: PLR6301
+    async def handle_probe(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list['EventDict']:
         """
@@ -71,8 +71,8 @@ class DispatchDriver(BaseDriver):
 class InheritedDispatchDriver(DispatchDriver):
     """Test driver redefining a handler of its parent."""
 
-    async def handle_probe(  # noqa: PLR6301
-            self, msg: GanProtocolMessage,  # noqa: ARG002
+    async def handle_probe(  # ruff: ignore[unused-self]
+            self, msg: GanProtocolMessage,  # ruff: ignore[unused-method-parameter]
             clock: int, timestamp: datetime) -> list['EventDict']:
         """
         Build one event without reading the message.
@@ -101,7 +101,7 @@ class ChainedDriver(BaseDriver):
         0x02: 'handle_probe',
     }
 
-    async def handle_probe(  # noqa: PLR6301
+    async def handle_probe(  # ruff: ignore[unused-self]
             self, msg: GanProtocolMessage,
             clock: int, timestamp: datetime) -> list['EventDict']:
         """
@@ -632,7 +632,7 @@ class TestDriver(unittest.TestCase):
         event: MoveEventDict = {
             'event': 'move',
             'clock': 100,
-            'timestamp': datetime.now(tz=timezone.utc),  # noqa: UP017
+            'timestamp': datetime.now(tz=UTC),
             'serial': 1,
             'local_timestamp': None,
             'cube_timestamp': None,
@@ -649,7 +649,7 @@ class TestDriver(unittest.TestCase):
     def test_add_event_with_list_of_events(self) -> None:
         """Test add event with list of events."""
         store: list[EventDict] = []
-        now = datetime.now(tz=timezone.utc)  # noqa: UP017
+        now = datetime.now(tz=UTC)
         events: list[MoveEventDict] = [
             {
                 'event': 'move',
@@ -704,7 +704,7 @@ class TestDriver(unittest.TestCase):
         """Test add event multiple calls accumulate."""
         store1: list[EventDict] = []
         store2: list[EventDict] = []
-        now = datetime.now(tz=timezone.utc)  # noqa: UP017
+        now = datetime.now(tz=UTC)
         event1: MoveEventDict = {
             'event': 'move',
             'clock': 100,
@@ -751,7 +751,7 @@ class TestDriver(unittest.TestCase):
     def test_add_event_with_mixed_single_and_list(self) -> None:
         """Test add event with mixed single and list."""
         store: list[EventDict] = []
-        now = datetime.now(tz=timezone.utc)  # noqa: UP017
+        now = datetime.now(tz=UTC)
         single_event: MoveEventDict = {
             'event': 'move',
             'clock': 100,
@@ -814,7 +814,7 @@ class TestDriver(unittest.TestCase):
         event: MoveEventDict = {
             'event': 'move',
             'clock': 100,
-            'timestamp': datetime.now(tz=timezone.utc),  # noqa: UP017
+            'timestamp': datetime.now(tz=UTC),
             'serial': 1,
             'local_timestamp': None,
             'cube_timestamp': None,
@@ -857,7 +857,7 @@ class TestDriver(unittest.TestCase):
         complex_event: GyroEventDict = {
             'event': 'gyro',
             'clock': 100,
-            'timestamp': datetime.now(tz=timezone.utc),  # noqa: UP017
+            'timestamp': datetime.now(tz=UTC),
             'quaternion': quaternion,
             'velocity': velocity,
         }

@@ -1,5 +1,5 @@
 """Tests for bluetooth encrypter."""
-# ruff: noqa: SLF001
+# ruff: file-ignore[private-member-access]
 import unittest
 from unittest.mock import Mock
 
@@ -10,7 +10,7 @@ from term_timer.bluetooth.encrypter import INVALID_SALT
 from term_timer.bluetooth.encrypter import GanGen2CubeEncrypter
 
 
-class TestGanGen2CubeEncrypter(unittest.TestCase):  # noqa: PLR0904
+class TestGanGen2CubeEncrypter(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Test cases for GanGen2CubeEncrypter class."""
 
     def setUp(self) -> None:

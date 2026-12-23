@@ -8,7 +8,7 @@ and the terminal is given back as it was found.
 import json
 import os
 import signal
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import tempfile
 import time
@@ -97,7 +97,7 @@ class ProcessTestCase(unittest.TestCase):
         if address is not None and not DaemonLock(self.home).free:
             os.kill(address.pid, signal.SIGKILL)
 
-    def open_terminal(self, *arguments: str, **options: Any) -> PseudoTerminal:  # noqa: ANN401
+    def open_terminal(self, *arguments: str, **options: Any) -> PseudoTerminal:  # ruff: ignore[any-type]
         """
         Run a command in a terminal of its own.
 
@@ -115,7 +115,7 @@ class ProcessTestCase(unittest.TestCase):
 
     def command(self, *arguments: str) -> None:
         """Run another command of term-timer, up to its end."""
-        subprocess.run(  # noqa: S603
+        subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, *PROGRAM, *arguments],
             env={
                 **os.environ,
@@ -132,7 +132,7 @@ class ProcessTestCase(unittest.TestCase):
 class SolveTestCase(ProcessTestCase):
     """The same, solving."""
 
-    def run_client(self, *arguments: str, **options: Any) -> PseudoTerminal:  # noqa: ANN401
+    def run_client(self, *arguments: str, **options: Any) -> PseudoTerminal:  # ruff: ignore[any-type]
         """
         Solve in a terminal.
 
@@ -298,7 +298,7 @@ class TestSolve(SolveTestCase):
 
     def test_older_daemon(self) -> None:
         """A daemon left on an older code is told, with what to do."""
-        daemon = subprocess.Popen(  # noqa: S603
+        daemon = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, '-c', OLDER_DAEMON],
             env={**os.environ, 'TERM_TIMER_HOME': str(self.home)},
             cwd=ROOT, stdin=subprocess.DEVNULL,

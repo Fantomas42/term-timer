@@ -7,7 +7,7 @@ command says so or does without, and gives the terminal back.
 import json
 import os
 import signal
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import time
 
@@ -99,7 +99,7 @@ class TestConsultation(ProcessTestCase):
 
     def test_older_daemon(self) -> None:
         """A daemon on another code answers, and is told about."""
-        daemon = subprocess.Popen(  # noqa: S603
+        daemon = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, '-c', OLDER_DAEMON], cwd=ROOT,
             env={**os.environ, 'TERM_TIMER_HOME': str(self.home)},
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,

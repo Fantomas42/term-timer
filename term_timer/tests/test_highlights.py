@@ -1,5 +1,5 @@
 """Tests for highlights generation."""
-# ruff: noqa: PLR6301, PLR0913, PLR0917, DOC201, FBT001, FBT002
+# ruff: file-ignore[unused-self, too-many-parameters, too-many-positional-parameters, missing-docstring-returns-section, boolean-annotated-positional-parameter, boolean-positional-parameter-default]
 import unittest
 from typing import TYPE_CHECKING
 from typing import Literal

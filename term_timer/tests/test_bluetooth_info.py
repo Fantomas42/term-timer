@@ -38,7 +38,7 @@ def facelets_event(facelets: str) -> EventDict:
     event: dict[str, Any] = {
         'event': 'facelets',
         'clock': 0,
-        'timestamp': datetime.now(),  # noqa: DTZ005
+        'timestamp': datetime.now(),  # ruff: ignore[call-datetime-now-without-tzinfo]
         'serial': 1,
         'facelets': facelets,
         'state': {'CP': [], 'CO': [], 'EP': [], 'EO': []},
@@ -64,7 +64,7 @@ def driver_event(name: str) -> EventDict:
     event: dict[str, Any] = {
         'event': name,
         'clock': 0,
-        'timestamp': datetime.now(),  # noqa: DTZ005
+        'timestamp': datetime.now(),  # ruff: ignore[call-datetime-now-without-tzinfo]
         'serial': 1,
         # move, move_history
         'face': 0,
@@ -464,7 +464,7 @@ class TestConsumerPartialHardware(unittest.IsolatedAsyncioTestCase):
         event: dict[str, Any] = {
             'event': 'hardware',
             'clock': 0,
-            'timestamp': datetime.now(),  # noqa: DTZ005
+            'timestamp': datetime.now(),  # ruff: ignore[call-datetime-now-without-tzinfo]
             **fields,
         }
         return cast('EventDict', event)

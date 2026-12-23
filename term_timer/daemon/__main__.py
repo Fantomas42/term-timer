@@ -101,13 +101,13 @@ def main() -> int:
     """
     lock = DaemonLock()
     if not take(lock):
-        print('A daemon is running already', file=sys.stderr)  # noqa: T201
+        print('A daemon is running already', file=sys.stderr)  # ruff: ignore[print]
         return ALREADY_RUNNING
 
     try:
         settings = SettingsReader()
     except InvalidConfigError as error:
-        print(error, file=sys.stderr)  # noqa: T201
+        print(error, file=sys.stderr)  # ruff: ignore[print]
         return BAD_CONFIG
 
     log = DaemonLog()

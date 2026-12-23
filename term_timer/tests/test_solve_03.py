@@ -1,14 +1,14 @@
 """Tests for solve 03."""
 import unittest
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 
 from term_timer.methods.cfop import CF4OPAnalyser
 from term_timer.solve import Solve
 from term_timer.tests.utils import get_method_applied
 
 
-class TestSolve03(unittest.TestCase):  # noqa: PLR0904
+class TestSolve03(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for solve 03 reconstruction and analysis."""
 
     maxDiff = None
@@ -38,7 +38,7 @@ class TestSolve03(unittest.TestCase):  # noqa: PLR0904
             self.solve.datetime,
             datetime(
                 2025, 7, 8, 18, 21, 58,
-                tzinfo=timezone.utc,  # noqa: UP017
+                tzinfo=UTC,
             ),
         )
 

@@ -47,7 +47,7 @@ def print_cube_scrambled(
 
     cube_display = cube_display.rstrip('\n')
 
-    print(cube_display, end='')  # noqa: T201
+    print(cube_display, end='')  # ruff: ignore[print]
 
     impacts = scramble.impacts(cube.size)
 

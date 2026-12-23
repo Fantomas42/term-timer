@@ -32,7 +32,7 @@ def cli_scrambles(cube_size: int, seed: str, count: int) -> list[str]:
         The scrambles of the series, as strings.
 
     """
-    rng = Random(seed)  # noqa: S311
+    rng = Random(seed)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     return [
         str(scrambler(cube_size=cube_size, iterations=0, rng=rng)[0])

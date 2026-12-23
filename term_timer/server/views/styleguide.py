@@ -449,7 +449,7 @@ class DesignStyleguideView(View):
             The algorithms to render with the alg macro.
 
         """
-        rng = Random(FIXTURE_SEED)  # noqa: S311
+        rng = Random(FIXTURE_SEED)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         scramble, _cube = scrambler(3, 0, rng=rng)
         long_scramble, _cube = scrambler(7, 0, rng=rng)
 

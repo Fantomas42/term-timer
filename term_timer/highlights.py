@@ -125,9 +125,9 @@ def get_tps_highlight(solve: 'Solve') -> str:
         Highlight message
 
     """
-    if solve.tps >= 5.0:  # noqa: PLR2004
+    if solve.tps >= 5.0:  # ruff: ignore[magic-value-comparison]
         return f'Lightning fingers! { solve.tps:.1f} TPS.'
-    if solve.tps >= 4.5:  # noqa: PLR2004
+    if solve.tps >= 4.5:  # ruff: ignore[magic-value-comparison]
         return f'Fast turning at { solve.tps:.1f} TPS.'
     return ''
 

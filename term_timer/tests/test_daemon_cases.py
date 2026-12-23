@@ -30,7 +30,7 @@ class TestCasePool(unittest.TestCase):
         """Prepare the trainings."""
         self.trainings = make_trainings()
 
-    def pool(self, step: str = 'oll', **options: Any) -> CasePool:  # noqa: ANN401
+    def pool(self, step: str = 'oll', **options: Any) -> CasePool:  # ruff: ignore[any-type]
         """
         Choose the cases.
 
@@ -40,10 +40,10 @@ class TestCasePool(unittest.TestCase):
         """
         return open_pool(
             TrainingOptions(step, **options), self.trainings,
-            Random(4),  # noqa: S311
+            Random(4),  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         )
 
-    def codes(self, step: str = 'oll', **options: Any) -> set[str]:  # noqa: ANN401
+    def codes(self, step: str = 'oll', **options: Any) -> set[str]:  # ruff: ignore[any-type]
         """
         Choose the cases.
 

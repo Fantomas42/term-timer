@@ -1,5 +1,5 @@
 """Tests for triggers."""
-# ruff: noqa: E731
+# ruff: file-ignore[lambda-assignment]
 import re
 import unittest
 

@@ -181,7 +181,7 @@ def find_records(
 
 def record_event(
         scope: str, record: tuple[str, int, int], counter: int,
-        **details: Any,  # noqa: ANN401
+        **details: Any,  # ruff: ignore[any-type]
 ) -> Event:
     """
     Spell a record.

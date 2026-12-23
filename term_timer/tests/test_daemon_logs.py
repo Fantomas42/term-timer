@@ -47,9 +47,9 @@ class TestDaemonLog(unittest.TestCase):
         self.addCleanup(handler.close)
 
         for message, moment in (
-                ('first', datetime(2026, 12, 31, 23, 59, 59)),  # noqa: DTZ001
-                ('second', datetime(2027, 1, 1, 0, 0, 1)),  # noqa: DTZ001
-                ('late', datetime(2026, 12, 31, 23, 59, 58)),  # noqa: DTZ001
+                ('first', datetime(2026, 12, 31, 23, 59, 59)),  # ruff: ignore[call-datetime-without-tzinfo]
+                ('second', datetime(2027, 1, 1, 0, 0, 1)),  # ruff: ignore[call-datetime-without-tzinfo]
+                ('late', datetime(2026, 12, 31, 23, 59, 58)),  # ruff: ignore[call-datetime-without-tzinfo]
         ):
             record = logging.LogRecord(
                 'test', logging.INFO, '', 0, message, None, None,

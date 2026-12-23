@@ -189,7 +189,7 @@ class TestSessionArguments(unittest.TestCase):
         parser = ArgumentParser()
         session = set_session_arguments(parser)
 
-        self.assertIsInstance(session, ArgumentParser._ArgumentGroup)  # noqa: SLF001
+        self.assertIsInstance(session, ArgumentParser._ArgumentGroup)  # ruff: ignore[private-member-access]
 
         # Test default values by parsing empty args
         args = parser.parse_args([])
@@ -629,10 +629,10 @@ class TestServeArguments(unittest.TestCase):
         args = main_parser.parse_args(
             [
                 'serve',
-                '--host', '0.0.0.0',  # noqa: S104
+                '--host', '0.0.0.0',  # ruff: ignore[hardcoded-bind-all-interfaces]
                 '--port', '9000'],
         )
-        self.assertEqual(args.host, '0.0.0.0')  # noqa: S104
+        self.assertEqual(args.host, '0.0.0.0')  # ruff: ignore[hardcoded-bind-all-interfaces]
         self.assertEqual(args.port, 9000)
 
 

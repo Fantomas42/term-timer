@@ -1,5 +1,5 @@
 """Terminal control utilities for cursor and line management."""
-# ruff: noqa: T201
+# ruff: file-ignore[print]
 from collections.abc import Generator
 from contextlib import contextmanager
 

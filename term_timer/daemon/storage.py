@@ -71,7 +71,7 @@ class SolveStore:
     solves made since it was opened, as in version 1.
     """
 
-    def __init__(  # noqa: PLR0913
+    def __init__(  # ruff: ignore[too-many-parameters]
             self,
             cube_size: int,
             session: str,

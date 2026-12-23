@@ -498,7 +498,7 @@ class TrainingReporter:
             f'[context]{ focus["name"] } - { focus["detail"] }[/context]',
         )
 
-    def fsrs_case_line(  # noqa: PLR0914
+    def fsrs_case_line(  # ruff: ignore[too-many-locals]
             self, selected_case: Case, card: 'Card | None',
     ) -> None:
         """Display FSRS card state, metrics, due date and delta."""

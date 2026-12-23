@@ -45,7 +45,7 @@ class ErrorView(View):
         self.error = error
         self.path = path
 
-    def as_view(self, debug: bool) -> str:  # noqa: FBT001
+    def as_view(self, debug: bool) -> str:  # ruff: ignore[boolean-annotated-positional-parameter]
         """
         Render the error page, or the bare one if it fails.
 
@@ -92,7 +92,7 @@ class Error404View(ErrorView):
             The scramble, as a string.
 
         """
-        rng = Random(self.path)  # noqa: S311
+        rng = Random(self.path)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         scramble, _cube = scrambler(cube_size=3, iterations=0, rng=rng)
 
         return str(scramble)

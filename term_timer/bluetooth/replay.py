@@ -672,8 +672,8 @@ class BaseReplayInterface(BluetoothInterface):
             with suppress(asyncio.CancelledError):
                 await self.schedule_task
 
-    async def send_command(  # noqa: PLR6301
-            self, command: str,  # noqa: ARG002
+    async def send_command(  # ruff: ignore[unused-self]
+            self, command: str,  # ruff: ignore[unused-method-parameter]
     ) -> bool:
         """
         Accept any command without side effects.

@@ -49,7 +49,7 @@ class TrainTestCase(SolveTestCase):
 
         return content
 
-    def train(self, *arguments: str, **options: Any) -> PseudoTerminal:  # noqa: ANN401
+    def train(self, *arguments: str, **options: Any) -> PseudoTerminal:  # ruff: ignore[any-type]
         """
         Train a case in a terminal.
 

@@ -41,7 +41,7 @@ class TestScramblerRawScramble(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG for reproducibility."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_returns_tuple_of_algorithm_and_vcube(self) -> None:
         """Test that scrambler returns (Algorithm, VCube)."""
@@ -95,7 +95,7 @@ class TestScramblerEasyCross(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG for reproducibility."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_returns_algorithm_and_vcube(self) -> None:
         """Test that scrambler with easy_cross=True returns correct types."""
@@ -130,7 +130,7 @@ class TestScramblerXCross(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG for reproducibility."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_returns_algorithm_and_vcube(self) -> None:
         """Test that scrambler with x_cross=True returns correct types."""
@@ -165,7 +165,7 @@ class TestScramblerEdgesOriented(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG for reproducibility."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_returns_algorithm_and_vcube(self) -> None:
         """
@@ -244,7 +244,7 @@ class TestScramblerNxN(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG for reproducibility."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_4x4_scramble_returns_correct_types(self) -> None:
         """Test that a 4x4 scramble returns Algorithm and VCube."""
@@ -288,7 +288,7 @@ class TestScramblerCubeStateConsistency(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG."""
-        self.rng = Random(7)  # noqa: S311
+        self.rng = Random(7)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_raw_scramble_cube_state_matches_manual_application(self) -> None:
         """Test cube state from raw_scramble matches manually applied moves."""
@@ -301,14 +301,14 @@ class TestScramblerCubeStateConsistency(unittest.TestCase):
 
     def test_different_seeds_give_different_scrambles(self) -> None:
         """Test that different RNG seeds produce different scrambles."""
-        _, cube1 = scrambler(3, 20, rng=Random(1))  # noqa: S311
-        _, cube2 = scrambler(3, 20, rng=Random(99))  # noqa: S311
+        _, cube1 = scrambler(3, 20, rng=Random(1))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        _, cube2 = scrambler(3, 20, rng=Random(99))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.assertNotEqual(cube1.state, cube2.state)
 
     def test_same_seed_gives_same_scramble(self) -> None:
         """Test that the same RNG seed produces the same scramble."""
-        _, cube1 = scrambler(3, 20, rng=Random(42))  # noqa: S311
-        _, cube2 = scrambler(3, 20, rng=Random(42))  # noqa: S311
+        _, cube1 = scrambler(3, 20, rng=Random(42))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        _, cube2 = scrambler(3, 20, rng=Random(42))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.assertEqual(cube1.state, cube2.state)
 
 
@@ -317,7 +317,7 @@ class TestTrainerEcross(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.cases = [make_training_case()]
         self.orientation = parse_moves('')
 
@@ -348,7 +348,7 @@ class TestTrainerXcross(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.cases = [make_training_case()]
         self.orientation = parse_moves('')
 
@@ -374,7 +374,7 @@ class TestTrainerCross(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.cases = [make_training_case()]
         self.orientation = parse_moves('')
 
@@ -407,7 +407,7 @@ class TestTrainerOll(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.cases = [
             make_training_case('01', 'OLL'),
             make_training_case('02', 'OLL'),
@@ -449,7 +449,7 @@ class TestRandomTraining(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.cases = [
             make_training_case('01', 'OLL'),
             make_training_case('02', 'OLL'),
@@ -506,10 +506,10 @@ class TestRandomTraining(unittest.TestCase):
     def test_rng_determines_selection(self) -> None:
         """Test that the same RNG seed produces the same case selection."""
         case1, _, _ = random_training(
-            self.cases, Random(99),  # noqa: S311
+            self.cases, Random(99),  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         )
         case2, _, _ = random_training(
-            self.cases, Random(99),  # noqa: S311
+            self.cases, Random(99),  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         )
         self.assertEqual(case1.code, case2.code)
 
@@ -541,7 +541,7 @@ class TestRandomTrainingWeights(unittest.TestCase):
         cases = collection_training_cases('CFOP/AF2L')
         codes = {tc.case.code for tc in cases}
         for seed in range(10):
-            case, _, _ = random_training(cases, Random(seed))  # noqa: S311
+            case, _, _ = random_training(cases, Random(seed))  # ruff: ignore[suspicious-non-cryptographic-random-usage]
             self.assertIn(case.code, codes)
 
     def test_two_zero_weight_cases_draw_a_case(self) -> None:
@@ -549,7 +549,7 @@ class TestRandomTrainingWeights(unittest.TestCase):
         cases = collection_training_cases('CFOP/AF2L')[:2]
         codes = {tc.case.code for tc in cases}
         drawn = {
-            random_training(cases, Random(seed))[0].code  # noqa: S311
+            random_training(cases, Random(seed))[0].code  # ruff: ignore[suspicious-non-cryptographic-random-usage]
             for seed in range(20)
         }
         self.assertEqual(drawn, codes)
@@ -558,7 +558,7 @@ class TestRandomTrainingWeights(unittest.TestCase):
         """F2L keeps its weighted draw: a fixed seed gives the same case."""
         cases = collection_training_cases('CFOP/F2L')
         codes = [
-            random_training(cases, Random(seed))[0].code  # noqa: S311
+            random_training(cases, Random(seed))[0].code  # ruff: ignore[suspicious-non-cryptographic-random-usage]
             for seed in range(8)
         ]
         self.assertEqual(
@@ -584,7 +584,7 @@ class TestScramblerEasyCrossOrientation(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG for reproducibility."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_uf_orientation_scramble(self) -> None:
         """UF orientation returns the unmodified easy_cross scramble."""
@@ -699,7 +699,7 @@ class TestScramblerXCrossOrientation(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG for reproducibility."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_uf_orientation_scramble(self) -> None:
         """UF orientation returns the unmodified x_cross scramble."""
@@ -788,7 +788,7 @@ class TestScramblerEasyCrossDifficulty(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG for reproducibility."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_passes_config_difficulty_to_easy_cross(self) -> None:
         """Test that the config difficulty is passed to scramble_easy_cross."""
@@ -820,7 +820,7 @@ class TestScramblerXCrossDifficulty(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG for reproducibility."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     def test_passes_config_difficulty_to_x_cross(self) -> None:
         """Test that the config difficulty is passed to scramble_x_cross."""
@@ -851,7 +851,7 @@ class TestTrainerEasyCrossDifficulty(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.cases = [make_training_case()]
         self.orientation = parse_moves('')
 
@@ -873,7 +873,7 @@ class TestTrainerXCrossDifficulty(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up test fixtures."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.cases = [make_training_case()]
         self.orientation = parse_moves('')
 

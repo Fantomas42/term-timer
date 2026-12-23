@@ -2,8 +2,8 @@
 import asyncio
 import time
 import unittest
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
@@ -59,7 +59,7 @@ class TestFormatBuildTime(unittest.TestCase):
         )
 
 
-class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
+class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for GanGen3Driver class."""
 
     def setUp(self) -> None:
@@ -417,7 +417,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler move event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         self.driver.last_serial = 100
@@ -436,9 +436,9 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 mock_msg = Mock()
                 mock_msg_class.return_value = mock_msg
 
-                def mock_get_bit_word(  # noqa: PLR0911
+                def mock_get_bit_word(  # ruff: ignore[too-many-return-statements]
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x01  # event type (move)
                     if start == 8 and length == 8:
@@ -481,7 +481,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler move blocked before facelets."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         self.driver.last_serial = -1  # No facelets received yet
@@ -502,7 +502,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
 
                 def mock_get_bit_word(
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x01  # event type (move)
                     if start == 8 and length == 8:
@@ -523,7 +523,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test a face out of domain emits nothing and does not raise."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         self.driver.last_serial = 101
@@ -542,9 +542,9 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 mock_msg = Mock()
                 mock_msg_class.return_value = mock_msg
 
-                def mock_get_bit_word(  # noqa: PLR0911
+                def mock_get_bit_word(  # ruff: ignore[too-many-return-statements]
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x01  # event type (move)
                     if start == 8 and length == 8:
@@ -585,7 +585,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler facelets event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
         mock_cubies_to_facelets.return_value = (
             'UUUUUUUUURRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
@@ -609,7 +609,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 mock_msg_class.return_value = mock_msg
 
                 def mock_get_bit_word(start: int, length: int, *,
-                                      little_endian: bool = False) -> int:  # noqa: ARG001
+                                      little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x02  # event type (facelets)
                     if start == 8 and length == 8:
@@ -639,10 +639,10 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler facelets with debounce check."""
         mock_time.perf_counter_ns.return_value = 123456789
-        current_time = datetime.now(tz=timezone.utc)  # noqa: UP017
+        current_time = datetime.now(tz=UTC)
         old_time = datetime.fromtimestamp(
             current_time.timestamp() - 2.0,  # 2 seconds ago
-            tz=timezone.utc,  # noqa: UP017
+            tz=UTC,
         )
         mock_datetime.now.return_value = current_time
 
@@ -667,7 +667,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 mock_msg_class.return_value = mock_msg
 
                 def mock_get_bit_word(start: int, length: int, *,
-                                      little_endian: bool = False) -> int:  # noqa: ARG001
+                                      little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x02  # event type (facelets)
                     if start == 8 and length == 8:
@@ -698,7 +698,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler move history."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -715,9 +715,9 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 mock_msg = Mock()
                 mock_msg_class.return_value = mock_msg
 
-                def mock_get_bit_word(  # noqa: PLR0911
+                def mock_get_bit_word(  # ruff: ignore[too-many-return-statements]
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x06  # event type (move history)
                     if start == 8 and length == 8:
@@ -760,7 +760,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test an unnamable recovered move is journaled, not injected."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         test_data = bytearray(20)
         # The head opens the notification and is stripped from it
@@ -776,9 +776,9 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 mock_msg = Mock()
                 mock_msg_class.return_value = mock_msg
 
-                def mock_get_bit_word(  # noqa: PLR0911
+                def mock_get_bit_word(  # ruff: ignore[too-many-return-statements]
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x06  # event type (move history)
                     if start == 8 and length == 8:
@@ -826,7 +826,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler hardware event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -843,9 +843,9 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 mock_msg = Mock()
                 mock_msg_class.return_value = mock_msg
 
-                def mock_get_bit_word(  # noqa: PLR0911
+                def mock_get_bit_word(  # ruff: ignore[too-many-return-statements]
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x07  # event type (hardware)
                     if start == 8 and length == 8:
@@ -922,7 +922,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler battery event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -941,7 +941,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
 
                 def mock_get_bit_word(
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x10  # event type (battery)
                     if start == 8 and length == 8:
@@ -1088,7 +1088,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler disconnect event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -1107,7 +1107,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
 
                 def mock_get_bit_word(
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x11  # event type (disconnect)
                     if start == 8 and length == 8:
@@ -1131,7 +1131,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler invalid magic or size."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -1150,7 +1150,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
 
                 def mock_get_bit_word(
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0x01  # event type
                     if start == 8 and length == 8:
@@ -1172,7 +1172,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler unknown event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -1191,7 +1191,7 @@ class TestGanGen3Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
 
                 def mock_get_bit_word(
                         start: int, length: int, *,
-                        little_endian: bool = False) -> int:  # noqa: ARG001
+                        little_endian: bool = False) -> int:  # ruff: ignore[unused-function-parameter]
                     if start == 0 and length == 8:
                         return 0xFF  # unknown event type
                     if start == 8 and length == 8:

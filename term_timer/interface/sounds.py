@@ -7,7 +7,7 @@ milliseconds, which the event loop of a session cannot afford. That
 thread is also the one importing sounddevice, so that a silent command
 never loads PortAudio.
 """
-# ruff: noqa: T201
+# ruff: file-ignore[print]
 import atexit
 import logging
 import math
@@ -101,7 +101,7 @@ class PendingSound(NamedTuple):
     get_wave: Callable[[], np.ndarray] | None
 
 
-class SoundPlayer:  # noqa: PLR0904
+class SoundPlayer:  # ruff: ignore[too-many-public-methods]
     """Play tones via sounddevice or fall back to terminal bell."""
 
     def __init__(self) -> None:
@@ -128,13 +128,13 @@ class SoundPlayer:  # noqa: PLR0904
 
         """
         try:
-            import sounddevice  # noqa: PLC0415
+            import sounddevice  # ruff: ignore[import-outside-top-level]
         except OSError:
             print('No PortAudio installed. Try install libportaudio2 package.')
             return False
         try:
             sounddevice.query_devices(kind='output')
-        except Exception:  # noqa: BLE001
+        except Exception:  # ruff: ignore[catch-exception-or-base-exception]
             return False
         self.device = sounddevice
         return True

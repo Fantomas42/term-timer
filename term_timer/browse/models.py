@@ -38,7 +38,7 @@ class CubeGroup:
         return sum(s.solve_count for s in self.sessions)
 
 
-def parse_session_name(session_name: str) -> str:  # noqa: PLR0911
+def parse_session_name(session_name: str) -> str:  # ruff: ignore[too-many-return-statements]
     """
     Parse session name into pretty format.
 

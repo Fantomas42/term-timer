@@ -691,7 +691,7 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         )
         engine.open()
         _case, scramble, engine.solution = trainer_scramble(
-            step, pool.cases, Random(seed),  # noqa: S311
+            step, pool.cases, Random(seed),  # ruff: ignore[suspicious-non-cryptographic-random-usage]
             engine.orientation_moves,
         )
         told = {

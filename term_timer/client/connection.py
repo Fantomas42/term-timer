@@ -189,7 +189,7 @@ class DaemonClient:
 
         return self.connection
 
-    async def request(self, command: str, **args: Any) -> dict[str, Any]:  # noqa: ANN401
+    async def request(self, command: str, **args: Any) -> dict[str, Any]:  # ruff: ignore[any-type]
         """
         Ask the daemon for something.
 
@@ -236,7 +236,7 @@ class DaemonClient:
 
         return ok
 
-    async def send(self, topic: str, **data: Any) -> None:  # noqa: ANN401
+    async def send(self, topic: str, **data: Any) -> None:  # ruff: ignore[any-type]
         """
         Tell the daemon what is seen of a cube.
 
@@ -257,7 +257,7 @@ class DaemonClient:
             raise DaemonGoneError(msg) from error
 
     async def wait_for(
-            self, topic: str, **expected: Any,  # noqa: ANN401
+            self, topic: str, **expected: Any,  # ruff: ignore[any-type]
     ) -> dict[str, Any]:
         """
         Read the events up to one of them.

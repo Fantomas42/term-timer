@@ -36,7 +36,7 @@ import resource
 import select
 import signal
 import statistics
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import tempfile
 import termios
@@ -360,7 +360,7 @@ def run_session(*, asyncio_debug: bool, cold: bool) -> dict[str, float]:
         master, slave = pty.openpty()
         termios.tcsetwinsize(slave, TERMINAL_SIZE)
 
-        child = subprocess.Popen(  # noqa: S603
+        child = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
             [
                 sys.executable, '-m', 'benchmarks.replay_session',
                 '--child', str(result_path),

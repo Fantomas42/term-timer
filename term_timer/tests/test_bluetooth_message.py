@@ -4,13 +4,13 @@ import unittest
 from term_timer.bluetooth.message import GanProtocolMessage
 
 
-class TestGanProtocolMessage(unittest.TestCase):  # noqa: PLR0904
+class TestGanProtocolMessage(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Test cases for GanProtocolMessage class."""
 
     def setUp(self) -> None:
         """Set up test fixtures with various byte array configurations."""
         hex_value = 0xAB47882CFFF873493FA2B87509ECB43AFF000000
-        hex_string = hex(hex_value)[2:]  # noqa: FURB116
+        hex_string = hex(hex_value)[2:]  # ruff: ignore[sliced-integer-base-conversion]
         if len(hex_string) % 2:
             hex_string = '0' + hex_string
 

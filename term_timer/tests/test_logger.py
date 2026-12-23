@@ -216,7 +216,7 @@ class ConfigureLoggingTestCase(unittest.TestCase):
         if listener is None:
             self.fail('The listener has not been stored')
 
-        thread = listener._thread  # noqa: SLF001
+        thread = listener._thread  # ruff: ignore[private-member-access]
         if thread is None:
             self.fail('The listener thread has not been started')
 
@@ -233,7 +233,7 @@ class LoggingPathTestCase(unittest.TestCase):
         """One file per date bounds a log nothing else ever bounded."""
         self.assertRegex(LOGGING_FILE, r'^term-timer-\d{4}-\d{2}-\d{2}\.log$')
         self.assertIn(
-            datetime.now().strftime('%Y-%m-%d'),  # noqa: DTZ005
+            datetime.now().strftime('%Y-%m-%d'),  # ruff: ignore[call-datetime-now-without-tzinfo]
             LOGGING_FILE,
         )
 

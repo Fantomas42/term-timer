@@ -4,7 +4,7 @@ import unittest
 from term_timer.bluetooth.salt import get_salt
 
 
-class TestGetSalt(unittest.TestCase):  # noqa: PLR0904
+class TestGetSalt(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Test cases for get_salt function."""
 
     def test_valid_mac_address_standard_format(self) -> None:

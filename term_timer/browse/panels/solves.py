@@ -16,7 +16,7 @@ from term_timer.stats import Statistics
 class SolvesPanel(VerticalScroll):
     """Panel displaying list of solves for a session."""
 
-    BINDINGS = [  # noqa: RUF012
+    BINDINGS = [  # ruff: ignore[mutable-class-default]
         ('t', 'sort_by_time', 'Sort by Time'),
         ('d', 'sort_by_date', 'Sort by Date'),
         ('f', 'sort_by_flag', 'Sort by Flag'),

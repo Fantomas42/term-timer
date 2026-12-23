@@ -103,7 +103,7 @@ class TestOptions(RaceTestCase):
             SETTINGS, Kind.GHOST,
         )
         self.assertEqual(ghost.target, {'reference': 3, 'sessions': ['a']})
-        self.assertIs(ghost.as_options['routine'], True)  # noqa: FBT003
+        self.assertIs(ghost.as_options['routine'], True)  # ruff: ignore[boolean-positional-value-in-call]
 
     def test_refused(self) -> None:
         """What names nothing is refused."""
@@ -248,7 +248,7 @@ class TestDaily(RaceTestCase):
             async with self.client('cast', 'session.') as other:
                 solve = await other.wait_for('session.solve')
                 self.assertEqual(solve['session'], DAY)
-                while daemon.sessions:  # noqa: ASYNC110
+                while daemon.sessions:  # ruff: ignore[async-busy-wait]
                     await asyncio.sleep(0.001)
 
         self.serve(scenario, pilot_delay=0.05)
@@ -376,9 +376,9 @@ class TestRoutine(RaceTestCase):
                         'routine': True,
                     })
                     info = await term.wait_for('session.info')
-                    self.assertIs(info['routine'], True)  # noqa: FBT003
+                    self.assertIs(info['routine'], True)  # ruff: ignore[boolean-positional-value-in-call]
                     solve = await self.manual(term)
-                    self.assertIs(solve['routine'], True)  # noqa: FBT003
+                    self.assertIs(solve['routine'], True)  # ruff: ignore[boolean-positional-value-in-call]
 
         self.serve(scenario)
 

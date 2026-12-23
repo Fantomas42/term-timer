@@ -121,7 +121,7 @@ class CubeBuilder:
             A VCube in a non-solved scrambled state.
 
         """
-        rng = Random(seed)  # noqa: S311
+        rng = Random(seed)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         _, cube = scrambler(3, moves, rng=rng)
         return cube
 
@@ -224,7 +224,7 @@ class TrainerScenarioResult:
     bt_cube_initial: str | None
 
 
-def run_trainer_scenario(  # noqa: PLR0913
+def run_trainer_scenario(  # ruff: ignore[too-many-parameters]
         step: str,
         case_codes: list[str],
         collection: str = 'OLL',
@@ -248,7 +248,7 @@ def run_trainer_scenario(  # noqa: PLR0913
         TrainerScenarioResult with all artefacts.
 
     """
-    rng = Random(seed)  # noqa: S311
+    rng = Random(seed)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
     cases = []
     for code in case_codes:
@@ -295,7 +295,7 @@ class TestIssueBTDeltaInconsistency(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a seeded RNG and a WCA scramble + canonical cube."""
-        self.rng = Random(42)  # noqa: S311
+        self.rng = Random(42)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.wca_scramble, self.canonical_cube = scrambler(
             3, 0, rng=self.rng,
         )

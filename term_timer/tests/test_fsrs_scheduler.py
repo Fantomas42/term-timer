@@ -81,7 +81,7 @@ class TestGetDueCards(unittest.TestCase):
 class TestGetNewCards(unittest.TestCase):
     """get_new_cards() returns all unseen cases, or [] when limit is 0."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.cards = {'A': make_card()}
         self.probs = {'A': 0.5, 'B': 0.3, 'C': 0.2}
 
@@ -133,7 +133,7 @@ class TestPrioritizeByUrgency(unittest.TestCase):
 class TestMissedThisSession(unittest.TestCase):
     """missed_this_session() detects cards reviewed since session start."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.scheduler = FSRSScheduler()
 
     def test_never_reviewed_card_is_not_a_miss(self) -> None:
@@ -167,7 +167,7 @@ class TestMissedThisSession(unittest.TestCase):
 class TestPrioritizeDue(unittest.TestCase):
     """prioritize_due() re-serves in-session misses before the backlog."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.scheduler = FSRSScheduler()
 
     def missed_card(self, due_offset_minutes: float = -1.0) -> Card:
@@ -237,7 +237,7 @@ class TestPrioritizeDue(unittest.TestCase):
 class TestSelectNextCase(unittest.TestCase):
     """select_next_case() follows the overdue > new > random priority."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.scheduler = FSRSScheduler()
         self.probs = {'A': 0.5, 'B': 0.3, 'C': 0.2}
 
@@ -287,7 +287,7 @@ class TestSelectNextCase(unittest.TestCase):
 class TestSelectNextCaseSessionReserve(unittest.TestCase):
     """A case missed in-session is re-served without clearing the backlog."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.scheduler = FSRSScheduler()
         self.probs = {'A': 0.4, 'B': 0.3, 'C': 0.3}
         self.cards = {
@@ -364,7 +364,7 @@ class TestSelectNextCaseSessionReserve(unittest.TestCase):
 class TestSelectNextCaseAntiRepeat(unittest.TestCase):
     """The random fallback never serves the same case twice in a row."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.scheduler = FSRSScheduler()
         self.probs = {'A': 0.5, 'B': 0.3, 'C': 0.2}
 
@@ -426,7 +426,7 @@ class TestSelectNextCaseAntiRepeat(unittest.TestCase):
 class TestSelectNextCaseUnratedDeferral(unittest.TestCase):
     """A due case served but left unrated is deferred within the session."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.scheduler = FSRSScheduler()
         self.probs = {'A': 0.5, 'B': 0.3, 'C': 0.2}
 
@@ -609,7 +609,7 @@ class TestSelectNextCaseUnratedDeferral(unittest.TestCase):
 class TestSelectNextCaseAcquisition(unittest.TestCase):
     """The random fallback leaves cards in acquisition to their steps."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.scheduler = FSRSScheduler()
         self.probs = {'A': 0.5, 'B': 0.5}
 
@@ -704,7 +704,7 @@ class TestWeightedChoice(unittest.TestCase):
 class TestComputeSessionFocus(unittest.TestCase):
     """compute_session_focus() describes the case being served."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.scheduler = FSRSScheduler()
 
     def test_exploration_when_no_cards_seen(self) -> None:
@@ -818,7 +818,7 @@ class TestComputeSessionFocus(unittest.TestCase):
 class TestComputeMastery(unittest.TestCase):
     """compute_mastery() counts Review cards above the stability threshold."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.probs = dict.fromkeys('ABCD', 0.25)
 
     def test_review_above_threshold_counts(self) -> None:

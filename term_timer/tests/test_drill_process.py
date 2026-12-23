@@ -39,7 +39,7 @@ READY: Final = 'to quit.'
 class DrillTestCase(SolveTestCase):
     """An algorithm, by hand or on a cube."""
 
-    def drill(self, *arguments: str, **options: Any) -> PseudoTerminal:  # noqa: ANN401
+    def drill(self, *arguments: str, **options: Any) -> PseudoTerminal:  # ruff: ignore[any-type]
         """
         Drill in a terminal.
 

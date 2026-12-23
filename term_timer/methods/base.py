@@ -612,7 +612,7 @@ class Analyser(FaceletAnalyser):
             'facelets': '',
         }
 
-    def normalize_value(self, metric: str, name: str, value: float,  # noqa: PLR0911
+    def normalize_value(self, metric: str, name: str, value: float,  # ruff: ignore[too-many-return-statements]
                         default: str, *, threshold: float = 1.2) -> str:
         """
         Normalize a metric value against benchmark thresholds.
@@ -673,7 +673,7 @@ class Analyser(FaceletAnalyser):
         return 20
 
 
-def get_step_config(step_name: str, value: str, default: Any = None) -> Any:  # noqa: ANN401
+def get_step_config(step_name: str, value: str, default: Any = None) -> Any:  # ruff: ignore[any-type]
     """
     Retrieve configuration value for a solving step.
 

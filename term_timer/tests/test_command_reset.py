@@ -53,8 +53,8 @@ class FakeBluetoothInterface:
         self.driver = FakeDriver(confirms_reset=confirms_reset)
         self.on_send = on_send
 
-    async def scan(  # noqa: PLR6301
-            self, *args: object, **kwargs: object,  # noqa: ARG002
+    async def scan(  # ruff: ignore[unused-self]
+            self, *args: object, **kwargs: object,  # ruff: ignore[unused-method-parameter]
     ) -> None:
         """Report no device found by scanning, unused by these tests."""
         return
@@ -71,7 +71,7 @@ class FakeBluetoothInterface:
         """
         return self
 
-    async def send_command(self, command: str) -> bool:  # noqa: ARG002
+    async def send_command(self, command: str) -> bool:  # ruff: ignore[unused-method-parameter]
         """
         Run `on_send` in place of an actual write to the cube.
 
@@ -129,7 +129,7 @@ def reset_event(result: int) -> list[EventDict]:
 class TestResetCommand(unittest.IsolatedAsyncioTestCase):
     """Tests for the reset command's validation of the cube's answer."""
 
-    async def run_reset(  # noqa: PLR6301
+    async def run_reset(  # ruff: ignore[unused-self]
             self,
             *,
             confirms_reset: bool,

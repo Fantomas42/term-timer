@@ -121,7 +121,7 @@ class Attempt:
         self.result: Result | None = None
 
 
-class SessionEngine:  # noqa: PLR0904
+class SessionEngine:  # ruff: ignore[too-many-public-methods]
     """
     Rules of a solving session, on the cube or on the keyboard.
 
@@ -631,7 +631,7 @@ class SessionEngine:  # noqa: PLR0904
         settlement = self.demand
         if not isinstance(settlement, Settle):
             msg = 'No decision is being written'
-            raise RuntimeError(msg)  # noqa: TRY004
+            raise RuntimeError(msg)  # ruff: ignore[type-check-without-type-error]
 
         self.demand = None
 
@@ -923,7 +923,7 @@ class SessionEngine:  # noqa: PLR0904
         """
         return VCube(size=self.options.cube_size)
 
-    def scramble_details(self, oriented: Algorithm) -> dict[str, Any]:  # noqa: ARG002
+    def scramble_details(self, oriented: Algorithm) -> dict[str, Any]:  # ruff: ignore[unused-method-parameter]
         """
         Tell what goes with a scramble.
 

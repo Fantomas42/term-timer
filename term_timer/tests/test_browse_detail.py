@@ -64,12 +64,12 @@ class TestRenderDetail(unittest.TestCase):
     def test_restores_console_state(self) -> None:
         """render_detail restores the shared console width and colors."""
         original_width = console.width
-        original_color_system = console._color_system  # noqa: SLF001
+        original_color_system = console._color_system  # ruff: ignore[private-member-access]
 
         DetailPanel.render_detail(self.reporter, 1, self.log)
 
         self.assertEqual(console.width, original_width)
         self.assertEqual(
-            console._color_system,  # noqa: SLF001
+            console._color_system,  # ruff: ignore[private-member-access]
             original_color_system,
         )

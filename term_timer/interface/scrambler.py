@@ -108,13 +108,13 @@ class Scrambler:
 
         if stale > 0:
             self.back(stale)
-            print(' ' * stale, end='')  # noqa: T201
+            print(' ' * stale, end='')  # ruff: ignore[print]
             self.back(stale)
 
         tail = ' '.join(tokens[common:])
         if tail:
             if stale < 0:
-                print(' ' * -stale, end='')  # noqa: T201
+                print(' ' * -stale, end='')  # ruff: ignore[print]
             self.console.print(tail, end='')
         else:
             # The blanking above is the whole frame, nothing flushes it.

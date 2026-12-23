@@ -230,7 +230,7 @@ class TestReadTrainings(unittest.TestCase):
         }))
 
         trainings = read_trainings('CFOP', 'OLL')
-        assert trainings is not None  # noqa: S101
+        assert trainings is not None  # ruff: ignore[assert]
         self.assertEqual(trainings.cases['27'], CaseTraining(
             code='27', last_date=1700000000, timings=[1234, 2345],
             solution="R U R' U R U2 R'",

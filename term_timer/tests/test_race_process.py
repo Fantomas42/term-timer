@@ -63,7 +63,7 @@ class RaceScenarios(SolveTestCase):
 
         return solves[self.former:]
 
-    def race(self, *arguments: str, **options: Any) -> PseudoTerminal:  # noqa: ANN401
+    def race(self, *arguments: str, **options: Any) -> PseudoTerminal:  # ruff: ignore[any-type]
         """
         Race in a terminal.
 
@@ -216,12 +216,12 @@ class TestDaily(RaceScenarios):
 
     def test_today(self) -> None:
         """Without a date, the day is the one the command is typed on."""
-        before = date.today()  # noqa: DTZ011
+        before = date.today()  # ruff: ignore[call-date-today]
         terminal = self.open_terminal('daily')
         terminal.wait('Press any key once scrambled')
         self.assertTrue(any(
             f'Daily Scramble - { day }' in terminal.text
-            for day in (before, date.today())  # noqa: DTZ011
+            for day in (before, date.today())  # ruff: ignore[call-date-today]
         ))
         time.sleep(0.1)
         terminal.press('q')

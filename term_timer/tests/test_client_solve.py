@@ -85,7 +85,7 @@ def commands(client: SolveClient) -> list[tuple[str, dict[str, Any]]]:
 
     """
     mock = client.daemon.request
-    assert isinstance(mock, AsyncMock)  # noqa: S101
+    assert isinstance(mock, AsyncMock)  # ruff: ignore[assert]
 
     return [
         (
@@ -156,11 +156,11 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
         self.cube.lost = self.fail
         self.detector = RotationDetector(0.5)
 
-    async def send(self, topic: str, **data: Any) -> None:  # noqa: ANN401
+    async def send(self, topic: str, **data: Any) -> None:  # ruff: ignore[any-type]
         """Note what is sent."""
         self.sent.append((topic, data))
 
-    async def take(self, **event: Any) -> None:  # noqa: ANN401
+    async def take(self, **event: Any) -> None:  # ruff: ignore[any-type]
         """Give an event to the cube."""
         taken: EventDict = event  # type: ignore[assignment]
         await self.cube.take(taken, self.detector)
@@ -502,7 +502,7 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
             },
         }
 
-        def ours(**changes: Any) -> bool:  # noqa: ANN401
+        def ours(**changes: Any) -> bool:  # ruff: ignore[any-type]
             return client.is_ours({'sid': 's1', 'snapshot': {
                 'session.info': {**info, **changes},
             }})
@@ -566,11 +566,11 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
                 awake.__enter__.called and not awake.__exit__.called,
             )
 
-        async def last_step() -> None:  # noqa: RUF029
+        async def last_step() -> None:  # ruff: ignore[unused-async]
             look()
             client.reason = 'closed'
 
-        async def arrive() -> None:  # noqa: RUF029
+        async def arrive() -> None:  # ruff: ignore[unused-async]
             look()
             client.put(last_step)
 

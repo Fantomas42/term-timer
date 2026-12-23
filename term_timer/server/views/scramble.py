@@ -157,7 +157,7 @@ class ScrambleDetailView(View):
             The scramble algorithm.
 
         """
-        rng = Random(self.seed)  # noqa: S311
+        rng = Random(self.seed)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
 
         scramble = Algorithm()
         for _ in range(self.index):

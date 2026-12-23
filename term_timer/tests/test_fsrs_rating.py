@@ -89,7 +89,7 @@ LONG_REFERENCE = make_reference(60)
 class TestRateWithoutBluetooth(unittest.TestCase):
     """Without execution data the rater is not consulted (manual rating)."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.rater = PerformanceRater()
 
     def test_rate_no_moves_returns_good_default(self) -> None:
@@ -121,7 +121,7 @@ class TestRateWithoutBluetooth(unittest.TestCase):
 class TestExecutionPenalties(unittest.TestCase):
     """execution_penalties() builds the continuous penalty from metrics."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.rater = PerformanceRater()
         self.ref = STEP_REFERENCE['pll'].tps_ref
         self.time_soft = STEP_REFERENCE['pll'].time_soft
@@ -209,7 +209,7 @@ class TestExecutionPenalties(unittest.TestCase):
 class TestScoreToBand(unittest.TestCase):
     """score_to_band() maps a continuous score to one of four bands."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.rater = PerformanceRater()
 
     def test_below_easy_cut_is_easy(self) -> None:
@@ -254,7 +254,7 @@ class TestScoreToBand(unittest.TestCase):
 class TestRateWithBluetooth(unittest.TestCase):
     """rate() maps the execution score to a band with move data."""
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.rater = PerformanceRater()
         # rate() calls solve.pauses(algorithm) / solve.missed_moves(algorithm)
         # on the AUF-stripped algorithm; patch the methods to isolate signals.
@@ -326,7 +326,7 @@ class TestForcingDetection(unittest.TestCase):
     with fumbles stripped, so a small slip does not read as forcing.
     """
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.rater = PerformanceRater()
         patcher_pauses = patch.object(Solve, 'pauses', return_value=0)
         patcher_missed = patch.object(Solve, 'missed_moves', return_value=0)
@@ -420,7 +420,7 @@ class TestHighStabilityFloor(unittest.TestCase):
     SLOW_HTM = 8
     SLOW_S = 4.0
 
-    def setUp(self) -> None:  # noqa: D102
+    def setUp(self) -> None:  # ruff: ignore[undocumented-public-method]
         self.rater = PerformanceRater()
         patcher_pauses = patch.object(Solve, 'pauses', return_value=0)
         patcher_missed = patch.object(Solve, 'missed_moves', return_value=0)

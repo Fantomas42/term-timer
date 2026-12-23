@@ -37,7 +37,7 @@ class DrillSession(HostedSession):
             self,
             sid: str,
             request: SessionRequest,
-            **hosting: Any,  # noqa: ANN401
+            **hosting: Any,  # ruff: ignore[any-type]
     ) -> None:
         """
         Prepare a session, not opened yet.

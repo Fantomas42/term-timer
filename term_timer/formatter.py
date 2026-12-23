@@ -251,7 +251,7 @@ def format_score(score: float) -> str:
     return f'[{ style }]{ score:.2f}[/{ style }]'
 
 
-def format_grade(score: float) -> str:  # noqa: PLR0911
+def format_grade(score: float) -> str:  # ruff: ignore[too-many-return-statements]
     """
     Convert numeric score to letter grade.
 
@@ -675,9 +675,9 @@ def format_alg_triggers(algorithm: str, trigger_names: list[str]) -> str:
 
         def replacer(matchobj: re.Match[str]) -> str:
             return (
-                f'[{ trigger_name }]'   # noqa: B023
+                f'[{ trigger_name }]'   # ruff: ignore[function-uses-loop-variable]
                 f'{ matchobj.group(0) }'
-                f'[/{ trigger_name }]'  # noqa: B023
+                f'[/{ trigger_name }]'  # ruff: ignore[function-uses-loop-variable]
             )
 
         algorithm = apply_trigger_outside_blocks(

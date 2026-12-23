@@ -11,7 +11,7 @@ import pty
 import re
 import select
 import signal
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import termios
 import threading
@@ -131,18 +131,18 @@ class PseudoTerminal:
         self.data = bytearray()
         self.closing = threading.Event()
 
-        self.process = subprocess.Popen(  # noqa: S603
+        self.process = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, *program, *arguments],
             stdin=self.slave, stdout=self.slave, stderr=self.slave,
             env=environment, cwd=root, start_new_session=True,
-            preexec_fn=self.own_terminal,  # noqa: PLW1509
+            preexec_fn=self.own_terminal,  # ruff: ignore[subprocess-popen-preexec-fn]
         )
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
 
     def own_terminal(self) -> None:
         """Make the terminal the one of the program, for its Ctrl+C."""
-        import fcntl  # noqa: PLC0415
+        import fcntl  # ruff: ignore[import-outside-top-level]
 
         fcntl.ioctl(self.slave, termios.TIOCSCTTY, 0)
 

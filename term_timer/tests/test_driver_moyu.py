@@ -2,9 +2,9 @@
 import asyncio
 import unittest
 from collections.abc import Sequence
+from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
-from datetime import timezone
 from typing import TYPE_CHECKING
 from typing import cast
 from unittest.mock import AsyncMock
@@ -176,7 +176,7 @@ class TestMoyuFaceTable(unittest.TestCase):
                 )
 
 
-class TestMoyuWeilong10Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
+class TestMoyuWeilong10Driver(unittest.IsolatedAsyncioTestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for MoyuWeilong10Driver class."""
 
     def setUp(self) -> None:
@@ -195,7 +195,7 @@ class TestMoyuWeilong10Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR090
                 use_gyroscope=False,
             )
 
-        self.timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        self.timestamp = datetime.now(tz=UTC)
 
     async def notify(self, frame: bytes) -> list['EventDict']:
         """

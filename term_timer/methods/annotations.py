@@ -2,16 +2,15 @@
 from collections.abc import Callable
 from typing import Literal
 from typing import NamedTuple
-from typing import TypeAlias
 from typing import TypedDict
 
 from cubing_algs.algorithm import Algorithm
 
 # Facelet pattern encoding
-EncodedMask: TypeAlias = str  # noqa: UP040
+type EncodedMask = str
 # Orientation like "FR", "FL y", etc.
-Configuration: TypeAlias = str  # noqa: UP040
-CaseMasks: TypeAlias = dict[EncodedMask, list[Configuration]]  # noqa: UP040
+type Configuration = str
+type CaseMasks = dict[EncodedMask, list[Configuration]]
 
 
 class NormRange(NamedTuple):

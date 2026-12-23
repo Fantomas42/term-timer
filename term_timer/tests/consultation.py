@@ -49,7 +49,7 @@ class DirectConsultation:
         """Close nothing."""
 
     async def ask(
-            self, command: str, **args: Any,  # noqa: ANN401
+            self, command: str, **args: Any,  # ruff: ignore[any-type]
     ) -> dict[str, Any]:
         """
         Answer a question, or raise like a real consultation.

@@ -1167,7 +1167,7 @@ def index_arguments(subparsers: '_SubParsers') -> ArgumentParser:
         aliases=COMMAND_ALIASES['index'],
     )
 
-    return parser  # noqa: RET504
+    return parser  # ruff: ignore[unnecessary-assign]
 
 
 def statistics_arguments(subparsers: '_SubParsers') -> ArgumentParser:

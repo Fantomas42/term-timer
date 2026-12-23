@@ -113,7 +113,7 @@ class SolveWriter:
         self.name = name
         self.launcher = launcher or DaemonLauncher()
 
-    def write(self, command: str, **args: Any) -> None:  # noqa: ANN401
+    def write(self, command: str, **args: Any) -> None:  # ruff: ignore[any-type]
         """
         Change a solve, and wait for it to be done.
 

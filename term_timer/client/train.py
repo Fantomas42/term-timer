@@ -293,7 +293,7 @@ class TrainScreen(TrainingReporter, SolveScreen):
             }),
         )
 
-    def settle_line(self, verdicts: list[str]) -> None:  # noqa: ARG002
+    def settle_line(self, verdicts: list[str]) -> None:  # ruff: ignore[unused-method-parameter]
         """
         Ask what to do of the attempt.
 
@@ -395,7 +395,7 @@ class TrainClient(SolveClient):
 
         return True
 
-    def build_solve(  # noqa: PLR6301
+    def build_solve(  # ruff: ignore[unused-self]
             self, data: dict[str, Any], rank: int,
     ) -> Solve:
         """

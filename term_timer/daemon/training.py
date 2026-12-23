@@ -167,7 +167,7 @@ class TrainedAttempt:
         }, default=str)
 
 
-class TrainingSession(HostedSession):  # noqa: PLR0904
+class TrainingSession(HostedSession):  # ruff: ignore[too-many-public-methods]
     """A session whose attempts are made on the cases of a step."""
 
     engine: TrainingEngine
@@ -178,7 +178,7 @@ class TrainingSession(HostedSession):  # noqa: PLR0904
             request: SessionRequest,
             *,
             directory: Path = TRAININGS_DIRECTORY,
-            **hosting: Any,  # noqa: ANN401
+            **hosting: Any,  # ruff: ignore[any-type]
     ) -> None:
         """
         Prepare a session, not opened yet.
@@ -210,7 +210,7 @@ class TrainingSession(HostedSession):  # noqa: PLR0904
         self.store = TrainingStore(
             self.options.step, free_play=free_play, directory=directory,
         )
-        self.rng = Random(self.options.seed or None)  # noqa: S311
+        self.rng = Random(self.options.seed or None)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         self.scheduler = FSRSScheduler()
         self.rater = PerformanceRater()
         # Cases never seen this session made a card for

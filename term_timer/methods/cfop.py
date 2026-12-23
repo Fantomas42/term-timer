@@ -132,7 +132,7 @@ class CFOPAnalyser(Analyser):
         return current_progress, []
 
     @cached_property
-    def score(self) -> float:  # noqa: C901
+    def score(self) -> float:  # ruff: ignore[complex-structure]
         """
         Calculates solve quality score based on efficiency and execution.
 
@@ -387,7 +387,7 @@ class CF4OPAnalyser(CFOPAnalyser):
 
         return 6, []
 
-    def correct_summary(self, summary: list[StepSummary]) -> None:  # noqa: C901, PLR0912, PLR0915
+    def correct_summary(self, summary: list[StepSummary]) -> None:  # ruff: ignore[complex-structure, too-many-branches, too-many-statements]
         """
         Apply CF4OP-specific corrections and aggregate F2L pairs.
 
@@ -501,7 +501,7 @@ class CF4OPAnalyser(CFOPAnalyser):
                 f2l['execution_percent'] += info['execution_percent']
                 f2l['recognition_percent'] += info['recognition_percent']
                 f2l['step_execution_percent'] += info['step_execution_percent']
-                f2l['step_recognition_percent'] += info['step_recognition_percent']  # noqa: E501
+                f2l['step_recognition_percent'] += info['step_recognition_percent']  # ruff: ignore[line-too-long]
 
         if f2l_steps:
             f2l['step_execution_percent'] /= f2l_steps

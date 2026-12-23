@@ -95,7 +95,7 @@ class ConfigSection(VerticalScroll):
 
     section_name: str = ''
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401
+    def __init__(self, *args: Any, **kwargs: Any) -> None:  # ruff: ignore[any-type]
         """Initialize the configuration section."""
         super().__init__(*args, **kwargs)
         self.is_loading = True
@@ -116,7 +116,7 @@ class ConfigSection(VerticalScroll):
     def load_config(self) -> None:
         """Load configuration from file. Override in subclasses."""
 
-    def get_config_data(  # noqa: PLR6301
+    def get_config_data(  # ruff: ignore[unused-self]
             self,
     ) -> ConfigData:
         """
@@ -1021,7 +1021,7 @@ class BluetoothSection(ConfigSection):
     }
     """
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401
+    def __init__(self, *args: Any, **kwargs: Any) -> None:  # ruff: ignore[any-type]
         """Initialize the Bluetooth section."""
         super().__init__(*args, **kwargs)
         self.default_card: CubeCard | None = None

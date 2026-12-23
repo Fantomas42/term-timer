@@ -180,7 +180,7 @@ class SolveScreen(
 
     def check_and_print_steps(
             self,
-            elapsed_time: int,  # noqa: ARG002
+            elapsed_time: int,  # ruff: ignore[unused-method-parameter]
             style: str,
             *,
             final: bool = False,

@@ -1,14 +1,14 @@
 """Tests for solve 38."""
 import unittest
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 
 from term_timer.methods.cfop import CF4OPAnalyser
 from term_timer.solve import Solve
 from term_timer.tests.utils import get_method_applied
 
 
-class TestSolve38(unittest.TestCase):  # noqa: PLR0904
+class TestSolve38(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for solve 38 reconstruction and analysis."""
 
     maxDiff = None
@@ -48,7 +48,7 @@ class TestSolve38(unittest.TestCase):  # noqa: PLR0904
             self.solve.datetime,
             datetime(
                 2025, 5, 26, 17, 34, 9,
-                tzinfo=timezone.utc,  # noqa: UP017
+                tzinfo=UTC,
             ),
         )
 
@@ -174,7 +174,7 @@ class TestSolve38(unittest.TestCase):  # noqa: PLR0904
         """Test reconstruction."""
         self.assertEqual(
             str(self.solve.reconstruction),
-            "B L' U F2 U2 B U B' U' U R' U' R U2 L U L' U2 R' U R U' R' U' R2 U R' U' U U' F U2 F' U2 F U' F' U2 F' U F U' F' U' F U2 L' R L' B2 L B L' B L B R' L U R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R U2",  # noqa: E501
+            "B L' U F2 U2 B U B' U' U R' U' R U2 L U L' U2 R' U R U' R' U' R2 U R' U' U U' F U2 F' U2 F U' F' U2 F' U F U' F' U' F U2 L' R L' B2 L B L' B L B R' L U R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R U2",  # ruff: ignore[line-too-long]
         )
 
     def test_reconstruction_orientation_auto(self) -> None:
@@ -182,7 +182,7 @@ class TestSolve38(unittest.TestCase):  # noqa: PLR0904
         self.solve.orientation = 'auto'
         self.assertEqual(
             str(self.solve.reconstruction),
-            "B L' U F2 U2 B U B' U' U R' U' R U2 L U L' U2 R' U R U' R' U' R2 U R' U' U U' F U2 F' U2 F U' F' U2 F' U F U' F' U' F U2 L' R L' B2 L B L' B L B R' L U R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R U2",  # noqa: E501
+            "B L' U F2 U2 B U B' U' U R' U' R U2 L U L' U2 R' U R U' R' U' R2 U R' U' U U' F U2 F' U2 F U' F' U2 F' U F U' F' U' F U2 L' R L' B2 L B L' B L B R' L U R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R U2",  # ruff: ignore[line-too-long]
         )
 
     def test_tps(self) -> None:

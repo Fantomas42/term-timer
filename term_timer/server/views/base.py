@@ -1,7 +1,7 @@
 """Base view class for template rendering."""
 import gc
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 
 from bottle import jinja2_template
 from bottle import request
@@ -91,7 +91,7 @@ class View:
         """
         raise NotImplementedError
 
-    def as_view(self, debug: bool) -> str:  # noqa: FBT001
+    def as_view(self, debug: bool) -> str:  # ruff: ignore[boolean-annotated-positional-parameter]
         """
         Render view template with context data.
 
@@ -135,7 +135,7 @@ class View:
             Rendered template as HTML string.
 
         """
-        context['now'] = datetime.now(tz=timezone.utc)  # noqa: UP017
+        context['now'] = datetime.now(tz=UTC)
 
         return str(
             jinja2_template(

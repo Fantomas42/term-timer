@@ -1,9 +1,9 @@
 """Tests for driver gan gen2."""
 import asyncio
 import unittest
+from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
-from datetime import timezone
 from itertools import starmap
 from typing import TYPE_CHECKING
 from typing import Any
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from term_timer.bluetooth.annotations import MoveEventDict
 
 
-class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
+class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for GanGen2Driver class."""
 
     def setUp(self) -> None:
@@ -177,7 +177,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler gyroscope disabled."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         self.driver.use_gyroscope = False
@@ -210,7 +210,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler gyroscope enabled."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         self.driver.use_gyroscope = True
@@ -262,7 +262,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler moves blocked before facelets."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         # Ensure last_serial is -1 (no facelets received yet)
@@ -293,7 +293,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler move event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         # Set the serials so moves are not blocked : the last one the
@@ -342,7 +342,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler move with zero elapsed time."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         self.driver.serial = 100
@@ -389,7 +389,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test the overflow fallback counts in milliseconds."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         self.driver.serial = 100
@@ -433,7 +433,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test a face out of domain emits nothing and does not raise."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         self.driver.serial = 100
@@ -474,7 +474,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test one undecodable move is treated as a missed one."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         self.driver.serial = 100
         self.driver.last_serial = 100
@@ -547,7 +547,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test a face angles message is journaled and emits nothing."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         test_data = self.build_frame(
             '0011'       # opcode 0x03
@@ -580,7 +580,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test a count wider than the notification reads no further."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         test_data = self.build_frame(
             '0011'  # opcode 0x03
@@ -609,7 +609,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test an account binding answer is journaled and emits nothing."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         test_data = self.build_frame(
             '1110'  # opcode 0x0E
@@ -635,7 +635,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test the payload of a disconnect is journaled before cutting."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         self.mock_client.disconnect = AsyncMock()
 
@@ -667,7 +667,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler facelets event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
         mock_cubies_to_facelets.return_value = (
             'UUUUUUUUURRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
@@ -686,7 +686,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 mock_msg_class.return_value = mock_msg
 
                 # Mock corner and edge data
-                def mock_get_bit_word(start: int, length: int) -> int:  # noqa: PLR0911
+                def mock_get_bit_word(start: int, length: int) -> int:  # ruff: ignore[too-many-return-statements]
                     if start == 0 and length == 4:
                         return 0x04  # event type
                     if start == 4 and length == 8:
@@ -727,7 +727,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test a facelets answer mid session does not rewind the serials."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
         mock_cubies_to_facelets.return_value = (
             'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
         )
@@ -759,7 +759,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler hardware event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -774,7 +774,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 mock_msg = Mock()
                 mock_msg_class.return_value = mock_msg
 
-                def mock_get_bit_word(start: int, length: int) -> int:  # noqa: PLR0911
+                def mock_get_bit_word(start: int, length: int) -> int:  # ruff: ignore[too-many-return-statements]
                     if start == 0 and length == 4:
                         return 0x05  # event type
                     if start == 8 and length == 8:
@@ -813,7 +813,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler battery event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -850,7 +850,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler battery level capped."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -886,7 +886,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler disconnect event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         self.mock_client.disconnect = AsyncMock()
@@ -920,7 +920,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test event handler unknown event."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_timestamp = datetime.now(tz=UTC)
         mock_datetime.now.return_value = mock_timestamp
 
         test_data = bytearray(20)
@@ -1095,7 +1095,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test the nominal move is delivered without asking anything."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         self.driver.serial = 100
         self.driver.last_serial = 100
@@ -1125,7 +1125,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test a message announcing no new move delivers nothing."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         self.driver.serial = 100
         self.driver.last_serial = 100
@@ -1151,7 +1151,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test a gap wider than the message asks the cube for the rest."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         self.driver.serial = 100
         self.driver.last_serial = 100
@@ -1194,7 +1194,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test the recovered moves come out in the order of the cube."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         self.driver.serial = 100
         self.driver.last_serial = 100
@@ -1242,7 +1242,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test an unnamable recovered move is journaled, not injected."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         self.driver.serial = 100
         self.driver.last_serial = 100
@@ -1274,7 +1274,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test a recovered move that does not close the hole is dropped."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         self.driver.serial = 100
         self.driver.last_serial = 100
@@ -1303,7 +1303,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
     ) -> None:
         """Test a count wider than the notification reads no further."""
         mock_time.perf_counter_ns.return_value = 123456789
-        mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
+        mock_datetime.now.return_value = datetime.now(tz=UTC)
 
         self.driver.serial = 100
         self.driver.last_serial = 100

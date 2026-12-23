@@ -49,7 +49,7 @@ class GanGen2CubeEncrypter:
         # Pre-create persistent ECB contexts — reusing them across messages
         # avoids per-call context allocation and ABC isinstance checks.
         # Single-block ECB + manual IV XOR is equivalent to single-block CBC.
-        ecb = Cipher(algorithms.AES(bytes(self._key)), modes.ECB())  # noqa: S305
+        ecb = Cipher(algorithms.AES(bytes(self._key)), modes.ECB())  # ruff: ignore[suspicious-insecure-cipher-mode-usage]
         self._enc_ctx = ecb.encryptor()
         self._dec_ctx = ecb.decryptor()
         self._iv_int = int.from_bytes(self._iv, 'big')

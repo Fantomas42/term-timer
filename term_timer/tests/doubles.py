@@ -19,7 +19,7 @@ async def wait_until(predicate: Callable[[], bool]) -> None:
 
     """
     async with asyncio.timeout(WAIT_UNTIL_TIMEOUT):
-        while not predicate():  # noqa: ASYNC110
+        while not predicate():  # ruff: ignore[async-busy-wait]
             await asyncio.sleep(0)
 
 

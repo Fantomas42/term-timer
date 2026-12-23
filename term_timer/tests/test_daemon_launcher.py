@@ -159,7 +159,7 @@ class TestProcess(LauncherTestCase):
         """The file a killed daemon leaves behind fools nobody."""
         self.daemon('start')
         address = read_address(self.home)
-        assert address is not None  # noqa: S101
+        assert address is not None  # ruff: ignore[assert]
         os.kill(address.pid, signal.SIGKILL)
         while not DaemonLock(self.home).free:
             pass
@@ -173,7 +173,7 @@ class TestProcess(LauncherTestCase):
         """A signal ends the daemon as properly as a command."""
         self.daemon('start')
         address = read_address(self.home)
-        assert address is not None  # noqa: S101
+        assert address is not None  # ruff: ignore[assert]
         os.kill(address.pid, signal.SIGTERM)
         while not DaemonLock(self.home).free:
             pass

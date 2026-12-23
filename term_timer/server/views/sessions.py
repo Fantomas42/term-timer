@@ -558,7 +558,7 @@ class SessionDetailView(View):
 
         solves_analyzed = self.method_aggregation.results['stack']
 
-        if self.step and self.case_uid:  # noqa: PLR1702
+        if self.step and self.case_uid:  # ruff: ignore[too-many-nested-blocks]
             filtered_solves = []
 
             for solve in solves_analyzed:

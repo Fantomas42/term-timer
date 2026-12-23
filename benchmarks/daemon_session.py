@@ -41,7 +41,7 @@ import os
 import shutil
 import signal
 import statistics
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import tempfile
 import time
@@ -283,7 +283,7 @@ async def observe(home: Path) -> None:
     async with DaemonClient(
             'observer', ('cube.', 'session.'), home=home,
     ) as client:
-        print('ready', flush=True)  # noqa: T201
+        print('ready', flush=True)  # ruff: ignore[print]
         sent = 0
         waiting = False
         while (event := await client.events.get()) is not None:
@@ -302,7 +302,7 @@ async def observe(home: Path) -> None:
             if data.get('state') == 'stop':
                 stops.append(delay)
 
-    print(json.dumps({  # noqa: T201
+    print(json.dumps({  # ruff: ignore[print]
         'moves': moves, 'decisions': decisions, 'stops': stops,
     }))
 
@@ -312,7 +312,7 @@ async def attend(home: Path) -> None:
     async with DaemonClient(
             'crowd', ('cube.', 'session.'), home=home,
     ) as client:
-        print('ready', flush=True)  # noqa: T201
+        print('ready', flush=True)  # ruff: ignore[print]
         await client.wait_for('session.end')
 
 
@@ -324,12 +324,12 @@ async def ask(home: Path) -> None:
                 for command, args in questions:
                     started = time.monotonic()
                     await client.request(command, **args)
-                    print(  # noqa: T201
+                    print(  # ruff: ignore[print]
                         command, (time.monotonic() - started) * 1000,
                         flush=True,
                     )
 
-    print('ready', flush=True)  # noqa: T201
+    print('ready', flush=True)  # ruff: ignore[print]
     await asyncio.gather(*(repeat(questions) for questions in QUESTIONS))
 
 
@@ -346,7 +346,7 @@ async def watch(option: str, home: Path) -> asyncio.subprocess.Process:
         option, str(home),
         stdout=subprocess.PIPE,
     )
-    assert process.stdout is not None  # noqa: S101
+    assert process.stdout is not None  # ruff: ignore[assert]
     await process.stdout.readline()
 
     return process
@@ -380,11 +380,11 @@ async def write(home: Path) -> None:
                 await asyncio.sleep(EDIT_PERIOD)
 
     def report(command: str, started: float) -> None:
-        print(  # noqa: T201
+        print(  # ruff: ignore[print]
             command, (time.monotonic() - started) * 1000, flush=True,
         )
 
-    print('ready', flush=True)  # noqa: T201
+    print('ready', flush=True)  # ruff: ignore[print]
     await asyncio.gather(convert(), edit())
 
 
@@ -441,7 +441,7 @@ async def wait_in_front(home: Path) -> None:
     async with DaemonClient('victim', home=home) as client:
         sid = await open_cube(client)
         await solve(client, 100, 0)
-        print(sid, flush=True)  # noqa: T201
+        print(sid, flush=True)  # ruff: ignore[print]
         await asyncio.sleep(60)
 
 
@@ -462,7 +462,7 @@ async def lose(root: Path) -> dict[str, bool]:
         '--victim', str(home),
         stdout=subprocess.PIPE,
     )
-    assert victim.stdout is not None  # noqa: S101
+    assert victim.stdout is not None  # ruff: ignore[assert]
     sid = (await victim.stdout.readline()).decode().strip()
     written = len(saved_solves(home)) == 1
     victim.kill()
@@ -490,7 +490,7 @@ async def lose(root: Path) -> dict[str, bool]:
         os.kill(address.pid if address else 0, signal.SIGKILL)
         while await client.events.get() is not None:
             pass
-    while not DaemonLock(home).free:  # noqa: ASYNC110
+    while not DaemonLock(home).free:  # ruff: ignore[async-busy-wait]
         await asyncio.sleep(0.01)
     survived = len(saved_solves(home)) == 2
 
@@ -525,7 +525,7 @@ def centile(values: list[float], rank: float) -> float:
 
 def show(name: str, values: list[float]) -> None:
     """Print the spread of a latency."""
-    print(  # noqa: T201
+    print(  # ruff: ignore[print]
         f'  { name.ljust(22) } { len(values):5d}'
         f'   p50 { statistics.median(values):6.2f}'
         f'   p99 { centile(values, 0.99):6.2f}'
@@ -572,7 +572,7 @@ async def run(options: argparse.Namespace) -> bool:
     for name, result, count in (
             ('pace', pace, 1), ('rush', rush, RUSH_SOLVES),
     ):
-        print(  # noqa: T201
+        print(  # ruff: ignore[print]
             f'{ name }: daemon up in { result["startup"]:.0f} ms, '
             f'{ result["memory"]:.0f} MB',
         )
@@ -598,7 +598,7 @@ async def run(options: argparse.Namespace) -> bool:
 
     proofs.update(losses)
     for name, proven in proofs.items():
-        print('✅' if proven else '❌', name)  # noqa: T201
+        print('✅' if proven else '❌', name)  # ruff: ignore[print]
 
     return all(proofs.values())
 

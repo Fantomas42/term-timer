@@ -50,7 +50,7 @@ class ConsultationError(Exception):
 
 async def stored_solves(
         ask: Callable[..., Awaitable[dict[str, Any]]],
-        **which: Any,  # noqa: ANN401
+        **which: Any,  # ruff: ignore[any-type]
 ) -> list[Any]:
     """
     Read a whole session, page after page.
@@ -81,7 +81,7 @@ async def stored_solves(
 async def converted_solves(
         ask: Callable[..., Awaitable[dict[str, Any]]],
         command: str,
-        **args: Any,  # noqa: ANN401
+        **args: Any,  # ruff: ignore[any-type]
 ) -> tuple[dict[str, Any], list[Any]]:
     """
     Read solves converted by the daemon, page after page.
@@ -155,7 +155,7 @@ class Consultation:
 
     async def ask(
             self, command: str, *, again: bool = False,
-            **args: Any,  # noqa: ANN401
+            **args: Any,  # ruff: ignore[any-type]
     ) -> dict[str, Any]:
         """
         Ask something, once more when the daemon died meanwhile.

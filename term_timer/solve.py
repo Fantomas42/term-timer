@@ -1,8 +1,8 @@
 """Solve data representation, analysis, and reporting."""
 import math
 from collections.abc import Callable
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 from functools import cached_property
 from itertools import pairwise
 from pathlib import Path
@@ -88,7 +88,7 @@ class SolveData(SolveDataRequired, total=False):
     comment: str
 
 
-class Solve:  # noqa: PLR0904
+class Solve:  # ruff: ignore[too-many-public-methods]
     """
     Represents a single speedcube solve with timing and analysis data.
 
@@ -112,7 +112,7 @@ class Solve:  # noqa: PLR0904
 
     """
 
-    def __init__(  # noqa: PLR0913, PLR0917
+    def __init__(  # ruff: ignore[too-many-parameters, too-many-positional-parameters]
             self,
             date: float, time: int,
             scramble: Algorithm | str,
@@ -201,7 +201,7 @@ class Solve:  # noqa: PLR0904
 
         """
         return datetime.fromtimestamp(
-            self.date, tz=timezone.utc,  # noqa: UP017
+            self.date, tz=UTC,
         )
 
     @cached_property
@@ -856,7 +856,7 @@ class Solve:  # noqa: PLR0904
         )
 
     @cached_property
-    def method_line(self) -> str:  # noqa: C901, PLR0912, PLR0914, PLR0915
+    def method_line(self) -> str:  # ruff: ignore[complex-structure, too-many-branches, too-many-locals, too-many-statements]
         """
         Generate detailed step-by-step method analysis display.
 
@@ -1117,7 +1117,7 @@ class Solve:  # noqa: PLR0904
         """
         return self.method_text_builder(multiple=True)
 
-    def method_text_builder(self, *, multiple: bool) -> str:  # noqa: C901
+    def method_text_builder(self, *, multiple: bool) -> str:  # ruff: ignore[complex-structure]
         """
         Build plain text reconstruction with configurable pause display.
 

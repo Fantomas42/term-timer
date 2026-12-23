@@ -92,8 +92,6 @@ ignore = [
     "multiline-docstring-summary-on-separate-line",
     "non-empty-init-module",
     "missing-todo-link",
-    # Goes away with QUA-003, once the noqa comments are converted
-    "noqa-comments",
 ]
 
 [tool.ruff.format]

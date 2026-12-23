@@ -7,7 +7,7 @@ the daemon is the same whoever asked for it.
 """
 import asyncio
 import os
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import tempfile
 import time

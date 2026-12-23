@@ -321,7 +321,7 @@ async def show_doctor(daemon: Consultation, options: Namespace) -> int:
 
 
 async def show_index(
-        daemon: Consultation, options: Namespace,  # noqa: ARG001
+        daemon: Consultation, options: Namespace,  # ruff: ignore[unused-function-parameter]
 ) -> int:
     """
     Show every session.

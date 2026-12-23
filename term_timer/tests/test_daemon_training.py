@@ -64,7 +64,7 @@ class TrainingTestCase(unittest.TestCase):
 
         return content
 
-    def build(self, code: str = REVIEW, **options: Any) -> TrainingSession:  # noqa: ANN401
+    def build(self, code: str = REVIEW, **options: Any) -> TrainingSession:  # ruff: ignore[any-type]
         """
         Prepare a session on a case.
 

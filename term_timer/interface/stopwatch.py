@@ -102,7 +102,7 @@ class StopWatch:
         """
         return f'[{ style }]{ escape(self.motto) }[/{ style }]'
 
-    def print_step(  # noqa: PLR0913
+    def print_step(  # ruff: ignore[too-many-parameters]
             self,
             style: str,
             elapsed_time: int,

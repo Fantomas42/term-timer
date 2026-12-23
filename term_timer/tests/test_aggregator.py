@@ -1,5 +1,5 @@
 """Tests for aggregator."""
-# ruff: noqa: PT019
+# ruff: file-ignore[pytest-fixture-parameter-without-value]
 import unittest
 from typing import TYPE_CHECKING
 from typing import cast

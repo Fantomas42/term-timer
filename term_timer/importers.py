@@ -37,7 +37,7 @@ class Importer:
 
         """
         date_format = '%Y-%m-%d %H:%M:%S'
-        dt = datetime.strptime(date, date_format)  # noqa: DTZ007
+        dt = datetime.strptime(date, date_format)  # ruff: ignore[call-datetime-strptime-without-zone]
 
         return dt.timestamp()
 

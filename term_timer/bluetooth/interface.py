@@ -277,7 +277,7 @@ class BluetoothInterface:
                 ),
                 timeout=BLUETOOTH_DISCONNECT_TIMEOUT,
             )
-        except asyncio.TimeoutError:  # noqa: UP041
+        except TimeoutError:
             logger.warning(
                 'Notifications not stopped after %ss, disconnecting anyway',
                 BLUETOOTH_DISCONNECT_TIMEOUT,
@@ -305,7 +305,7 @@ class BluetoothInterface:
                 self.client.disconnect(),
                 timeout=BLUETOOTH_DISCONNECT_TIMEOUT,
             )
-        except asyncio.TimeoutError:  # noqa: UP041
+        except TimeoutError:
             logger.warning(
                 'Disconnect timed out after %ss, leaving cleanup to OS',
                 BLUETOOTH_DISCONNECT_TIMEOUT,
@@ -330,7 +330,7 @@ class BluetoothInterface:
         await self.queue.put(events)
 
     def handle_disconnection(
-            self, client: BleakClient,  # noqa: ARG002
+            self, client: BleakClient,  # ruff: ignore[unused-method-parameter]
     ) -> None:
         """
         Handle the loss of the BLE link, signalled by bleak.

@@ -239,7 +239,7 @@ def read_filters(args: Fields) -> ListingFilters:
     )
 
 
-def read_query(  # noqa: C901, PLR0911, PLR0912
+def read_query(  # ruff: ignore[complex-structure, too-many-return-statements, too-many-branches]
         command: str, args: Fields, settings: 'Settings',
 ) -> Query:
     """

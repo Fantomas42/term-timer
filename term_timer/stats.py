@@ -443,7 +443,7 @@ class StatisticsTools:
         return int(target)
 
 
-class Statistics(StatisticsTools):  # noqa: PLR0904
+class Statistics(StatisticsTools):  # ruff: ignore[too-many-public-methods]
     """
     Computes comprehensive statistics for timed sessions.
 
@@ -1163,7 +1163,7 @@ class SolveStatistics(Statistics):
         }
 
     @staticmethod
-    def matches_filters(solve: Solve, filters: ListingFilters) -> bool:  # noqa: C901, PLR0911, PLR0912
+    def matches_filters(solve: Solve, filters: ListingFilters) -> bool:  # ruff: ignore[complex-structure, too-many-return-statements, too-many-branches]
         """
         Check if a solve matches the specified filters.
 
@@ -1209,7 +1209,7 @@ class SolveStatistics(Statistics):
         return filters.max_time is None or solve.time <= filters.max_time
 
 
-class DailySummary:  # noqa: PLR0904
+class DailySummary:  # ruff: ignore[too-many-public-methods]
     """
     Computes the participation summary of daily sessions.
 
@@ -1236,7 +1236,7 @@ class DailySummary:  # noqa: PLR0904
         self.cube_name = f'{ cube_size }x{ cube_size }x{ cube_size }'
 
         self.stack = stack
-        self.today = today or date.today()  # noqa: DTZ011
+        self.today = today or date.today()  # ruff: ignore[call-date-today]
 
     @classmethod
     def from_days(cls, cube_size: int, days: list[dict[str, Any]],

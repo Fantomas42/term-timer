@@ -81,7 +81,7 @@ class CubeDouble:
 class ClientDouble:
     """The client of a step, over at once."""
 
-    def __init__(self, cube: CubeDouble, **outcome: Any) -> None:  # noqa: ANN401
+    def __init__(self, cube: CubeDouble, **outcome: Any) -> None:  # ruff: ignore[any-type]
         """
         Prepare a client.
 
@@ -307,7 +307,7 @@ async def run_routine(
         *kinds: str,
         cube: CubeDevice | None = WEILONG,
         use_gyroscope: bool | None = None,
-        **doubles: Any,  # noqa: ANN401
+        **doubles: Any,  # ruff: ignore[any-type]
 ) -> RoutineRun:
     """
     Run a routine file made of steps of these types, twice each.
@@ -406,7 +406,7 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
             'solve', 'daily', 'train', 'ghost', 'drill',
         ])
         self.assertEqual(run.cube.done, ['connect weilong', 'leave'])
-        self.assertIs(run.cube.gyroscope, False)  # noqa: FBT003
+        self.assertIs(run.cube.gyroscope, False)  # ruff: ignore[boolean-positional-value-in-call]
         run.wake_lock.return_value.__exit__.assert_called_once()
 
     async def test_no_cube(self) -> None:
@@ -475,7 +475,7 @@ class TestStepClients(unittest.TestCase):
         client = build_daily_client({}, self.cube)
         self.assertIsInstance(client, DailyClient)
         self.assertEqual(
-            client.request['date'], date.today().isoformat(),  # noqa: DTZ011
+            client.request['date'], date.today().isoformat(),  # ruff: ignore[call-date-today]
         )
         self.assertTrue(client.request['routine'])
         self.assertEqual(

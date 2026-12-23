@@ -1,6 +1,6 @@
 """Tests for config helpers."""
 import os
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import tempfile
 import unittest
@@ -36,7 +36,7 @@ class TestFormerSections(unittest.TestCase):
                 'endpoints = ["ipc://~/.term_timer/cube.ipc", 3]\n',
                 encoding='utf-8',
             )
-            result = subprocess.run(  # noqa: S603
+            result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
                 [sys.executable, '-c', code],
                 env={
                     **os.environ,

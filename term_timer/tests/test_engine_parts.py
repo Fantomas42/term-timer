@@ -87,7 +87,7 @@ class TestFollowedCube(unittest.TestCase):
 
     def test_same_as_version_1(self) -> None:
         """Moves mixed with rotations give the same cube, held or not."""
-        rng = Random(7)  # noqa: S311
+        rng = Random(7)  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         cube = FollowedCube(SOLVED_FACELETS_3x3x3)
 
         for index in range(120):

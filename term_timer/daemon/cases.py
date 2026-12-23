@@ -442,7 +442,7 @@ def open_pool(
     try:
         return CasePool(
             options, trainings,
-            rng or Random(options.seed or None),  # noqa: S311
+            rng or Random(options.seed or None),  # ruff: ignore[suspicious-non-cryptographic-random-usage]
         )
     except EmptyCasePoolError as error:
         raise ProtocolError(ErrorCode.NOT_FOUND, str(error)) from error

@@ -485,7 +485,7 @@ class GanGen3Driver(GanGen2Driver):
 
     async def handle_account_binding(
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the answer of the cube to an account binding request.
 
@@ -512,7 +512,7 @@ class GanGen3Driver(GanGen2Driver):
 
     async def handle_flag(
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the flag the cube announces.
 
@@ -533,7 +533,7 @@ class GanGen3Driver(GanGen2Driver):
 
     async def handle_result(
             self, msg: GanProtocolMessage,
-            clock: int, timestamp: datetime) -> list[EventDict]:  # noqa: ARG002
+            clock: int, timestamp: datetime) -> list[EventDict]:  # ruff: ignore[unused-method-parameter]
         """
         Log the result the cube announces.
 

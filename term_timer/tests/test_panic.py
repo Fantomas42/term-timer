@@ -454,7 +454,7 @@ class HeartbeatCallSiteTestCase(unittest.IsolatedAsyncioTestCase):
         battery: BatteryEventDict = {
             'event': 'battery',
             'clock': 12,
-            'timestamp': datetime.now(),  # noqa: DTZ005
+            'timestamp': datetime.now(),  # ruff: ignore[call-datetime-now-without-tzinfo]
             'level': 87,
             'charging_state': 0,
         }

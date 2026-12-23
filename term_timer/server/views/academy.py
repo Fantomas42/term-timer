@@ -677,7 +677,7 @@ class AcademyStepView(AcademyView):
 
     template_name = 'academy_step.html'
 
-    def __init__(  # noqa: PLR0913, PLR0917
+    def __init__(  # ruff: ignore[too-many-parameters, too-many-positional-parameters]
             self, method: str, step: str, group: str, family: str,
             orientation: CubeOrientation, mode: str = '', cube_size: str = '',
             palette: str = '') -> None:
@@ -842,7 +842,7 @@ class AcademyCaseView(AcademyView):
 
     template_name = 'academy_case.html'
 
-    def __init__(  # noqa: PLR0913, PLR0917
+    def __init__(  # ruff: ignore[too-many-parameters, too-many-positional-parameters]
             self, method: str, step: str, case_id: str,
             orientation: CubeOrientation, mode: str = '', cube_size: str = '',
             palette: str = '') -> None:

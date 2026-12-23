@@ -2,7 +2,7 @@
 import builtins
 import io
 import os
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import threading
 import time
@@ -469,7 +469,7 @@ class TestNumpyThreads(unittest.TestCase):
             if key != 'OPENBLAS_NUM_THREADS'
         }
         environ.update(env)
-        result = subprocess.run(  # noqa: S603
+        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, '-c', code],
             capture_output=True,
             check=True,

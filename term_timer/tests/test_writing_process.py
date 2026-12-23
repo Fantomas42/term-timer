@@ -9,7 +9,7 @@ import json
 import os
 import signal
 import socket
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import time
 import urllib.error
@@ -126,7 +126,7 @@ class WritingTestCase(SolveTestCase):
             Its process.
 
         """
-        daemon = subprocess.Popen(  # noqa: S603
+        daemon = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, '-c', code, str(self.home)], cwd=ROOT,
             env=self.environment(), stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -154,7 +154,7 @@ class WritingTestCase(SolveTestCase):
             What it did.
 
         """
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, *PROGRAM, *arguments], cwd=ROOT,
             env=self.environment(), stdin=subprocess.DEVNULL,
             capture_output=True, text=True, timeout=30, check=False,
@@ -358,7 +358,7 @@ class TestServer(WritingTestCase):
         with socket.create_server(('127.0.0.1', 0)) as free:
             port = free.getsockname()[1]
         self.url = f'http://127.0.0.1:{ port }'
-        server = subprocess.Popen(  # noqa: S603
+        server = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, '-c', SERVER, str(port)], cwd=ROOT,
             env=self.environment(), stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -374,7 +374,7 @@ class TestServer(WritingTestCase):
                 self.assertLess(time.monotonic(), deadline)
                 time.sleep(0.05)
 
-    def ask(self, path: str, **form: Any) -> tuple[int, str]:  # noqa: ANN401
+    def ask(self, path: str, **form: Any) -> tuple[int, str]:  # ruff: ignore[any-type]
         """
         Ask for a page, or send a form.
 
@@ -384,7 +384,7 @@ class TestServer(WritingTestCase):
         """
         data = urllib.parse.urlencode(form).encode() if form else None
         try:
-            with urllib.request.urlopen(  # noqa: S310
+            with urllib.request.urlopen(  # ruff: ignore[suspicious-url-open-usage]
                     f'{ self.url }{ path }', data, timeout=30,
             ) as answer:
                 return answer.status, answer.read().decode()
@@ -421,7 +421,7 @@ class TestServer(WritingTestCase):
         """The page says so, the file is intact and the site stays."""
         daemon = self.start_daemon(STUCK_DAEMON)
         form = urllib.parse.urlencode({'date': 200, 'flag': 'DNF'}).encode()
-        page = subprocess.Popen(  # noqa: S603
+        page = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
             [
                 sys.executable, '-c', BROWSER,
                 f'{ self.url }/3/default/2/flag/', form.decode(),

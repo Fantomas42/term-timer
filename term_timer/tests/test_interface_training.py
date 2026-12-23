@@ -32,7 +32,7 @@ from term_timer.tests.trainings import make_card
 from term_timer.tests.trainings import make_trainings
 
 
-def make_screen(**options: Any) -> TrainScreen:  # noqa: ANN401
+def make_screen(**options: Any) -> TrainScreen:  # ruff: ignore[any-type]
     """
     Prepare the screen of a training.
 
@@ -146,7 +146,7 @@ class TestTrainScreen(unittest.TestCase):
     )
 
     @staticmethod
-    def shown(screen: TrainScreen, *lines: Any) -> str:  # noqa: ANN401
+    def shown(screen: TrainScreen, *lines: Any) -> str:  # ruff: ignore[any-type]
         """
         Draw lines.
 
@@ -154,7 +154,7 @@ class TestTrainScreen(unittest.TestCase):
             What is read.
 
         """
-        assert isinstance(screen.console, RichConsole)  # noqa: S101
+        assert isinstance(screen.console, RichConsole)  # ruff: ignore[assert]
         with screen.console.capture() as capture:
             for line, args, options in lines:
                 line(*args, **options)

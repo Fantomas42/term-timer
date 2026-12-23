@@ -37,7 +37,7 @@ class FormatEventTestCase(unittest.TestCase):
 
     def setUp(self) -> None:
         """Take the wall clock shared by the events under test."""
-        self.now = datetime.now()  # noqa: DTZ005
+        self.now = datetime.now()  # ruff: ignore[call-datetime-now-without-tzinfo]
 
     def test_format_move(self) -> None:
         """A move says which one, and both clocks that timed it."""
@@ -137,8 +137,8 @@ class EventDriver:
 
     async def event_handler(
             self,
-            sender: 'BleakGATTCharacteristic',  # noqa: ARG002
-            data: bytearray,  # noqa: ARG002
+            sender: 'BleakGATTCharacteristic',  # ruff: ignore[unused-method-parameter]
+            data: bytearray,  # ruff: ignore[unused-method-parameter]
     ) -> list['EventDict']:
         """
         Return the canned events, ignoring what the cube sent.
@@ -157,10 +157,10 @@ class EventDriver:
 class RaisingDriver:
     """A driver whose decoding always fails."""
 
-    async def event_handler(  # noqa: PLR6301
+    async def event_handler(  # ruff: ignore[unused-self]
             self,
-            sender: 'BleakGATTCharacteristic',  # noqa: ARG002
-            data: bytearray,  # noqa: ARG002
+            sender: 'BleakGATTCharacteristic',  # ruff: ignore[unused-method-parameter]
+            data: bytearray,  # ruff: ignore[unused-method-parameter]
     ) -> list['EventDict']:
         """
         Fail the way an unguarded field indexation would.
@@ -182,7 +182,7 @@ class NotificationHandlerLogTestCase(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self) -> None:
         """Take the wall clock shared by the events under test."""
-        self.now = datetime.now()  # noqa: DTZ005
+        self.now = datetime.now()  # ruff: ignore[call-datetime-now-without-tzinfo]
 
     async def test_notification_handler_logs_every_event(self) -> None:
         """
@@ -480,7 +480,7 @@ class TimingOutClient:
         """Start disconnected, like any client about to fail."""
         self.is_connected = False
 
-    async def connect(self) -> None:  # noqa: PLR6301
+    async def connect(self) -> None:  # ruff: ignore[unused-self]
         """
         Raise the plain TimeoutError bleak surfaces on a stuck link.
 
@@ -559,7 +559,7 @@ class BluetoothLinkLostTestCase(unittest.IsolatedAsyncioTestCase):
 
         with patch(
                 'term_timer.bluetooth.interface.BleakClient',
-                lambda *args, **kwargs: TimingOutClient(),  # noqa: ARG005
+                lambda *args, **kwargs: TimingOutClient(),  # ruff: ignore[unused-lambda-parameter]
         ), self.assertRaises(CubeNotFoundError):
             await interface.__aenter__(
                 'AA:BB:CC:DD:EE:FF', use_gyroscope=False,
@@ -664,7 +664,7 @@ class ServedClient:
         self.is_connected = True
 
     async def start_notify(self, characteristic: str,
-                           handler: object) -> None:  # noqa: ARG002
+                           handler: object) -> None:  # ruff: ignore[unused-method-parameter]
         """
         Record the subscription the interface asks for.
 
@@ -686,7 +686,7 @@ class ConnectionTestCase(unittest.IsolatedAsyncioTestCase):
 
         with patch(
                 'term_timer.bluetooth.interface.BleakClient',
-                lambda *args, **kwargs: client,  # noqa: ARG005
+                lambda *args, **kwargs: client,  # ruff: ignore[unused-lambda-parameter]
         ), patch(
             'term_timer.bluetooth.interface.DRIVERS', [ServedDriver],
         ):

@@ -9,7 +9,7 @@ guesses what comes next: ``accepts`` tells it.
 
 Needs Python 3.12 and ``websockets`` 16 or later.
 """
-# ruff: noqa: INP001, T201
+# ruff: file-ignore[implicit-namespace-package, print]
 import json
 import os
 import sys

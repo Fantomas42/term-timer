@@ -114,7 +114,7 @@ class TestOptions(unittest.TestCase):
             self.assertNotEqual(draw({name: True}, 1), ['None'])
 
 
-class TestSolvingSession(unittest.TestCase):  # noqa: PLR0904
+class TestSolvingSession(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """The engine, the file and the clients together."""
 
     def setUp(self) -> None:
@@ -127,7 +127,7 @@ class TestSolvingSession(unittest.TestCase):  # noqa: PLR0904
         self.told: list[tuple[str, dict[str, Any], str]] = []
         self.clock = 0
 
-    def build(self, **options: Any) -> SolvingSession:  # noqa: ANN401
+    def build(self, **options: Any) -> SolvingSession:  # ruff: ignore[any-type]
         """
         Prepare a session.
 

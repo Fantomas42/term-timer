@@ -473,7 +473,7 @@ class Server:
                 response.set_header('Cache-Control', 'no-cache')
 
     @staticmethod
-    def create_app(  # noqa: C901
+    def create_app(  # ruff: ignore[complex-structure]
             *, debug: bool, host: str = 'localhost',
     ) -> Bottle:
         """

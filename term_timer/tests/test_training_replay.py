@@ -170,7 +170,7 @@ class Replay:
         self.follow_up = self.session.engine.next_attempt
         self.session.engine.next_attempt = self.next_attempt  # type: ignore[method-assign]
 
-    def next_attempt(self) -> Any:  # noqa: ANN401
+    def next_attempt(self) -> Any:  # ruff: ignore[any-type]
         """
         Go to the date of the next attempt, then on with it.
 

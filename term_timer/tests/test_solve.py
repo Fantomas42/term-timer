@@ -1,5 +1,5 @@
 """Tests for solve."""
-import pickle  # noqa: S403
+import pickle  # ruff: ignore[suspicious-pickle-import]
 import unittest
 from datetime import UTC
 from datetime import datetime
@@ -1169,7 +1169,7 @@ class TestSolveMultipleInstances(unittest.TestCase):
         self.assertEqual(solve2.flag, '')
 
 
-class TestSolveComputeFluency(unittest.TestCase):  # noqa: PLR0904
+class TestSolveComputeFluency(unittest.TestCase):  # ruff: ignore[too-many-public-methods]
     """Tests for compute_fluency static method."""
 
     def test_empty_algorithm_returns_zero(self) -> None:
@@ -1352,7 +1352,7 @@ class TestSolvePickling(unittest.TestCase):
 
     def test_pickle_fresh_solve(self) -> None:
         """Test that an untouched solve pickles."""
-        restored = pickle.loads(pickle.dumps(self.solve))  # noqa: S301
+        restored = pickle.loads(pickle.dumps(self.solve))  # ruff: ignore[suspicious-pickle-usage]
 
         self.assertEqual(restored.time, self.solve.time)
 
@@ -1360,7 +1360,7 @@ class TestSolvePickling(unittest.TestCase):
         """Test that a cached translation does not block pickling."""
         self.assertIsNotNone(self.solve.translation)
 
-        restored = pickle.loads(pickle.dumps(self.solve))  # noqa: S301
+        restored = pickle.loads(pickle.dumps(self.solve))  # ruff: ignore[suspicious-pickle-usage]
 
         self.assertEqual(restored.time, self.solve.time)
 
@@ -1369,7 +1369,7 @@ class TestSolvePickling(unittest.TestCase):
         self.assertIsNotNone(self.solve.method_applied)
         self.assertIsNotNone(self.solve.reconstruction)
 
-        restored = pickle.loads(pickle.dumps(self.solve))  # noqa: S301
+        restored = pickle.loads(pickle.dumps(self.solve))  # ruff: ignore[suspicious-pickle-usage]
 
         self.assertEqual(restored.time, self.solve.time)
 
@@ -1407,7 +1407,7 @@ class TestSolvePickling(unittest.TestCase):
         """Test that a restored solve rebuilds the same analysis."""
         reconstruction = str(self.solve.reconstruction)
 
-        restored = pickle.loads(pickle.dumps(self.solve))  # noqa: S301
+        restored = pickle.loads(pickle.dumps(self.solve))  # ruff: ignore[suspicious-pickle-usage]
 
         self.assertEqual(str(restored.reconstruction), reconstruction)
         self.assertEqual(restored.time, self.solve.time)

@@ -1,5 +1,5 @@
 """Custom ArgumentParser with enhanced help message formatting."""
-# ruff: noqa: ANN401
+# ruff: file-ignore[any-type]
 import argparse
 from typing import Any
 
@@ -11,7 +11,7 @@ class ArgumentParser(argparse.ArgumentParser):
     Capitalizes section titles and help text for better presentation.
     """
 
-    class _ArgumentGroup(argparse._ArgumentGroup):  # noqa: SLF001
+    class _ArgumentGroup(argparse._ArgumentGroup):  # ruff: ignore[private-member-access]
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, **kwargs)
             self.title = self.title and self.title.title()

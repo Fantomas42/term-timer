@@ -75,7 +75,7 @@ def main() -> int:
         return 0
 
 
-def run_command(  # noqa: C901, PLR0911
+def run_command(  # ruff: ignore[complex-structure, too-many-return-statements]
         command: str, options: Namespace,
 ) -> int:
     """
@@ -106,21 +106,21 @@ def run_command(  # noqa: C901, PLR0911
     # Textual and the web server weigh a third of the imports of this
     # module: only the commands opening them pay for their loading
     if command == 'browse':
-        from term_timer.browse.app import run_browse  # noqa: PLC0415
+        from term_timer.browse.app import run_browse  # ruff: ignore[import-outside-top-level]
 
         asyncio.run(run_browse(), debug=ASYNCIO_DEBUG)
         return 0
     if command == 'config':
-        from term_timer.config_edit.app import run_config_edit  # noqa: PLC0415
+        from term_timer.config_edit.app import run_config_edit  # ruff: ignore[import-outside-top-level]
 
         asyncio.run(run_config_edit(), debug=ASYNCIO_DEBUG)
         return 0
     if command == 'daemon':
-        from term_timer.scripts.commands.daemon import daemon  # noqa: PLC0415
+        from term_timer.scripts.commands.daemon import daemon  # ruff: ignore[import-outside-top-level]
 
         return daemon(options)
     if command == 'serve':
-        from term_timer.server.app import Server  # noqa: PLC0415
+        from term_timer.server.app import Server  # ruff: ignore[import-outside-top-level]
 
         Server().run_server(options.host, options.port, debug=DEBUG)
         return 0

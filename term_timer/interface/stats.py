@@ -374,7 +374,7 @@ class StatisticsPrinter:
             )
 
     @staticmethod
-    def detail(  # noqa: C901, PLR0912, PLR0913, PLR0914, PLR0915
+    def detail(  # ruff: ignore[complex-structure, too-many-branches, too-many-parameters, too-many-locals, too-many-statements]
             solve: Solve,
             *,
             show_highlights: bool,

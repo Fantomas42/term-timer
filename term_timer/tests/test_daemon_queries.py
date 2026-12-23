@@ -81,7 +81,7 @@ class QueriesTestCase(ServerTestCase):
     @staticmethod
     async def gone(pid: int) -> None:
         """Wait for a process to be over."""
-        while Path(f'/proc/{ pid }').exists():  # noqa: ASYNC110, ASYNC240
+        while Path(f'/proc/{ pid }').exists():  # ruff: ignore[async-busy-wait, blocking-path-call-in-async-function]
             await asyncio.sleep(0.001)
 
 

@@ -3,8 +3,8 @@ import logging
 import time
 from collections.abc import Iterator
 from collections.abc import Sequence
+from datetime import UTC
 from datetime import datetime
-from datetime import timezone
 from typing import TYPE_CHECKING
 from typing import ClassVar
 
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 # protocol calls the same one instead of duplicating it (format_move,
 # canonicalize_gyroscope_quaternion, ...) — the count grows with what
 # gets factored out, not with what one protocol alone needs.
-class Driver:  # noqa: PLR0904
+class Driver:  # ruff: ignore[too-many-public-methods]
     """
     Base class for Bluetooth smart cube communication drivers.
 
@@ -220,7 +220,7 @@ class Driver:  # noqa: PLR0904
         return msg.get_bit_word(0, 8)
 
     @classmethod
-    def is_message_valid(cls, msg: GanProtocolMessage) -> bool:  # noqa: ARG003
+    def is_message_valid(cls, msg: GanProtocolMessage) -> bool:  # ruff: ignore[unused-class-method-parameter]
         """
         Tell whether a message is worth decoding.
 
@@ -492,7 +492,7 @@ class Driver:  # noqa: PLR0904
 
             yield plain[offset:]
 
-    async def event_handler(self, sender: BleakGATTCharacteristic,  # noqa: ARG002
+    async def event_handler(self, sender: BleakGATTCharacteristic,  # ruff: ignore[unused-method-parameter]
                             data: bytearray) -> list[EventDict]:
         """
         Process incoming notification data from cube.
@@ -502,7 +502,7 @@ class Driver:  # noqa: PLR0904
 
         """
         clock = time.perf_counter_ns()
-        timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
+        timestamp = datetime.now(tz=UTC)
 
         events: list[EventDict] = []
 

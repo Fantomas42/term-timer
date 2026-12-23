@@ -1,5 +1,5 @@
 """Tests for the main entry point dispatching the commands."""
-import subprocess  # noqa: S404
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import unittest
 from argparse import Namespace
@@ -113,7 +113,7 @@ class TestLazyImports(unittest.TestCase):
             '"term_timer.config_edit.app", "term_timer.server.app") '
             'if name in sys.modules))'
         )
-        result = subprocess.run(  # noqa: S603
+        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, '-c', code],
             capture_output=True,
             check=True,
@@ -134,7 +134,7 @@ class TestLazyImports(unittest.TestCase):
             'import term_timer.scripts.timer; '
             'print("sounddevice" in sys.modules)'
         )
-        result = subprocess.run(  # noqa: S603
+        result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
             [sys.executable, '-c', code],
             capture_output=True,
             check=True,
