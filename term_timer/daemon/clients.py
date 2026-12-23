@@ -121,14 +121,18 @@ class Client:
         try:
             while 42:
                 await self.ready.wait()
-                while self.queue:
-                    _, text = self.queue.popitem(last=False)
-                    await self.connection.send(text)
-                self.ready.clear()
-                self.empty.set()
+                await self.send_queue()
         except ConnectionClosed:
             self.gone = True
             self.empty.set()
+
+    async def send_queue(self) -> None:
+        """Send the frames queued, those queued meanwhile included."""
+        while self.queue:
+            _, text = self.queue.popitem(last=False)
+            await self.connection.send(text)
+        self.ready.clear()
+        self.empty.set()
 
     def dismiss(self, code: CloseCode) -> None:
         """

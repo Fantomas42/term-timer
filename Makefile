@@ -44,7 +44,7 @@ install-dev: $(VENV)
 	$(PIP) install -e .[dev]
 
 lint:
-	ruff check term_timer
+	ruff check
 	@echo "✓ Linting passed!"
 
 type-check:

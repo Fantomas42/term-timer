@@ -312,27 +312,42 @@ class SolveClient:  # noqa: PLR0904
 
         """
         try:
-            await self.reach()
-            await self.enter()
-            if not self.announce():
-                return 1
-            await self.connect_cube()
-            self.started = time.monotonic_ns()
-            with keep_awake():
-                await self.arrive_or_return()
-                while not self.reason:
-                    step = await self.inbox.get()
-                    await step()
-            await self.summarize()
+            return await self.go_through()
         except (LaunchError, DaemonUnreachableError, ProtocolError) as error:
             logger.warning('Session given up: %s', error)
             await self.screen.wipe()
             self.screen.say(self.excuse(error))
             return 1
-        else:
-            return self.code
         finally:
             await self.leave()
+
+    async def go_through(self) -> int:
+        """
+        Open the session, follow it to its end and sum it up.
+
+        Returns:
+            The exit code of the command.
+
+        """
+        await self.reach()
+        await self.enter()
+        if not self.announce():
+            return 1
+
+        await self.connect_cube()
+        self.started = time.monotonic_ns()
+        with keep_awake():
+            await self.arrive_or_return()
+            await self.follow()
+        await self.summarize()
+
+        return self.code
+
+    async def follow(self) -> None:
+        """Do what comes in the inbox, until the session is over."""
+        while not self.reason:
+            step = await self.inbox.get()
+            await step()
 
     def announce(self) -> bool:
         """
@@ -395,9 +410,7 @@ class SolveClient:  # noqa: PLR0904
                     await self.daemon.request(
                         'session.close', sid=self.sid,
                     )
-                    while not self.reason:
-                        step = await self.inbox.get()
-                        await step()
+                    await self.follow()
         except (TimeoutError, DaemonGoneError, ProtocolError) as error:
             logger.warning('The session was not closed: %r', error)
         except OSError as error:

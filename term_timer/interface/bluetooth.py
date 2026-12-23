@@ -86,7 +86,6 @@ class Bluetooth:
         self.bluetooth_device = device or CubeDevice.resolve(None) or (
             CubeDevice.discovered(prefer_known=True)
         )
-        address = self.bluetooth_device.address
 
         self.bluetooth_queue = asyncio.Queue()
 
@@ -94,92 +93,8 @@ class Bluetooth:
         SOUND_PLAYER.warm_up()
 
         try:
-            if self.bluetooth_replay is not None:
-                self.bluetooth_interface = build_replay_interface(
-                    self.bluetooth_queue,
-                    self.bluetooth_replay,
-                    self,
-                )
-                self.console.print(
-                    '[bluetooth]📼Bluetooth:[/bluetooth] '
-                    'Replaying a recorded solve...',
-                    end='',
-                )
-            else:
-                self.bluetooth_interface = BluetoothInterface(
-                    self.bluetooth_queue,
-                )
-                if not address:
-                    self.console.print(
-                        '[bluetooth]📡Bluetooth:[/bluetooth] '
-                        'Scanning for Bluetooth cube for '
-                        f'{ self.bluetooth_interface.scan_timeout }s...',
-                        end='',
-                    )
-
-                    found = await self.bluetooth_interface.scan(
-                        None,
-                        self.bluetooth_device.scan_addresses,
-                    )
-                    if found:
-                        address = found.address
-                        self.bluetooth_device = (
-                            CubeDevice.adopt(address) or self.bluetooth_device
-                        )
-                else:
-                    self.console.print(
-                        '[bluetooth]📡Bluetooth:[/bluetooth] '
-                        'Connecting to '
-                        f'[b]{ self.bluetooth_device.display_name }[/b]...',
-                        end='',
-                    )
-
-            if use_gyroscope is None:
-                use_gyroscope = self.bluetooth_device.use_gyroscope
-
-            await self.bluetooth_interface.__aenter__(
-                address, use_gyroscope=use_gyroscope,
-            )
-
-            self.clear_line(full=True)
-            self.console.print(
-                '[bluetooth]🔗Bluetooth:[/bluetooth] '
-                f'{ self.bluetooth_device_label } '
-                'connected successfully !',
-                end='',
-            )
-
-            self.bluetooth_consumer_ref = spawn(
-                self.bluetooth_consumer(),
-                'bluetooth-consumer',
-            )
-
-            await self.bluetooth_interface.send_init_commands()
-
-            try:
-                await asyncio.wait_for(
-                    asyncio.gather(
-                        self.facelets_received_event.wait(),
-                        self.hardware_received_event.wait(),
-                    ),
-                    timeout=10.0,
-                )
-            except asyncio.TimeoutError:  # noqa: UP041
-                SOUND_PLAYER.cube_not_connected()
-                self.clear_line(full=True)
-                self.console.print(
-                    '[bluetooth]😱Bluetooth:[/bluetooth] '
-                    '[warning]Cube could not be initialized properly. '
-                    f'{ self.bluetooth_fallback }[/warning]',
-                )
-                return False
-
-            SOUND_PLAYER.cube_connected()
-            self.clear_line(full=True)
-            self.console.print(
-                '[bluetooth]🤓Bluetooth:[/bluetooth] '
-                f'[result]{ self.bluetooth_device_label } '
-                'initialized successfully ![/result]',
+            return await self.bluetooth_open(
+                self.bluetooth_queue, use_gyroscope=use_gyroscope,
             )
         except CubeNotFoundError:
             SOUND_PLAYER.cube_not_connected()
@@ -190,8 +105,132 @@ class Bluetooth:
                 f'{ self.bluetooth_fallback }[/warning]',
             )
             return False
+
+    async def bluetooth_open(
+            self,
+            queue: asyncio.Queue[list[EventDict] | None], *,
+            use_gyroscope: bool | None) -> bool:
+        """
+        Open the link with the cube, and wait for what it says of itself.
+
+        Args:
+            queue: The queue the cube fills.
+            use_gyroscope: Whether the driver should use gyroscope data,
+                None to leave the choice to the cube.
+
+        Returns:
+            Whether the cube said its state and its hardware in time.
+
+        """
+        interface, address = await self.bluetooth_find(queue)
+
+        if use_gyroscope is None:
+            use_gyroscope = self.bluetooth_device.use_gyroscope
+
+        await interface.__aenter__(
+            address, use_gyroscope=use_gyroscope,
+        )
+
+        self.clear_line(full=True)
+        self.console.print(
+            '[bluetooth]🔗Bluetooth:[/bluetooth] '
+            f'{ self.bluetooth_device_label } '
+            'connected successfully !',
+            end='',
+        )
+
+        self.bluetooth_consumer_ref = spawn(
+            self.bluetooth_consumer(),
+            'bluetooth-consumer',
+        )
+
+        await interface.send_init_commands()
+
+        try:
+            await asyncio.wait_for(
+                asyncio.gather(
+                    self.facelets_received_event.wait(),
+                    self.hardware_received_event.wait(),
+                ),
+                timeout=10.0,
+            )
+        except asyncio.TimeoutError:  # noqa: UP041
+            SOUND_PLAYER.cube_not_connected()
+            self.clear_line(full=True)
+            self.console.print(
+                '[bluetooth]😱Bluetooth:[/bluetooth] '
+                '[warning]Cube could not be initialized properly. '
+                f'{ self.bluetooth_fallback }[/warning]',
+            )
+            return False
+
+        SOUND_PLAYER.cube_connected()
+        self.clear_line(full=True)
+        self.console.print(
+            '[bluetooth]🤓Bluetooth:[/bluetooth] '
+            f'[result]{ self.bluetooth_device_label } '
+            'initialized successfully ![/result]',
+        )
+
+        return True
+
+    async def bluetooth_find(
+            self, queue: asyncio.Queue[list[EventDict] | None],
+    ) -> tuple[BluetoothInterface, str]:
+        """
+        Find the cube to connect to, scanning when none is designated.
+
+        Args:
+            queue: The queue the cube fills.
+
+        Returns:
+            The interface to open, and the address of the cube, empty
+            when none was found.
+
+        """
+        address = self.bluetooth_device.address
+
+        if self.bluetooth_replay is not None:
+            interface: BluetoothInterface = build_replay_interface(
+                queue, self.bluetooth_replay, self,
+            )
+            self.bluetooth_interface = interface
+            self.console.print(
+                '[bluetooth]📼Bluetooth:[/bluetooth] '
+                'Replaying a recorded solve...',
+                end='',
+            )
+            return interface, address
+
+        interface = BluetoothInterface(queue)
+        self.bluetooth_interface = interface
+
+        if not address:
+            self.console.print(
+                '[bluetooth]📡Bluetooth:[/bluetooth] '
+                'Scanning for Bluetooth cube for '
+                f'{ interface.scan_timeout }s...',
+                end='',
+            )
+
+            found = await interface.scan(
+                None,
+                self.bluetooth_device.scan_addresses,
+            )
+            if found:
+                address = found.address
+                self.bluetooth_device = (
+                    CubeDevice.adopt(address) or self.bluetooth_device
+                )
         else:
-            return True
+            self.console.print(
+                '[bluetooth]📡Bluetooth:[/bluetooth] '
+                'Connecting to '
+                f'[b]{ self.bluetooth_device.display_name }[/b]...',
+                end='',
+            )
+
+        return interface, address
 
     async def bluetooth_consumer(self) -> None:
         """
@@ -259,7 +298,7 @@ class Bluetooth:
 
     @property
     def bluetooth_device_label(self) -> str:
-        """Get a formatted label with device name, version, and battery."""
+        """Formatted label with device name, version, and battery."""
         if not self.bluetooth_interface or not self.bluetooth_interface.client:
             return ''
 

@@ -16,7 +16,7 @@ class SessionInfo:
 
     @property
     def display_name(self) -> str:
-        """Return formatted display name with solve count."""
+        """Formatted display name with solve count."""
         return f'{self.pretty_name} ({self.solve_count})'
 
 
@@ -29,12 +29,12 @@ class CubeGroup:
 
     @property
     def display_name(self) -> str:
-        """Return formatted cube size name."""
+        """Formatted cube size name."""
         return f'{self.cube_size}x{self.cube_size}x{self.cube_size}'
 
     @property
     def total_solves(self) -> int:
-        """Return total solve count across all sessions."""
+        """Total solve count across all sessions."""
         return sum(s.solve_count for s in self.sessions)
 
 

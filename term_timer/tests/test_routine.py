@@ -3,7 +3,7 @@ import json
 import unittest
 from argparse import Namespace
 from collections.abc import Callable
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -266,7 +266,7 @@ def routine_doubles(
         outcomes: dict[str, dict[str, Any]] | None = None,
         *,
         there: bool = True,
-) -> Iterator[RoutineRun]:
+) -> Generator[RoutineRun]:
     """
     Replace the cube and the steps of a routine.
 

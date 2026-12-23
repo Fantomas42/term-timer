@@ -74,13 +74,27 @@ class CubeImageView(View):
             self.image_size = (image_size and int(image_size)) or 200
             self.distance = (distance and int(distance)) or 10.0
 
-            if self.orientation:
-                orientation_moves = get_orientation_moves(self.orientation)
-                self.algorithm = orientation_moves + self.algorithm
+            self.algorithm = self.orient(self.algorithm)
         except (
                 ValueError, CubingAlgsError, InvalidOrientationError,
         ) as error:
             abort(400, str(error))
+
+    def orient(self, algorithm: Algorithm) -> Algorithm:
+        """
+        Start an algorithm from the orientation asked for.
+
+        Args:
+            algorithm: The algorithm to orient.
+
+        Returns:
+            The algorithm, after the moves orienting the cube.
+
+        """
+        if not self.orientation:
+            return algorithm
+
+        return get_orientation_moves(self.orientation) + algorithm
 
     def as_view(self, _debug: bool) -> str:  # noqa: FBT001
         """

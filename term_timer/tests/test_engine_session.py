@@ -1041,7 +1041,7 @@ class TestSession(unittest.TestCase):
             host = build('saving', cubed=False)
             host.play(host.engine.close(reason))
 
-            with self.subTest(reason=reason):
+            with self.subTest(reason=reason.name):
                 self.assertEqual(host.events[-1].data['reason'], reason)
                 self.assertFalse(host.settled[0].withdrawn)
 

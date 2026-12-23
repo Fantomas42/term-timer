@@ -108,9 +108,11 @@ class PseudoTerminal:
             variables: Environment variables to add.
 
         """
+        # Its own size counts, not the one xdist gives to its workers
         environment = {
             name: value for name, value in os.environ.items()
             if not name.startswith('TERM_TIMER_')
+            and name not in {'COLUMNS', 'LINES'}
         }
         environment.update({
             'TERM_TIMER_HOME': str(home),

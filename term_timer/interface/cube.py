@@ -21,5 +21,5 @@ class Orienter:
 
     @cached_property
     def cube_orientation_moves(self) -> Algorithm:
-        """Get the orientation moves for the current cube orientation."""
+        """The orientation moves for the current cube orientation."""
         return get_orientation_moves(self.orientation_faces)

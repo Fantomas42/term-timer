@@ -204,26 +204,36 @@ class RoutineRunner:
             Exit code (0 for success).
 
         """
-        started_at = time.monotonic_ns()
-
         try:
-            with keep_awake():
-                for number, session_config in enumerate(self.sessions, 1):
-                    code = await self.run_step(number, session_config)
-                    if code:
-                        return code
-
-            elapsed_ns = time.monotonic_ns() - started_at
-            duration = format_time(elapsed_ns, allow_dnf=False)
-            console.print(
-                f'[routine]🏆 Routine complete ![/routine] '
-                f'[time]{ duration }[/time]',
-            )
+            return await self.run_steps()
         except SESSION_ERRORS as error:
             console.print('😱', str(error), style='warning')
             return 1
         finally:
             await self.cube.leave()
+
+    async def run_steps(self) -> int:
+        """
+        Run the steps in order, until one of them fails.
+
+        Returns:
+            Exit code (0 for success).
+
+        """
+        started_at = time.monotonic_ns()
+
+        with keep_awake():
+            for number, session_config in enumerate(self.sessions, 1):
+                code = await self.run_step(number, session_config)
+                if code:
+                    return code
+
+        elapsed_ns = time.monotonic_ns() - started_at
+        duration = format_time(elapsed_ns, allow_dnf=False)
+        console.print(
+            f'[routine]🏆 Routine complete ![/routine] '
+            f'[time]{ duration }[/time]',
+        )
 
         return 0
 

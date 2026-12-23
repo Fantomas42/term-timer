@@ -13,7 +13,10 @@ license-files = ["LICENSE"]
 keywords = ["rubick", "cube", "speedcubing", "solve", "timer"]
 authors = [{name = "Fantomas42", email = "fantomas42@gmail.com"}]
 classifiers = [
-  "Programming Language :: Python"
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3 :: Only",
 ]
 dependencies = [
     "plotext==5.3.2",
@@ -38,12 +41,12 @@ repository = "https://github.com/Fantomas42/term-timer"
 
 [project.optional-dependencies]
 dev = [
-    "ruff",
-    "mypy",
-    "pytest",
-    "pytest-benchmark",
-    "pytest-cov",
-    "pytest-subtests",
+    "ruff==0.17.7",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-benchmark==5.3.1",
+    "pytest-cov==7.1.0",
+    "pytest-xdist==3.9.0",
 ]
 
 [project.scripts]
@@ -71,20 +74,23 @@ line-length = 80
 indent-width = 4
 target-version = "py312"
 show-fixes = true
+extend-exclude = ["design"]
 
 [tool.ruff.lint]
 preview = true
 fixable = ["ALL"]
 select = ["ALL"]
 ignore = [
-    "PT009",
-    "PT027",
-    "CPY001",
-    "D203",
-    "D205",
-    "D212",
-    "RUF067",
-    "TD003",
+    "pytest-unittest-assertion",
+    "pytest-unittest-raises-assertion",
+    "missing-copyright-notice",
+    "incorrect-blank-line-before-class-docstring",
+    "incorrect-blank-line-after-docstring-summary",
+    "multiline-docstring-summary-on-separate-line",
+    "non-empty-init-module",
+    "missing-todo-link",
+    # Goes away with QUA-003, once the noqa comments are converted
+    "noqa-comments",
 ]
 
 [tool.ruff.format]
@@ -109,9 +115,12 @@ force-single-line = true
 allow-magic-value-types = ["str", "int"]
 
 [tool.mypy]
-disable_error_code = ["import-untyped"]
 exclude = ["poc"]
 python_version = 3.12
+
+[[tool.mypy.overrides]]
+module = ["bottle", "plotext", "sounddevice"]
+ignore_missing_imports = true
 
 [tool.pyright]
 include = ["term_timer"]

@@ -201,7 +201,7 @@ class TestDoor(ServerTestCase):
                     ({**hello, 'v': 1}, 4426),
                     ({**hello, 'v': 3, 'token': ''}, 4426),
             ):
-                with self.subTest(frame=frame):
+                with self.subTest(frame=ascii(frame)):
                     self.assertEqual(
                         await self.knock(json.dumps(frame), daemon), code,
                     )

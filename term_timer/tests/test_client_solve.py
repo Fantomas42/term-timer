@@ -465,7 +465,7 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
                 (ErrorCode.WRONG_STATE, False),
                 (ErrorCode.STORAGE_FAILED, True),
         ):
-            with self.subTest(code):
+            with self.subTest(code.name):
                 client.daemon.request = AsyncMock(  # type: ignore[method-assign]
                     side_effect=ProtocolError(code, 'No space left'),
                 )

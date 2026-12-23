@@ -143,17 +143,7 @@ class DaemonClient:
         connection = self.opened
         try:
             async for text in connection:
-                frame = decode(text)
-                if frame.get('type') == 'event':
-                    self.events.put_nowait(frame)
-                    continue
-
-                future = self.waiting.pop(frame.get('id') or 0, None)
-                if future is None:
-                    # An input refused, nobody waits for its answer
-                    self.refusals.append(frame)
-                elif not future.done():
-                    future.set_result(frame)
+                self.sort(decode(text))
         except ConnectionClosed:
             pass
         finally:
@@ -164,6 +154,25 @@ class DaemonClient:
                     ))
             self.waiting.clear()
             self.events.put_nowait(None)
+
+    def sort(self, frame: dict[str, Any]) -> None:
+        """
+        Put a frame where it is waited for.
+
+        Args:
+            frame: An event, or an answer.
+
+        """
+        if frame.get('type') == 'event':
+            self.events.put_nowait(frame)
+            return
+
+        future = self.waiting.pop(frame.get('id') or 0, None)
+        if future is None:
+            # An input refused, nobody waits for its answer
+            self.refusals.append(frame)
+        elif not future.done():
+            future.set_result(frame)
 
     @property
     def opened(self) -> ClientConnection:

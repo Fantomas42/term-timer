@@ -56,6 +56,40 @@ async def wait_for_reset_result(
                 return cast('ResetEventDict', event)['result']
 
 
+async def find_address(
+        bluetooth_interface: BluetoothInterface,
+        cube: CubeDevice,
+        filter_name: str | None,
+) -> str:
+    """
+    Find the address of the cube, scanning when it is not known.
+
+    Returns:
+        The address, empty if the scan did not find any cube.
+
+    """
+    if cube.address:
+        console.print(
+            '[bluetooth]📡Bluetooth:[/bluetooth] '
+            f'Connecting to [b]{ cube.display_name }[/b]...',
+            end='',
+        )
+        return cube.address
+
+    console.print(
+        '[bluetooth]📡Bluetooth:[/bluetooth] '
+        'Scanning for Bluetooth cube for '
+        f'{ bluetooth_interface.scan_timeout }s...',
+        end='',
+    )
+    device = await bluetooth_interface.scan(
+        filter_name,
+        cube.scan_addresses,
+    )
+
+    return device.address if device else cube.address
+
+
 async def reset(options: Namespace) -> int:
     """
     Reset the state of the Bluetooth cube.
@@ -72,30 +106,10 @@ async def reset(options: Namespace) -> int:
     cube = options.bluetooth or CubeDevice.discovered(
         prefer_known=True,
     )
-    address = cube.address
     filter_name = options.filter_name or None
 
     try:
-        if not address:
-            console.print(
-                '[bluetooth]📡Bluetooth:[/bluetooth] '
-                'Scanning for Bluetooth cube for '
-                f'{ bluetooth_interface.scan_timeout }s...',
-                end='',
-            )
-            device = await bluetooth_interface.scan(
-                filter_name,
-                cube.scan_addresses,
-            )
-            if device:
-                address = device.address
-        else:
-            console.print(
-                '[bluetooth]📡Bluetooth:[/bluetooth] '
-                f'Connecting to [b]{ cube.display_name }[/b]...',
-                end='',
-            )
-
+        address = await find_address(bluetooth_interface, cube, filter_name)
         await bluetooth_interface.__aenter__(
             address, use_gyroscope=False,
         )

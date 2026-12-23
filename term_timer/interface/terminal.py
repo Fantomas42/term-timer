@@ -1,6 +1,6 @@
 """Terminal control utilities for cursor and line management."""
 # ruff: noqa: T201
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 
@@ -9,7 +9,7 @@ class Terminal:
 
     @staticmethod
     @contextmanager
-    def hidden_cursor() -> Iterator[None]:
+    def hidden_cursor() -> Generator[None]:
         """
         Hide the terminal cursor for the duration of a redraw phase.
 

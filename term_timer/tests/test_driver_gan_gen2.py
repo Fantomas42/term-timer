@@ -170,13 +170,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         result = self.driver.send_command_handler(None)  # type: ignore[arg-type]
         self.assertFalse(result)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_gyroscope_disabled(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler gyroscope disabled."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -203,13 +203,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
 
                 self.assertEqual(result, [])
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_gyroscope_enabled(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler gyroscope enabled."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -255,13 +255,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                     self.assertIn('quaternion', event)
                     self.assertIn('velocity', event)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_moves_blocked_before_facelets(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler moves blocked before facelets."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -286,13 +286,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
 
                 self.assertEqual(result, [])
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_event(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler move event."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -335,13 +335,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 move_event_1 = cast('MoveEventDict', result[1])
                 self.assertEqual(move_event_1['move'], 'D')
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_with_zero_elapsed_time(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler move with zero elapsed time."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -382,13 +382,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 # Should have computed elapsed time from timestamp difference
                 self.assertGreater(cube_timestamp, 0)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_overflow_elapsed_in_milliseconds(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test the overflow fallback counts in milliseconds."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -426,13 +426,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 # the unit every other move of the protocol counts in.
                 self.assertEqual(move_event['cube_timestamp'], 2000.0)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_out_of_domain_face(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test a face out of domain emits nothing and does not raise."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -467,13 +467,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 # coming after this one stay in place.
                 self.assertEqual(self.driver.cube_timestamp, 1000.0)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_out_of_domain_face_leaves_a_gap(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test one undecodable move is treated as a missed one."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         self.driver.serial = 100
@@ -540,13 +540,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
             f'{face2:03b}{angle2:09b}'
         )
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_face_angles_journaled(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test a face angles message is journaled and emits nothing."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         test_data = self.build_frame(
@@ -573,13 +573,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertIn('(1, 2, 300, 5, 45)', logged.output[0])
         self.assertIn('(0, 0, 511, 3, 0)', logged.output[0])
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_face_angles_count_over_capacity(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test a count wider than the notification reads no further."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         test_data = self.build_frame(
@@ -602,13 +602,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertEqual(logged.output[0].count('(1, 1, 1, 1, 1)'), 6)
         self.assertIn('only 6 fit', logged.output[1])
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_account_binding_journaled(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test an account binding answer is journaled and emits nothing."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         test_data = self.build_frame(
@@ -628,13 +628,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertEqual(result, [])
         self.assertIn(str(0x12345678), logged.output[0])
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_disconnect_journals_its_payload(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test the payload of a disconnect is journaled before cutting."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         self.mock_client.disconnect = AsyncMock()
@@ -658,7 +658,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertIn('0xA5', logged.output[0])
         self.mock_client.disconnect.assert_called_once()
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     @patch('term_timer.bluetooth.drivers.gan_gen2.cubies_to_facelets')
     async def test_event_handler_facelets_event(
@@ -666,7 +666,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler facelets event."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
         mock_cubies_to_facelets.return_value = (
@@ -718,7 +718,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 self.assertIn('EP', facelets_event['state'])
                 self.assertIn('EO', facelets_event['state'])
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     @patch('term_timer.bluetooth.drivers.gan_gen2.cubies_to_facelets')
     async def test_event_handler_facelets_leaves_the_counters_alone(
@@ -726,7 +726,7 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test a facelets answer mid session does not rewind the serials."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_cubies_to_facelets.return_value = (
             'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB'
@@ -752,13 +752,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertEqual(self.driver.serial, 100)
         self.assertEqual(self.driver.last_serial, 100)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_hardware_event(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler hardware event."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -806,13 +806,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 self.assertTrue(hw_event['gyroscope_enabled'])
                 self.assertTrue(hw_event['gyroscope_ready'])
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_battery_event(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler battery event."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -843,13 +843,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 self.assertEqual(battery_event['level'], 85)
                 self.assertEqual(battery_event['charging_state'], 1)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_battery_level_capped(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler battery level capped."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -879,13 +879,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 self.assertEqual(battery_event['level'], 100)
                 self.assertEqual(battery_event['charging_state'], 1)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_disconnect_event(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler disconnect event."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -912,14 +912,14 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
                 self.assertEqual(event['event'], 'disconnect')
                 self.mock_client.disconnect.assert_called_once()
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     @patch('term_timer.bluetooth.drivers.base.logger')
     async def test_event_handler_unknown_event(
             self, mock_logger: Mock, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test event handler unknown event."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_timestamp = datetime.now(tz=timezone.utc)  # noqa: UP017
         mock_datetime.now.return_value = mock_timestamp
 
@@ -1088,13 +1088,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
             f'0111{start_serial:08b}{announced:05b}{ records }',
         )
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_evicted_without_gap(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test the nominal move is delivered without asking anything."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         self.driver.serial = 100
@@ -1118,13 +1118,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertEqual(self.driver.last_serial, 101)
         self.mock_client.write_gatt_char.assert_not_called()
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_message_repeating_its_serial(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test a message announcing no new move delivers nothing."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         self.driver.serial = 100
@@ -1144,13 +1144,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertEqual(self.driver.serial, 100)
         self.assertEqual(self.driver.last_serial, 100)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_gap_requests_history(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test a gap wider than the message asks the cube for the rest."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         self.driver.serial = 100
@@ -1187,13 +1187,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertEqual(request[1], 104)  # oldest move carried
         self.assertEqual(request[2], 4)  # 104 is four moves after 100
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_history_recovers_in_order(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test the recovered moves come out in the order of the cube."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         self.driver.serial = 100
@@ -1235,13 +1235,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertEqual(self.driver.last_serial, 110)
         self.assertFalse(self.driver.history_request_pending)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_history_out_of_domain_move(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test an unnamable recovered move is journaled, not injected."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         self.driver.serial = 100
@@ -1267,13 +1267,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertEqual(result, [])
         self.assertEqual(len(self.driver.move_buffer), 1)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_history_not_the_missing_one(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test a recovered move that does not close the hole is dropped."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         self.driver.serial = 100
@@ -1296,13 +1296,13 @@ class TestGanGen2Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR0904
         self.assertEqual(len(self.driver.move_buffer), 1)
         self.assertEqual(self.driver.move_buffer[0]['serial'], 105)
 
-    @patch('term_timer.bluetooth.drivers.base.time.perf_counter_ns')
+    @patch('term_timer.bluetooth.drivers.base.time')
     @patch('term_timer.bluetooth.drivers.base.datetime')
     async def test_event_handler_move_history_count_over_capacity(
             self, mock_datetime: Mock, mock_time: Mock,
     ) -> None:
         """Test a count wider than the notification reads no further."""
-        mock_time.return_value = 123456789
+        mock_time.perf_counter_ns.return_value = 123456789
         mock_datetime.now.return_value = datetime.now(tz=timezone.utc)  # noqa: UP017
 
         self.driver.serial = 100

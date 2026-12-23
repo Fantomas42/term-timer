@@ -81,7 +81,7 @@ class DailyFileHandler(logging.FileHandler):
             self.baseFilename = str(daily_path(self.directory, day))
             if self.stream is not None:
                 self.stream.close()
-                self.stream = None  # type: ignore[assignment]
+                self.stream = None
 
         super().emit(record)
 

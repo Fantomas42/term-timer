@@ -56,7 +56,7 @@ def spell_step(step: StepSummary, overhead: int) -> dict[str, Any]:
     """
     return {
         **step,
-        **{name: str(step[name]) for name in STEP_MOVES},  # type: ignore[literal-required]
+        **{name: str(step[name]) for name in STEP_MOVES},
         'aufs': list(step['aufs']),
         'transition_overhead': overhead,
     }

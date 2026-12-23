@@ -55,7 +55,7 @@ class SolveReporter:
         # Properties from Orienter mixin
         @property
         def cube_orientation_moves(self) -> Algorithm:
-            """Gets the cube orientation moves from the Orienter mixin."""
+            """The cube orientation moves from the Orienter mixin."""
             ...
 
     def start_line(self, cube: 'VCube') -> None:

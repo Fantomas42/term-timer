@@ -740,7 +740,7 @@ class Statistics(StatisticsTools):  # noqa: PLR0904
     @cached_property
     def best(self) -> int:
         """
-        Return the fastest time.
+        The fastest time.
 
         Returns:
             Best time in milliseconds, or 0 if no data.
@@ -753,7 +753,7 @@ class Statistics(StatisticsTools):  # noqa: PLR0904
     @cached_property
     def worst(self) -> int:
         """
-        Return the slowest time.
+        The slowest time.
 
         Returns:
             Worst time in milliseconds, or 0 if no data.
@@ -823,7 +823,7 @@ class Statistics(StatisticsTools):  # noqa: PLR0904
     @cached_property
     def total(self) -> int:
         """
-        Return total number of times in the session.
+        Total number of times in the session.
 
         Returns:
             Count of times.
@@ -1396,7 +1396,7 @@ class DailySummary:  # noqa: PLR0904
     @cached_property
     def longest_streak(self) -> list[date]:
         """
-        Return the longest block of consecutive played days.
+        The longest block of consecutive played days.
 
         The most recent block wins a tie, being the more motivating one.
 
@@ -1415,7 +1415,7 @@ class DailySummary:  # noqa: PLR0904
     @cached_property
     def current_streak(self) -> list[date]:
         """
-        Return the ongoing block of consecutive played days.
+        The ongoing block of consecutive played days.
 
         A streak stays alive while its last day is today or yesterday, so
         that it does not collapse before the daily of the day is played.
@@ -1464,7 +1464,7 @@ class DailySummary:  # noqa: PLR0904
     @cached_property
     def best_day(self) -> tuple[date, int] | None:
         """
-        Return the day of the fastest daily solve.
+        The day of the fastest daily solve.
 
         Returns:
             Date and time of the fastest solve, None without played day.
@@ -1480,7 +1480,7 @@ class DailySummary:  # noqa: PLR0904
     @cached_property
     def worst_day(self) -> tuple[date, int] | None:
         """
-        Return the day holding the slowest of the daily best times.
+        The day holding the slowest of the daily best times.
 
         A day is represented by its best time, as in best_day: ranking on
         the slowest attempt would only expose the worst retry ever made,
@@ -1606,35 +1606,35 @@ class DrillStatistics(Statistics):
 
     @cached_property
     def total_moves(self) -> int:
-        """Return total moves performed across all reps."""
+        """Total moves performed across all reps."""
         return self.qtm * self.total
 
     @cached_property
     def best_tps(self) -> float:
-        """Return the best (highest) TPS across all reps."""
+        """The best (highest) TPS across all reps."""
         return max(self.rep_tps) if self.rep_tps else 0.0
 
     @cached_property
     def worst_tps(self) -> float:
-        """Return the worst (lowest) TPS across all reps."""
+        """The worst (lowest) TPS across all reps."""
         return min(self.rep_tps) if self.rep_tps else 0.0
 
     @cached_property
     def mean_tps(self) -> float:
-        """Return the mean TPS across all reps."""
+        """The mean TPS across all reps."""
         return float(np.mean(self.rep_tps)) if self.rep_tps else 0.0
 
     @cached_property
     def best_fluency(self) -> int:
-        """Return the best (highest) fluency across all reps."""
+        """The best (highest) fluency across all reps."""
         return max(self.rep_fluencies) if self.rep_fluencies else 0
 
     @cached_property
     def worst_fluency(self) -> int:
-        """Return the worst (lowest) fluency across all reps."""
+        """The worst (lowest) fluency across all reps."""
         return min(self.rep_fluencies) if self.rep_fluencies else 0
 
     @cached_property
     def mean_fluency(self) -> int:
-        """Return the mean fluency across all reps."""
+        """The mean fluency across all reps."""
         return int(np.mean(self.rep_fluencies)) if self.rep_fluencies else 0

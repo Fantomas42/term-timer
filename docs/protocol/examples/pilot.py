@@ -131,13 +131,26 @@ class Pilot:
 
         self.read()
 
-    def play(self, *, save: bool) -> None:
+    def go_on(self) -> None:
         """
-        Open a session of one solve, and go through it.
+        Do the next thing, unless it is too late for it.
 
         Raises:
             RefusedError: The daemon refuses for good.
 
+        """
+        try:
+            self.step()
+        except RefusedError as error:
+            # The attempt moved on meanwhile: ``accepts`` says where to
+            if error.code != 'wrong_state':
+                raise
+
+    def play(self, *, save: bool) -> None:
+        """
+        Open a session of one solve, and go through it.
+
+        Refused for good, it ends on the ``RefusedError``.
         """
         self.request('session.open', kind='solve', options={
             'session': 'example',
@@ -148,13 +161,7 @@ class Pilot:
         })
         try:
             while not self.ended:
-                try:
-                    self.step()
-                except RefusedError as error:
-                    # The attempt moved on meanwhile: ``accepts`` says
-                    # where to
-                    if error.code != 'wrong_state':
-                        raise
+                self.go_on()
         except (KeyboardInterrupt, EOFError):
             # Without it the session would wait a minute for its pilot
             print()

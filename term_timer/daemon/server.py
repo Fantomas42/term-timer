@@ -313,38 +313,12 @@ class Daemon:  # noqa: PLR0904
 
         """
         code = CloseCode.BAD_HELLO
-        reason = 'no hello'
         try:
-            async with asyncio.timeout(self.options.hello_delay):
-                hello = Fields(decode(await connection.recv()))
-
-            if hello.data.get('type') != 'hello':
-                pass
-            elif hello.data.get('v') != VERSION:
-                code = CloseCode.BAD_VERSION
-                reason = 'another version'
-            elif not hmac.compare_digest(
-                    hello.text('token', '').encode(
-                        'utf-8', 'surrogatepass',
-                    ),
-                    self.token.encode(),
-            ):
-                code = CloseCode.REFUSED
-                reason = 'wrong token'
-            elif self.stopping.is_set():
-                code = CloseCode.STOPPING
-                reason = 'stopping'
-            else:
-                name = Fields(hello.data.get('client'), 'client').text(
-                    'name', '',
-                )
-                topics = tuple(hello.texts('topics'))
-                self.connections += 1
-                return Client(
-                    connection,
-                    Party(f'c{ self.connections }', name[:100]),
-                    topics, self.options.queue_size,
-                )
+            hello = await self.read_hello(connection)
+            refusal = self.refuse(hello)
+            if refusal is None:
+                return self.admit(connection, hello)
+            code, reason = refusal
         except TimeoutError:
             reason = 'silent'
         except BadRequestError as error:
@@ -354,6 +328,70 @@ class Daemon:  # noqa: PLR0904
         await connection.close(code, reason[:100])
 
         return None
+
+    async def read_hello(self, connection: ServerConnection) -> Fields:
+        """
+        Wait for the first frame of a connection.
+
+        Args:
+            connection: The connection.
+
+        Returns:
+            The fields of the frame.
+
+        """
+        async with asyncio.timeout(self.options.hello_delay):
+            return Fields(decode(await connection.recv()))
+
+    def refuse(self, hello: Fields) -> tuple[CloseCode, str] | None:
+        """
+        Say why a first frame does not open the door.
+
+        Args:
+            hello: The first frame.
+
+        Returns:
+            The code and the reason of the refusal, None to let in.
+
+        """
+        if hello.data.get('type') != 'hello':
+            return CloseCode.BAD_HELLO, 'no hello'
+
+        if hello.data.get('v') != VERSION:
+            return CloseCode.BAD_VERSION, 'another version'
+
+        if not hmac.compare_digest(
+                hello.text('token', '').encode('utf-8', 'surrogatepass'),
+                self.token.encode(),
+        ):
+            return CloseCode.REFUSED, 'wrong token'
+
+        if self.stopping.is_set():
+            return CloseCode.STOPPING, 'stopping'
+
+        return None
+
+    def admit(self, connection: ServerConnection, hello: Fields) -> Client:
+        """
+        Let a client in.
+
+        Args:
+            connection: Its connection.
+            hello: Its first frame.
+
+        Returns:
+            The client.
+
+        """
+        name = Fields(hello.data.get('client'), 'client').text('name', '')
+        topics = tuple(hello.texts('topics'))
+        self.connections += 1
+
+        return Client(
+            connection,
+            Party(f'c{ self.connections }', name[:100]),
+            topics, self.options.queue_size,
+        )
 
     async def welcome(self, connection: ServerConnection) -> None:
         """

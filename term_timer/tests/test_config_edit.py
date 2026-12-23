@@ -99,7 +99,7 @@ class BluetoothSectionTestCase(unittest.IsolatedAsyncioTestCase):
 
     @property
     def saved(self) -> dict[str, Any]:
-        """Get the Bluetooth table the editor would write."""
+        """The Bluetooth table the editor would write."""
         return dict(self.section.get_config_data()['bluetooth'])
 
 
@@ -198,7 +198,7 @@ class TestBluetoothSectionFolding(BluetoothSectionTestCase):
 
     @property
     def titles(self) -> list[str]:
-        """Get the line each card shows while folded."""
+        """The line each card shows while folded."""
         return [
             card.query_one(Collapsible).title
             for card in self.section.cards
@@ -308,7 +308,7 @@ class TestWriteConfigFile(unittest.TestCase):
 
     @property
     def written(self) -> dict[str, Any]:
-        """Get the configuration as it stands on disk."""
+        """The configuration as it stands on disk."""
         return rtoml.load(self.config_file)
 
     def test_sections_are_written(self) -> None:

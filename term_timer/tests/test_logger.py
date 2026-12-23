@@ -531,7 +531,7 @@ class SpawnTestCase(unittest.IsolatedAsyncioTestCase):
 
     @property
     def deaths(self) -> list[logging.LogRecord]:
-        """Get the death reports collected so far."""
+        """The death reports collected so far."""
         return [
             record
             for record in self.collector.records

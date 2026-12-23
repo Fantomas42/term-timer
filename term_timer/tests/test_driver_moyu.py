@@ -209,13 +209,13 @@ class TestMoyuWeilong10Driver(unittest.IsolatedAsyncioTestCase):  # noqa: PLR090
 
         """
         with patch(
-                'term_timer.bluetooth.drivers.base.time.perf_counter_ns',
-                return_value=123456789,
-        ), patch(
+                'term_timer.bluetooth.drivers.base.time',
+        ) as mock_time, patch(
             'term_timer.bluetooth.drivers.base.datetime',
         ) as mock_datetime, patch.object(
             self.driver, 'cypher',
         ) as mock_cypher:
+            mock_time.perf_counter_ns.return_value = 123456789
             mock_datetime.now.return_value = self.timestamp
             mock_cypher.decrypt.return_value = frame
 

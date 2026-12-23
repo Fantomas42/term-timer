@@ -1,7 +1,8 @@
 """Tests for solve."""
-import datetime
 import pickle  # noqa: S403
 import unittest
+from datetime import UTC
+from datetime import datetime
 from typing import TYPE_CHECKING
 from typing import cast
 
@@ -245,11 +246,11 @@ class TestSolveCachedProperties(unittest.TestCase):
         solve = Solve(date, 1012345678, "R U R'")
 
         dt = solve.datetime
-        self.assertIsInstance(dt, datetime.datetime)
-        self.assertEqual(dt.tzinfo, datetime.UTC)
+        self.assertIsInstance(dt, datetime)
+        self.assertEqual(dt.tzinfo, UTC)
         self.assertEqual(
             dt,
-            datetime.datetime(2001, 9, 9, 1, 46, 40, tzinfo=datetime.UTC),
+            datetime(2001, 9, 9, 1, 46, 40, tzinfo=UTC),
         )
 
     def test_datetime_with_recent_date(self) -> None:
@@ -260,7 +261,7 @@ class TestSolveCachedProperties(unittest.TestCase):
         dt = solve.datetime
         self.assertEqual(
             dt,
-            datetime.datetime(2023, 11, 14, 22, 13, 20, tzinfo=datetime.UTC),
+            datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC),
         )
 
     def test_move_times_extraction(self) -> None:
@@ -1116,7 +1117,7 @@ class TestSolveTypeConsistency(unittest.TestCase):
     def test_datetime_is_datetime(self) -> None:
         """Test that datetime is datetime object."""
         solve = Solve(1000000000, 1012345678, "R U R'")
-        self.assertIsInstance(solve.datetime, datetime.datetime)
+        self.assertIsInstance(solve.datetime, datetime)
 
     def test_tps_is_float(self) -> None:
         """Test that tps is float."""

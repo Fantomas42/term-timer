@@ -606,7 +606,7 @@ class Solve:  # noqa: PLR0904
     @cached_property
     def method_analyser(self) -> type[Analyser]:
         """
-        Get the analyser class for the configured solving method.
+        The analyser class for the configured solving method.
 
         Returns:
             Analyser subclass (e.g., CFOPAnalyser) for the method

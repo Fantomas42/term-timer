@@ -68,7 +68,7 @@ class CaseTraining:
     @property
     def best(self) -> int:
         """
-        Return the fastest timing of the case.
+        The fastest timing of the case.
 
         Returns:
             Best timing in milliseconds, DNFs aside, or 0 without timing.
@@ -79,7 +79,7 @@ class CaseTraining:
     @property
     def as_save(self) -> CaseTrainingData:
         """
-        Return dictionary representation for serialization.
+        Dictionary representation for serialization.
 
         Returns:
             Dictionary with last_date, timings, and optional fsrs data.

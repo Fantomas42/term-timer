@@ -947,7 +947,7 @@ class CubeCard(Vertical):
 
     @property
     def card_title(self) -> str:
-        """Get the line naming the folded cube, its fields once typed."""
+        """The line naming the folded cube, its fields once typed."""
         label = self.field_value('label', self.label_name).lower()
 
         if not label:
@@ -963,7 +963,7 @@ class CubeCard(Vertical):
 
     @property
     def label_value(self) -> str:
-        """Get the label naming the cube, empty while it has none."""
+        """The label naming the cube, empty while it has none."""
         return self.field_value('label', self.label_name).lower()
 
     def as_config(self) -> dict[str, Any]:
@@ -1075,7 +1075,7 @@ class BluetoothSection(ConfigSection):
 
     @property
     def cards(self) -> list[CubeCard]:
-        """Get the cube cards currently edited."""
+        """The cube cards currently edited."""
         return list(self.query(CubeCard))
 
     def load_config(self) -> None:

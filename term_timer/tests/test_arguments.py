@@ -1,7 +1,7 @@
 """Tests for arguments."""
 import unittest
 from argparse import Namespace
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import Mock
 from unittest.mock import patch
@@ -32,7 +32,7 @@ from term_timer.config import CubeDevice
 @contextmanager
 def configured_cubes(
         cubes: dict[str, CubeDevice],
-) -> Iterator[None]:
+) -> Generator[None]:
     """
     Pretend the given cubes are the configured ones.
 

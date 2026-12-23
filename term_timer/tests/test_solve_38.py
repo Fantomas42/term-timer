@@ -1,6 +1,7 @@
 """Tests for solve 38."""
-import datetime
 import unittest
+from datetime import datetime
+from datetime import timezone
 
 from term_timer.methods.cfop import CF4OPAnalyser
 from term_timer.solve import Solve
@@ -45,9 +46,9 @@ class TestSolve38(unittest.TestCase):  # noqa: PLR0904
         """Test datetime."""
         self.assertEqual(
             self.solve.datetime,
-            datetime.datetime(
+            datetime(
                 2025, 5, 26, 17, 34, 9,
-                tzinfo=datetime.timezone.utc,  # noqa: UP017
+                tzinfo=timezone.utc,  # noqa: UP017
             ),
         )
 

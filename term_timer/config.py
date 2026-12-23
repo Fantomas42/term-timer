@@ -464,12 +464,12 @@ class CubeDevice:
 
     @property
     def display_name(self) -> str:
-        """Get the most telling name known before the cube answers."""
+        """The most telling name known before the cube answers."""
         return self.name or self.label or self.address
 
     @property
     def scan_addresses(self) -> tuple[str, ...]:
-        """Get the addresses a scan favours, empty to take any cube."""
+        """The addresses a scan favours, empty to take any cube."""
         if not self.prefer_known:
             return ()
 

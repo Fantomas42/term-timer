@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "pip"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    # Leave a range that admits the new version: the floors say what the
+    # code needs, and only the pinned versions follow the releases.
+    versioning-strategy: increase-if-necessary

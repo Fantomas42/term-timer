@@ -8,7 +8,7 @@ import threading
 import time
 import unittest
 from collections.abc import Callable
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -30,7 +30,7 @@ SHORT_DELAY = SLOW_DEVICE / 5
 
 
 @contextmanager
-def fake_device(mock_sd: MagicMock) -> Iterator[SoundPlayer]:
+def fake_device(mock_sd: MagicMock) -> Generator[SoundPlayer]:
     """
     Give a player in audio mode whose audio thread loads a fake device.
 
