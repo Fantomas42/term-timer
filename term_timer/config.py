@@ -63,6 +63,7 @@ xcross-difficulty = "normal"
 xcross-slots = ["FR"]
 
 [display]
+theme = "nuit"
 banner = true
 scramble = true
 reconstruction = true
@@ -269,6 +270,9 @@ DISPLAY_BANNER: bool = (
     DISPLAY_CONFIG.get('banner', True)
     and not env_flag('TERM_TIMER_NO_BANNER')
 )
+
+# Empty for the default theme, an unknown one being told to the user
+DISPLAY_THEME: str = str(DISPLAY_CONFIG.get('theme', ''))
 
 UI_CONFIG = CONFIG.get('ui', {})
 

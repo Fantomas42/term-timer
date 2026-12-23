@@ -15,10 +15,12 @@ from textual.containers import Vertical
 from textual.widgets import Button
 from textual.widgets import Collapsible
 from textual.widgets import Input
+from textual.widgets import Select
 from textual.widgets import TabbedContent
 
 from term_timer.config_edit.app import ConfigEditApp
 from term_timer.config_edit.sections import BluetoothSection
+from term_timer.config_edit.sections import DisplaySection
 from term_timer.config_edit.toolbar import ConfigToolbar
 
 # Ceiling guarding against a section that never finishes loading,
@@ -283,6 +285,47 @@ class TestConfigEditApp(unittest.IsolatedAsyncioTestCase):
             section = app.query_one(BluetoothSection)
 
             self.assertTrue(section.is_on_screen)
+
+
+class TestDisplaySectionTheme(unittest.IsolatedAsyncioTestCase):
+    """Tests for choosing the theme of the terminal."""
+
+    async def edit(self, display: dict[str, Any], choice: str = '') -> Any:  # ruff: ignore[any-type]
+        """
+        Open the editor on a configuration, and choose a theme.
+
+        Returns:
+            The theme the editor would write.
+
+        """
+        app = ConfigEditApp()
+        with patch(
+            'term_timer.config_edit.sections.CONFIG', {'display': display},
+        ):
+            async with app.run_test() as pilot:
+                section = app.query_one(DisplaySection)
+                async with asyncio.timeout(SETTLE_TIMEOUT):
+                    while section.is_loading:
+                        await pilot.pause()
+                if choice:
+                    section.query_one('#theme', Select).value = choice
+                    await pilot.pause()
+                    self.assertTrue(app.has_unsaved_changes)
+
+                return section.get_config_data()['display']['theme']
+
+    async def test_configured(self) -> None:
+        """The theme of the file is the one selected."""
+        self.assertEqual(await self.edit({'theme': 'papier'}), 'papier')
+
+    async def test_chosen(self) -> None:
+        """Another theme can be chosen."""
+        self.assertEqual(await self.edit({}, 'dracula'), 'dracula')
+
+    async def test_missing_or_unknown(self) -> None:
+        """No theme, or one that does not exist, is the default one."""
+        self.assertEqual(await self.edit({}), 'nuit')
+        self.assertEqual(await self.edit({'theme': 'solarized'}), 'nuit')
 
 
 class TestWriteConfigFile(unittest.TestCase):

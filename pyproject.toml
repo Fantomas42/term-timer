@@ -66,6 +66,7 @@ version = {attr = "term_timer.__version__"}
 [tool.setuptools.package-data]
 term_timer = [
     "py.typed",
+    "interface/design/*.toml",
     "methods/masks/*.json",
     "server/design/*.toml",
     "server/templates/**/*.html",

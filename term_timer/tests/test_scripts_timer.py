@@ -1,8 +1,11 @@
 """Tests for the main entry point dispatching the commands."""
+import os
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
+import tempfile
 import unittest
 from argparse import Namespace
+from pathlib import Path
 from unittest.mock import MagicMock
 from unittest.mock import call
 from unittest.mock import patch
@@ -142,3 +145,54 @@ class TestLazyImports(unittest.TestCase):
         )
 
         self.assertEqual(result.stdout.strip(), 'False')
+
+
+class TestTheme(unittest.TestCase):
+    """The entry point tells about a theme that does not exist."""
+
+    @staticmethod
+    def run_scramble(theme: str) -> subprocess.CompletedProcess[str]:
+        """
+        Run a command reading nothing but the configuration.
+
+        Returns:
+            The finished process.
+
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            (home / 'config.toml').write_text(
+                f'[display]\nbanner = false\ntheme = "{ theme }"\n', 'utf-8',
+            )
+            return subprocess.run(
+                [
+                    sys.executable, '-c',
+                    (
+                        'import sys; '
+                        'from term_timer.scripts.timer import main; '
+                        'sys.exit(main())'
+                    ),
+                    'scramble',
+                ],
+                capture_output=True,
+                check=True,
+                text=True,
+                encoding='utf-8',
+                env={
+                    **os.environ,
+                    'TERM_TIMER_HOME': directory,
+                    'PYTHONIOENCODING': 'utf-8',
+                },
+            )
+
+    def test_unknown(self) -> None:
+        """The error output says so, the command going on."""
+        result = self.run_scramble('solarized')
+
+        self.assertIn('Unknown theme "solarized"', result.stderr)
+        self.assertNotIn('solarized', result.stdout)
+        self.assertNotEqual(result.stdout, '')
+
+    def test_known(self) -> None:
+        """Nothing is said of a theme that exists."""
+        self.assertEqual(self.run_scramble('dracula').stderr, '')

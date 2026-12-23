@@ -9,6 +9,8 @@ from term_timer.banner import show_banner
 from term_timer.config import ASYNCIO_DEBUG
 from term_timer.config import DEBUG
 from term_timer.config import DISPLAY_BANNER
+from term_timer.interface.console import error_console
+from term_timer.interface.design.theme import current_theme
 from term_timer.interface.terminal import Terminal
 from term_timer.logger import LOGGING_PATH
 from term_timer.logger import configure_logging
@@ -69,6 +71,9 @@ def main() -> int:
             and not os.getenv('BOTTLE_CHILD')
     ):
         show_banner(BANNER_MODES[command])
+
+    if notice := current_theme().notice:
+        error_console.print(notice, style='caution', markup=False)
 
     try:
         return run_command(command, options)

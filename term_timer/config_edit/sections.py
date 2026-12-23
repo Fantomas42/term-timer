@@ -24,6 +24,8 @@ from term_timer.config import CONFIG
 from term_timer.config import SERIES_AVERAGE_KINDS
 from term_timer.config import SERIES_KINDS
 from term_timer.config import parse_series
+from term_timer.interface.design.theme import find_theme
+from term_timer.interface.design.theme import theme_titles
 from term_timer.stats import StatisticsTools
 
 # A section value, a cube table being the only nested one
@@ -652,7 +654,22 @@ class DisplaySection(ConfigSection):
             Textual widgets for the display configuration section.
 
         """
+        titles = theme_titles()
+
         with Grid():
+            yield Static('Theme', classes='field-label')
+            with Vertical(classes='field-container'):
+                yield Select(
+                    options=[(title, name) for name, title in titles.items()],
+                    id='theme',
+                    allow_blank=False,
+                    value=find_theme(''),
+                )
+                yield Static(
+                    'Colors, to choose after the background of the terminal',
+                    classes='field-help',
+                )
+
             yield Static('Show Banner', classes='field-label')
             with Vertical(classes='field-container'):
                 yield Checkbox(
@@ -720,6 +737,13 @@ class DisplaySection(ConfigSection):
         """Load display configuration."""
         display_config = CONFIG.get('display', {})
 
+        # A theme that does not exist cannot be selected
+        theme = self.query_one('#theme', Select)
+        theme.value = (
+            find_theme(str(display_config.get('theme', '')))
+            or find_theme('')
+        )
+
         banner = self.query_one('#banner', Checkbox)
         banner.value = display_config.get('banner', True)
 
@@ -757,6 +781,7 @@ class DisplaySection(ConfigSection):
             Display configuration with visibility settings for various elements.
 
         """
+        theme = self.query_one('#theme', Select)
         banner = self.query_one('#banner', Checkbox)
         scramble = self.query_one('#scramble', Checkbox)
         reconstruction = self.query_one('#reconstruction', Checkbox)
@@ -769,6 +794,7 @@ class DisplaySection(ConfigSection):
 
         return {
             'display': {
+                'theme': str(theme.value),
                 'banner': banner.value,
                 'scramble': scramble.value,
                 'reconstruction': reconstruction.value,
