@@ -249,11 +249,15 @@ term-timer solve -b       # in another
 
 Term Timer never starts nor needs any of them, and none of them starts the
 daemon. Writing your own is short — a tail of the stream, a recorder, a script
-that announces a new personal best. Everything they need is in
-[PROTOCOL_V2.md][protocol].
+that announces a new personal best. The [guide][guide] gets you there in five
+minutes, with examples that listen, ask questions and run a solve.
+[PROTOCOL_V2.md][protocol] is the contract, and [AGENTS.md][agents] is the page
+to give to your coding agent.
 
 [clients]: https://github.com/Fantomas42/term-timer-clients
-[protocol]: https://github.com/Fantomas42/term-timer-clients/blob/master/PROTOCOL_V2.md
+[guide]: docs/protocol/README.md
+[protocol]: docs/protocol/PROTOCOL_V2.md
+[agents]: docs/protocol/AGENTS.md
 
 ## Examples usage
 
