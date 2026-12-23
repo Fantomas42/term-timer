@@ -21,8 +21,6 @@ from rich.table import Table
 
 from term_timer.annotations import CaseReport
 from term_timer.annotations import CfopReport
-from term_timer.annotations import GraphReport
-from term_timer.annotations import ListingReport
 from term_timer.config import STATS_GRAPH_SERIES
 from term_timer.config import STATS_SOLVE_METRICS
 from term_timer.constants import DAILY_DAYS_LISTED
@@ -30,8 +28,6 @@ from term_timer.constants import DAILY_DNF_SQUARE
 from term_timer.constants import DAILY_ZONE_EDGES
 from term_timer.constants import DAILY_ZONE_SQUARES
 from term_timer.constants import DNF
-from term_timer.constants import GRAPH_CONSOLE_COLORS
-from term_timer.constants import GRAPH_CONSOLE_FALLBACK
 from term_timer.constants import GRAPH_CONSOLE_LIMIT
 from term_timer.constants import MONTH_INITIALS
 from term_timer.constants import PLUS_TWO
@@ -52,7 +48,6 @@ from term_timer.formatter import format_score
 from term_timer.formatter import format_session_name
 from term_timer.formatter import format_summary_row
 from term_timer.formatter import format_term_timer_case_url
-from term_timer.formatter import format_term_timer_session_url
 from term_timer.formatter import format_time
 from term_timer.formatter import local_date
 from term_timer.formatter import sanitize_markup_text
@@ -60,6 +55,9 @@ from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.screens.stats import draw_stats
 from term_timer.interface.screens.stats import plain_stats
+from term_timer.interface.screens.trend import draw_trend
+from term_timer.interface.screens.trend import has_trend
+from term_timer.interface.screens.trend import plain_trend
 from term_timer.printer import print_cube_scrambled
 from term_timer.solve import Solve
 from term_timer.stats import DailySummary
@@ -79,126 +77,6 @@ class StatisticsPrinter:
     A report may come from the daemon: nothing here needs the solves it
     was made of.
     """
-
-    @staticmethod
-    def graph(report: GraphReport, title: str = '') -> None:
-        """
-        Display a terminal-based graph of solve times and trends.
-
-        Plots individual solve times along with their rolling averages
-        (capped to the first two) to visualize performance trends over
-        the session.
-
-        Nothing is drawn below two valid times: a single point carries
-        no trend.
-
-        Args:
-            report: The times and their averages.
-            title: Title of the graph.
-
-        """
-        times = report['times']
-        if sum(1 for time in times if time) < 2:
-            return
-
-        plt.clear_figure()
-
-        # A DNF is a gap in its line
-        plot_times = [time / SECOND if time else None for time in times]
-
-        plt.plot(
-            plot_times,
-            marker='braille',
-            label='Time',
-            color=45,
-        )
-
-        for series in report['series'][:GRAPH_CONSOLE_LIMIT]:
-            values = [
-                value / SECOND if value else None
-                for value in series['values']
-            ]
-            if any(values):
-                token = f'{ series["kind"] }{ series["size"] }'
-                plt.plot(
-                    values,
-                    marker='braille',
-                    label=token.upper(),
-                    color=GRAPH_CONSOLE_COLORS.get(
-                        token, GRAPH_CONSOLE_FALLBACK,
-                    ),
-                )
-
-        plt.title(title or f'Tendencies for { cube_name(report["cube_size"]) }')
-        plt.plot_size(height=25)
-
-        n = len(times)
-        step = max(1, n // 10)
-        xticks = list(range(step, n + 1, step))
-        if n not in xticks:
-            xticks.append(n)
-        plt.xticks(xticks)
-
-        plt.canvas_color('default')
-        plt.axes_color('default')
-        plt.ticks_color((0, 175, 255))
-        plt.ticks_style('bold')
-
-        plt.show()
-
-    @staticmethod
-    def listing(report: ListingReport) -> None:
-        """
-        Display a formatted list of solves to the console.
-
-        Args:
-            report: The solves found.
-
-        """
-        size = report['cube_size']
-        console.print(f'[title]Listing for { cube_name(size) }[/title]')
-
-        if not report['matched']:
-            console.print(
-                'No solves match the specified filters.',
-                style='warning',
-            )
-            return
-
-        max_count = compute_padding(report['total']) + 1
-
-        for solve in report['solves']:
-            index = f'#{ solve["rank"] }'
-            link = format_term_timer_session_url(size, solve['session'])
-
-            header = (
-                f'[localhost][link={ link }{ solve["id"] }/]'
-                f'{ index:{" "}>{max_count}}'
-                '[/link][/localhost]'
-            )
-
-            time_klass = 'result'
-            if solve['final_time'] == report['best']:
-                time_klass = 'success'
-            elif solve['final_time'] == report['worst']:
-                time_klass = 'warning'
-
-            footer = ''
-            if solve['flag']:
-                footer += format_flag(solve['flag'])
-                footer += ' '
-            if solve['comment']:
-                footer += '[comment]*[/comment]'
-
-            console.print(
-                header,
-                f'[{ time_klass }]{ format_time(solve["time"]) }'
-                f'[/{ time_klass }]',
-                f'[date]{ local_date(solve["date"]) }[/date]',
-                f'[consign]{ sanitize_markup_text(solve["scramble"]) }'
-                '[/consign]',
-                footer,
-            )
 
     @staticmethod
     def detail(  # ruff: ignore[complex-structure, too-many-branches, too-many-parameters, too-many-locals, too-many-statements]
@@ -600,18 +478,23 @@ class SolveStatisticsReporter(SolveStatistics):
             partial(plain_stats, title.lower(), report, note),
         )
 
-    def graph(self, title: str = '') -> None:
+    def graph(self, title: str = 'Tendencies') -> None:
         """
         Compute and display the trends of the solves.
+
+        Nothing is said below two solves with a time: this one goes with
+        other figures.
 
         Args:
             title: Title of the graph.
 
         """
-        StatisticsPrinter.graph(
-            self.graph_report(STATS_GRAPH_SERIES[:GRAPH_CONSOLE_LIMIT]),
-            title,
-        )
+        report = self.graph_report(STATS_GRAPH_SERIES[:GRAPH_CONSOLE_LIMIT])
+        if has_trend(report):
+            SCREEN.present(
+                partial(draw_trend, report, title, ''),
+                partial(plain_trend, title.lower(), report, ''),
+            )
 
     def detail(
             self,

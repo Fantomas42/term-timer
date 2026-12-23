@@ -55,16 +55,6 @@ STEP_BAR: Final = 17
 # (in addition to the always-plotted Time curve).
 GRAPH_CONSOLE_LIMIT: Final = 2
 
-# Per-token plotext colors for the console trend graph, with a fallback
-# for tokens without a dedicated color.
-GRAPH_CONSOLE_COLORS: Final = {
-    'ao5': 196,
-    'ao12': 119,
-    'ao100': 244,
-    'ao1000': 231,
-}
-GRAPH_CONSOLE_FALLBACK: Final = 213
-
 WEEK_DAYS: Final = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
 
 MONTH_INITIALS: Final = 'JFMAMJJASOND'

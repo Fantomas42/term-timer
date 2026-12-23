@@ -712,6 +712,11 @@ class TestGraphs(BrickTestCase):
         )
         self.assertEqual(lines[0].plain, '● Time 2.00   ● Ao5')
         self.assertEqual(style_of(lines[0], '● Ao5'), THEME.style('ao5'))
+        lone = trend_graph(
+            THEME, [Series('Time', 'dim', level, '2.00')], 60, rows=4,
+            legend='last values',
+        )
+        self.assertEqual(lone[0].plain, '● Time 2.00   last values')
         dots = {
             style.color for line in lines[2:6] for char, style in cells(line)
             if ord(char) > BRAILLE

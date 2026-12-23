@@ -11,6 +11,7 @@ from typing import Any
 from typing import Final
 from unittest.mock import patch
 
+from cubing_algs.algorithm import Algorithm
 from rich.console import Console
 from rich.style import Style
 from rich.text import Text
@@ -20,6 +21,7 @@ from term_timer.arguments import get_parser
 from term_timer.client.summary import print_session_summary
 from term_timer.client.summary import print_step_summary
 from term_timer.constants import DNF
+from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.formatter import cube_name
 from term_timer.formatter import plural
@@ -27,6 +29,9 @@ from term_timer.interface.design.screen import Screen
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.screens.empty import draw_empty
 from term_timer.interface.screens.empty import plain_empty
+from term_timer.interface.screens.listing import Search
+from term_timer.interface.screens.listing import draw_listing
+from term_timer.interface.screens.listing import plain_listing
 from term_timer.interface.screens.sessions import draw_sessions
 from term_timer.interface.screens.sessions import plain_sessions
 from term_timer.interface.screens.stats import averages
@@ -34,6 +39,8 @@ from term_timer.interface.screens.stats import distance
 from term_timer.interface.screens.stats import draw_stats
 from term_timer.interface.screens.stats import facts
 from term_timer.interface.screens.stats import plain_stats
+from term_timer.interface.screens.trend import draw_trend
+from term_timer.interface.screens.trend import plain_trend
 from term_timer.scripts.commands import tools as tools_module
 from term_timer.solve import Solve
 from term_timer.stats import SolveStatistics
@@ -67,6 +74,17 @@ def make_solves(*seconds: float) -> list[Solve]:
         )
         for rank, time in enumerate(seconds)
     ]
+
+
+def algorithm(moves: str) -> Algorithm:
+    """
+    Read a scramble as it is read from a file.
+
+    Returns:
+        The scramble.
+
+    """
+    return Solve(0, SECOND, moves).scramble
 
 
 def make_session(name: str, **changes: Any) -> SessionReport:  # ruff: ignore[any-type]
@@ -270,6 +288,227 @@ class TestSessionsScreen(ScreenTestCase):
         self.assertIn('%1B%5D52', links.pop())
 
 
+class TestListingScreen(ScreenTestCase):
+    """The solves found."""
+
+    SCRAMBLE = "R2 U' F2 D L2 B2 U R2 F2 D' B2 L' D2 F U' B R' D F2 U2"
+
+    def solves(self) -> list[Solve]:
+        """
+        Make solves of every kind.
+
+        Returns:
+            The best one, a DNF, a +2, the worst one and two others.
+
+        """
+        solves = make_solves(10, 0, 20, 40, 21, 22)
+        solves[2].flag = PLUS_TWO
+        solves[4].comment = '[/bold] [link=x]y[/link]\nand more'
+        for solve in solves:
+            solve.scramble = algorithm(self.SCRAMBLE)
+
+        return solves
+
+    def test_kinds(self) -> None:
+        """Everything is told at every width, the scramble in one piece."""
+        report = SolveStatistics(3, self.solves()).listing_report(0, 'date')
+        search = Search(f'session { LONG_NAME }')
+        drawings = self.draw_all(
+            lambda theme, width: draw_listing(report, search, theme, width),
+        )
+        for width, text in drawings.items():
+            rows = [
+                line.strip('│ ') for line in text.split('\n') if '#' in line
+            ][1:]
+            self.assertEqual([row.split()[:2] for row in rows], [
+                ['#6', '00:22.000'], ['#5', '00:21.000'],
+                ['#4', '00:40.000'], ['#3', '00:20.000'],
+                ['#2', '00:09.000'], ['#1', '00:10.000'],
+            ])
+            for row, sign in zip(
+                    rows, ('', '✎', '▼', '+2', DNF, '▲'), strict=True,
+            ):
+                self.assertIn(sign, row)
+            self.assertIn('2023-11-1' if width >= 100 else '23-11-1', text)
+            self.assertIn('6 solves', text)
+            # Under its row from a width around 90 columns
+            beside = self.SCRAMBLE in rows[0]
+            if width >= 100 or width < 85:
+                self.assertEqual(beside, width >= 100, width)
+            if width >= 62:
+                self.assertEqual(text.count(self.SCRAMBLE), 6, width)
+
+    def test_plain(self) -> None:
+        """A file has the words of the signs, and the comments."""
+        solves = self.solves()
+        solves[3].scramble = algorithm('')
+        report = SolveStatistics(3, solves).listing_report(0, 'date')
+        lines = plain_listing(report, Search('all sessions'))
+        self.assertNotRegex('\n'.join(lines), DRAWN)
+        self.assertEqual(lines[0], '# list, 3x3x3, all sessions, 6 solves')
+
+        rows = [re.split(r'  +', line.strip()) for line in lines[1:]]
+        self.assertEqual({len(row) for row in rows}, {6})
+        self.assertEqual(
+            rows[0], ['#', 'Time', 'Date', 'Flag', 'Scramble', 'Comment'],
+        )
+        self.assertEqual(
+            [row[3] for row in rows[1:]],
+            ['-', '-', 'worst', '+2', DNF, 'best'],
+        )
+        self.assertEqual(rows[2][5], '[/bold] [link=x]y[/link] and more')
+        self.assertEqual(rows[3][4], '-')
+
+    def test_long_scrambles(self) -> None:
+        """One is folded in its column, many go under their rows."""
+        for longer, beside in ((1, True), (3, False)):
+            solves = make_solves(*range(20, 40))
+            for solve in solves:
+                solve.scramble = algorithm(self.SCRAMBLE)
+            for solve in solves[:longer]:
+                solve.scramble = algorithm(
+                    f'{ self.SCRAMBLE } { self.SCRAMBLE }',
+                )
+            report = SolveStatistics(3, solves).listing_report(0, 'date')
+            lines = draw_listing(report, Search(''), THEMES[0], 100)
+            rows = [line.plain for line in lines if '#' in line.plain][1:]
+            self.assertEqual(self.SCRAMBLE in rows[0], beside)
+
+    def test_big_cube(self) -> None:
+        """Four digits, and the scramble of a 7x7x7, whole on any screen."""
+        moves = ['3Rw2', "U'", 'Fw', "3Lw'"] * 25
+        solves = make_solves(*[4000] * 1200)
+        for solve in solves:
+            solve.scramble = algorithm(' '.join(moves))
+        report = SolveStatistics(7, solves).listing_report(2, 'date')
+        drawings = self.draw_all(
+            lambda theme, width: draw_listing(
+                report, Search('all sessions', limit=2), theme, width,
+            ),
+        )
+        for width, text in drawings.items():
+            self.assertIn('#1200', text)
+            self.assertIn('last 2 of 1200', text)
+            self.assertIn('01:06:40.000', text)
+            for move in set(moves):
+                self.assertEqual(
+                    len(re.findall(rf'(?<!\S){ move }(?!\S)', text)),
+                    2 * moves.count(move), width,
+                )
+
+    def test_places(self) -> None:
+        """Neither a lone solve nor a DNF is the best or the worst."""
+        for seconds in ((12,), (0, 0), (0,)):
+            report = SolveStatistics(3, make_solves(*seconds)).listing_report(
+                0, 'date',
+            )
+            lines = draw_listing(report, Search(''), THEMES[0], 100)
+            text = '\n'.join(line.plain for line in lines)
+            self.assertNotRegex(text, '[▲▼]')
+
+    def test_links(self) -> None:
+        """A number leads to its page, and carries no code nor tag."""
+        hostile = 'x] [/bold]\x1bc'
+        solve = make_solves(10)[0]
+        solve.session = hostile
+        solve.scramble = algorithm('R U \x1b]52;c;SGk=')
+        solve.solve_id = 7
+        report = SolveStatistics(3, [solve]).listing_report(0, 'date')
+        lines = draw_listing(report, Search(hostile), THEMES[0], 160)
+        text = '\n'.join(line.plain for line in lines)
+        self.assertNotIn('\x1b', text)
+        self.assertNotIn(
+            '\x1b', '\n'.join(plain_listing(report, Search(hostile))),
+        )
+        links = {
+            span.style.link for line in lines for span in line.spans
+            if isinstance(span.style, Style) and span.style.link
+        }
+        self.assertEqual(links, {solve.link_term_timer})
+        self.assertNotIn('\x1b', links.pop())
+
+
+class TestTrendScreen(ScreenTestCase):
+    """The times and the averages following them."""
+
+    def check(
+            self, *seconds: float,
+    ) -> tuple[dict[int, str], list[str]]:
+        """
+        Draw the trends of solves.
+
+        Returns:
+            The drawings by width, and the plain text.
+
+        """
+        report = SolveStatistics(3, make_solves(*seconds)).graph_report(
+            [('ao', 5), ('ao', 12)],
+        )
+        drawings = self.draw_all(
+            lambda theme, width: draw_trend(
+                report, 'Tendencies', f'session { LONG_NAME }', theme, width,
+            ),
+        )
+        lines = plain_trend('graph', report, f'session { LONG_NAME }')
+        self.assertNotRegex('\n'.join(lines), DRAWN)
+        self.assertEqual(
+            lines[0], f'# graph, 3x3x3, session { LONG_NAME }',
+        )
+        self.assertEqual(lines[1].split(), ['#', 'Time', 'Ao5', 'Ao12'])
+        self.assertEqual(len(lines), len(seconds) + 2)
+
+        return drawings, lines
+
+    def test_many(self) -> None:
+        """The curves, their legend with the last values, and the axis."""
+        drawings, lines = self.check(*(20 + rank % 7 for rank in range(1200)))
+        last = lines[-1].split()
+        for text in drawings.values():
+            for name, value in zip(
+                    ('Time', 'Ao5', 'Ao12'), last[1:], strict=True,
+            ):
+                self.assertIn(f'● { name } { value }', text)
+            for word in ('last values', '1200', '1200 solves', LONG_NAME):
+                self.assertIn(word, text)
+
+    def test_few(self) -> None:
+        """Two times have a trend, their averages being left out."""
+        drawings, lines = self.check(10, 12)
+        self.assertEqual(lines[-1].split(), ['2', '00:12.000', '-', '-'])
+        for text in drawings.values():
+            self.assertIn('● Time 00:12.000', text)
+            self.assertNotIn('Ao5', text)
+
+    def test_no_trend(self) -> None:
+        """One time alone is told to be so, a file having it anyway."""
+        for seconds in ((10,), (10, 0)):
+            drawings, lines = self.check(*seconds)
+            self.assertIn('00:10.000', lines[2])
+            for text in drawings.values():
+                self.assertIn('A trend needs two solves', text)
+
+    def test_dnf(self) -> None:
+        """An average that is a DNF is not one that is missing."""
+        drawings, lines = self.check(10, 11, 12, 13, 14, 0, 0)
+        self.assertEqual(lines[5].split()[1:], ['00:13.000', '-', '-'])
+        self.assertEqual(lines[-1].split()[1:], [DNF, DNF, '-'])
+        for text in drawings.values():
+            self.assertIn(f'● Ao5 { DNF }', text)
+
+    def test_colours(self) -> None:
+        """An average has the colour it has in the statistics."""
+        report = SolveStatistics(
+            3, make_solves(*range(10, 30)),
+        ).graph_report([('ao', 5), ('ao', 7)])
+        legend = draw_trend(report, 'Tendencies', '', THEMES[0], 100)[1]
+        for name, style in (('Ao5', 'ao5'), ('Ao7', 'average')):
+            place = legend.plain.index(name)
+            self.assertIn(THEMES[0].style(style), [
+                span.style for span in legend.spans
+                if span.start <= place < span.end
+            ])
+
+
 class TestEmptyScreen(ScreenTestCase):
     """A history without anything."""
 
@@ -375,7 +614,7 @@ class CommandTestCase(unittest.TestCase):
 
 
 class TestCommands(CommandTestCase):
-    """The commands ``stats`` and ``index``."""
+    """The commands ``stats``, ``list``, ``graph`` and ``index``."""
 
     def test_stats(self) -> None:
         """The times are only asked for when they are drawn."""
@@ -390,6 +629,100 @@ class TestCommands(CommandTestCase):
             self.assertEqual(self.asked, questions)
             self.assertIn('session soir', output)
             self.assertEqual('Last 4' in output, width == 120)
+
+    def save_kinds(self) -> None:
+        """Save solves every filter tells apart."""
+        solves = make_solves(10, 0, 20, 30, 40)
+        solves[0].comment = 'lucky [PLL] skip'
+        solves[2].flag = PLUS_TWO
+        solves[3].device = 'GAN'
+        solves[4].scramble = algorithm('F2 D2 L')
+        save_solves(3, 'soir', solves, self.directory)
+
+    def test_filters(self) -> None:
+        """Each filter is applied, and recalled."""
+        self.save_kinds()
+        for arguments, ranks, words in (
+                (('--with-comments',), '1', ['with a comment']),
+                (('--without-comments',), '5432', ['without comment']),
+                (('--connected',), '4', ['connected']),
+                (('--unconnected',), '5321', ['unconnected']),
+                (('--dnf',), '2', [DNF]),
+                (('--plus-two',), '3', [PLUS_TWO]),
+                (('--no-penalty',), '541', ['no penalty']),
+                (('--search-comment', '[pll]'), '1',
+                 ['comment with "[pll]"']),
+                (('--search-scramble', 'd2 l'), '5',
+                 ['scramble with "d2 l"']),
+                (('--min-time', '30'), '54', ['30 s or more']),
+                (('--max-time', '20.5'), '321', ['20.5 s or less']),
+                (('--no-penalty', '--min-time', '0', '--max-time', '30'),
+                 '41', ['no penalty', '0 s or more', '30 s or less']),
+        ):
+            with self.subTest(arguments=arguments):
+                code, output = self.run_tool('list', *arguments)
+                heading, _, *rows = output.splitlines()
+                self.assertEqual(code, 0)
+                self.assertEqual(
+                    heading,
+                    f'# list, 3x3x3, all sessions, { ", ".join(words) }, '
+                    f'{ len(ranks) } matching of 5',
+                )
+                self.assertEqual(''.join(row.split()[0] for row in rows), ranks)
+
+                code, output = self.run_tool('list', *arguments, width=140)
+                self.assertEqual(code, 0)
+                self.assertIn(
+                    ' · '.join((
+                        f'{ len(ranks) } matching of 5', *words,
+                        'all sessions ─╯',
+                    )),
+                    output,
+                )
+
+    def test_no_match(self) -> None:
+        """The filters are recalled when nothing matches them."""
+        self.save_kinds()
+        for width in (0, 160):
+            code, output = self.run_tool(
+                'list', '--dnf', '--search-comment', '[/x]', '-u', 'soir',
+                width=width,
+            )
+            self.assertEqual(code, 0)
+            self.assertIn(
+                f'No solves match the filters: { DNF }, comment with "[/x]" '
+                '(session soir).', output,
+            )
+
+    def test_counts(self) -> None:
+        """The solves listed are told apart from those found."""
+        self.save_kinds()
+        for arguments, ranks, count in (
+                ((), '54321', '5 solves'),
+                (('2',), '54', 'last 2 of 5'),
+                (('9',), '54321', '5 solves'),
+                (('-2',), '21', 'first 2 of 5'),
+                (('-s', 'time'), '13452', '5 solves by time'),
+                (('2', '-s', 'time'), '13', 'fastest 2 of 5'),
+                (('-2', '-s', 'time'), '52', 'slowest 2 of 5'),
+                (('1', '--unconnected'), '5', 'last 1 of 4 matching'),
+        ):
+            with self.subTest(arguments=arguments):
+                _, output = self.run_tool('list', *arguments)
+                heading, _, *rows = output.splitlines()
+                self.assertTrue(heading.endswith(f', { count }'), heading)
+                self.assertEqual(''.join(row.split()[0] for row in rows), ranks)
+
+    def test_graph(self) -> None:
+        """The trends are drawn on a terminal, and written in a file."""
+        self.save_kinds()
+        code, output = self.run_tool('graph', width=100)
+        self.assertEqual(code, 0)
+        self.assertIn('all sessions · 5 solves', output)
+        code, output = self.run_tool('graph', '-u', 'soir')
+        self.assertEqual(code, 0)
+        self.assertIn('# graph, 3x3x3, session soir\n', output)
+        self.assertEqual(len(output.splitlines()), 7)
 
     def test_names_of_the_file(self) -> None:
         """A name written by ``index`` is one ``-u`` takes."""

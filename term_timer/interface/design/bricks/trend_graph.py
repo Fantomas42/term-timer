@@ -56,9 +56,12 @@ def trend_graph(  # ruff: ignore[too-many-parameters]
         digits: int = 1,
         mean: float | None = None,
         unit: str = '',
+        legend: str = '',
 ) -> list[Text]:
     """
     Draw values against their rank, and a legend for several series.
+
+    A series alone has a legend when it has a note.
 
     Args:
         theme: The theme to take the colours from.
@@ -69,6 +72,7 @@ def trend_graph(  # ruff: ignore[too-many-parameters]
         digits: Decimals of the scale.
         mean: Level of a rule drawn behind the curves.
         unit: Unit of the mean.
+        legend: What the notes of the series are.
 
     Returns:
         The lines, none wider than asked, nothing without a value.
@@ -79,17 +83,17 @@ def trend_graph(  # ruff: ignore[too-many-parameters]
         return []
 
     lines = []
-    if len(series) > 1:
-        lines.extend(flow(
-            [
-                paint(
-                    theme, (hold(f'● { one.name }'), one.colour),
-                    (hold(f' { one.note }') if one.note else '', 'text'),
-                )
-                for one in series
-            ],
-            width,
-        ))
+    if len(series) > 1 or series[0].note:
+        items = [
+            paint(
+                theme, (hold(f'● { one.name }'), one.colour),
+                (hold(f' { one.note }') if one.note else '', 'text'),
+            )
+            for one in series
+        ]
+        if legend:
+            items.append(paint(theme, (hold(legend), 'dim')))
+        lines.extend(flow(items, width))
         lines.append(Text())
     lines.extend(drawn.lines)
 

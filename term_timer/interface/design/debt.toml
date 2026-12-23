@@ -62,9 +62,9 @@ write = 1
 write = 9
 
 ["interface/stats.py"]
-colour = 3
+colour = 2
 import = 2
-write = 55
+write = 52
 
 ["interface/stopwatch.py"]
 write = 3

@@ -63,7 +63,7 @@ class TestConsultation(ProcessTestCase):
 
         second = self.open_terminal('list')
         self.assertEqual(second.leave(), 0)
-        self.assertIn('Listing for 3x3x3', second.text)
+        self.assertIn('3 solves · all sessions', second.text)
         self.assertEqual(self.address.pid, pid)
 
     def test_daemon_killed(self) -> None:

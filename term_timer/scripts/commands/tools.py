@@ -23,7 +23,9 @@ from term_timer.config import STATS_DISTRIBUTION
 from term_timer.config import STATS_GRAPH_SERIES
 from term_timer.config import STATS_SESSION_SERIES
 from term_timer.config import STATS_TRIM
+from term_timer.constants import DNF
 from term_timer.constants import GRAPH_CONSOLE_LIMIT
+from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.formatter import cube_name
 from term_timer.formatter import format_session_name
@@ -32,11 +34,16 @@ from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.doctor import DoctorReporter
 from term_timer.interface.screens.empty import draw_empty
 from term_timer.interface.screens.empty import plain_empty
+from term_timer.interface.screens.listing import Search
+from term_timer.interface.screens.listing import draw_listing
+from term_timer.interface.screens.listing import plain_listing
 from term_timer.interface.screens.sessions import draw_sessions
 from term_timer.interface.screens.sessions import plain_sessions
 from term_timer.interface.screens.stats import LARGE_WIDTH
 from term_timer.interface.screens.stats import draw_stats
 from term_timer.interface.screens.stats import plain_stats
+from term_timer.interface.screens.trend import draw_trend
+from term_timer.interface.screens.trend import plain_trend
 from term_timer.interface.stats import StatisticsPrinter
 from term_timer.interface.terminal import Terminal
 from term_timer.solve import Solve
@@ -104,6 +111,38 @@ def spell_selection(options: Namespace) -> str:
     return note
 
 
+def spell_filters(options: Namespace) -> list[str]:
+    """
+    Tell which solves are looked for.
+
+    Returns:
+        The filters given, a few words each.
+
+    """
+    said = [
+        (options.with_comments, 'with a comment'),
+        (options.without_comments, 'without comment'),
+        (options.connected, 'connected'),
+        (options.unconnected, 'unconnected'),
+        (options.dnf, DNF),
+        (options.plus_two, PLUS_TWO),
+        (options.no_penalty, 'no penalty'),
+        (options.search_comment, f'comment with "{ options.search_comment }"'),
+        (
+            options.search_scramble,
+            f'scramble with "{ options.search_scramble }"',
+        ),
+    ]
+    filters = [words for given, words in said if given]
+    for bound, side in (
+            (options.min_time, 'or more'), (options.max_time, 'or less'),
+    ):
+        if bound is not None:
+            filters.append(f'{ bound:.10g} s { side }')
+
+    return filters
+
+
 def show_nothing(sentence: str, command: str) -> None:
     """Say that there is nothing to show, and what to do about it."""
     SCREEN.present(
@@ -169,7 +208,15 @@ async def show_list(daemon: Consultation, options: Namespace) -> int:
     if not report['total']:
         return nothing_saved(options)
 
-    StatisticsPrinter.listing(cast('ListingReport', report))
+    listing = cast('ListingReport', report)
+    search = Search(
+        spell_selection(options), spell_filters(options),
+        options.sort, options.count,
+    )
+    SCREEN.present(
+        partial(draw_listing, listing, search),
+        partial(plain_listing, listing, search),
+    )
 
     return 0
 
@@ -217,16 +264,21 @@ async def show_graph(daemon: Consultation, options: Namespace) -> int:
         The exit code.
 
     """
-    report = await daemon.ask(
+    answer = await daemon.ask(
         'graph.get',
         **selection(options),
         trim=StatisticsTools.normalize_trim(STATS_TRIM),
         series=spell_series(STATS_GRAPH_SERIES[:GRAPH_CONSOLE_LIMIT]),
     )
-    if not report['total']:
+    if not answer['total']:
         return nothing_saved(options)
 
-    StatisticsPrinter.graph(cast('GraphReport', report))
+    report = cast('GraphReport', answer)
+    note = spell_selection(options)
+    SCREEN.present(
+        partial(draw_trend, report, 'Tendencies', note),
+        partial(plain_trend, 'graph', report, note),
+    )
 
     return 0
 

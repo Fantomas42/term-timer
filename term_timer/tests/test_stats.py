@@ -30,6 +30,7 @@ from term_timer.constants import WEEK_DAYS
 from term_timer.constants import SolveFlag
 from term_timer.fsrs.storage import CaseTraining
 from term_timer.interface.console import theme as console_theme
+from term_timer.interface.design.screen import Screen
 from term_timer.interface.stats import DailySummaryReporter
 from term_timer.interface.stats import DrillStatisticsReporter
 from term_timer.interface.stats import SolveStatisticsReporter
@@ -39,25 +40,12 @@ from term_timer.solve import Solve
 from term_timer.stats import TARGET_ALWAYS
 from term_timer.stats import TARGET_NEVER
 from term_timer.stats import DrillStatistics
-from term_timer.stats import SolveStatistics
 from term_timer.stats import Statistics
 from term_timer.stats import StatisticsTools
 
 if TYPE_CHECKING:
     from term_timer.annotations import CaseReport
     from term_timer.annotations import CfopReport
-
-
-def print_listing(
-        solves: list[Solve],
-        limit: int,
-        sorting: str = 'date',
-        filters: ListingFilters | None = None,
-) -> None:
-    """List solves, the way the command does."""
-    StatisticsPrinter.listing(
-        SolveStatistics(3, solves).listing_report(limit, sorting, filters),
-    )
 
 
 class TestStatisticsTools(unittest.TestCase):
@@ -354,61 +342,6 @@ class TestStatistics(unittest.TestCase):
         self.assertEqual(stats.total_time, 100 * SECOND)
 
 
-class TestSolveStatisticsReporterListing(unittest.TestCase):
-    """Tests for SolveStatisticsReporter listing method."""
-
-    def setUp(self) -> None:
-        """Set up test cases with sample solves."""
-        self.solves = [
-            Solve(1000000000, 1 * SECOND, 'F R U', ''),
-            Solve(3000000000, 1 * SECOND, 'R U F', ''),
-            Solve(5000000000, 1 * SECOND, 'U F R', DNF),
-            Solve(7000000000, 1 * SECOND, 'F U R', '+2'),
-        ]
-
-    @patch('term_timer.interface.console.console.print')
-    def test_print_summary_with_limit(self, mock_console: Mock) -> None:
-        """Test that print_summary respects the limit parameter."""
-        print_listing(self.solves, 2)
-
-        # Should print 2 solves + title
-        self.assertEqual(mock_console.call_count, 3)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_print_summary_limit_larger_than_stack(
-            self, mock_console: Mock,
-    ) -> None:
-        """Test that print_summary handles limits larger than the stack size."""
-        print_listing(self.solves, 10)
-
-        # Should only print 4 solves (the size of our stack) + title
-        self.assertEqual(mock_console.call_count, 5)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_print_summary_format(self, mock_console: Mock) -> None:
-        """Test the formatting of the print_summary output."""
-        print_listing(self.solves, 1)
-
-        # Check the format of the most recent solve
-        call_args = mock_console.call_args[0]
-
-        # The index should be #4 (for the 4th solve)
-        self.assertIn('#4', call_args[0])
-
-        # The time should be formatted; solve #4 is a +2 (final_time 3s),
-        # the worst of the session, so it is highlighted as warning
-        self.assertIn('[warning]00:01.000[/warning]', call_args[1])
-
-        # The date should be included
-        self.assertIn('[date]2191-10-27', call_args[2])
-
-        # The scramble should be included
-        self.assertIn('[consign]F U R[/consign]', call_args[3])
-
-        # The flag should be included
-        self.assertIn('[plus-two]+2[/plus-two]', call_args[4])
-
-
 class TestSolveStatisticsReporterAttemptsListing(unittest.TestCase):
     """Tests for SolveStatisticsReporter attempts_listing method."""
 
@@ -687,35 +620,6 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
             Solve(1600000003, 30 * SECOND, 'F U R', ''),
             Solve(1600000004, 25 * SECOND, 'R F U', ''),
         ]
-
-    def test_listing_advanced_solve_links(self) -> None:
-        """Test listing with advanced solves showing links."""
-        solve = Solve(
-            1672567200, 15 * SECOND, 'F R U', session='soir', solve_id=7,
-        )
-
-        with patch('term_timer.interface.console.console.print') as mock_print:
-            print_listing([solve], 0)
-
-        self.assertIn(
-            f'[link={ solve.link_term_timer }]',
-            mock_print.call_args.args[0],
-        )
-
-    def test_listing_best_worst_time_highlighting(self) -> None:
-        """Test listing highlights best and worst times."""
-        reporter = SolveStatisticsReporter(3, self.solves)
-
-        with patch('term_timer.interface.console.console.print') as mock_print:
-            print_listing(reporter.stack, 0)
-
-            call_args = [str(call) for call in mock_print.call_args_list]
-
-            # Should highlight best and worst times (lines 394-395)
-            success_found = any('success' in call for call in call_args)
-            warning_found = any('warning' in call for call in call_args)
-
-            self.assertTrue(success_found or warning_found)
 
     def test_detail_advanced_solve_full_display(self) -> None:
         """Test detail method with advanced solve showing all features."""
@@ -1127,45 +1031,6 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
                 self.assertEqual(
                     [call.args[0] for call in table.call_args_list], expected,
                 )
-
-    def test_graph_with_ao_data(self) -> None:
-        """Test graph method when ao5 and ao12 can be calculated."""
-        # Create enough solves for ao5 and ao12
-        many_solves = []
-        for i in range(15):
-            solve = Solve(i * 1000000000, (10 + i) * SECOND, 'F R U', '')
-            many_solves.append(solve)
-
-        reporter = SolveStatisticsReporter(3, many_solves)
-
-        with patch('term_timer.interface.stats.plt') as mock_plt:
-            # Mock all plt methods
-            mock_plt.clear_figure = Mock()
-            mock_plt.plot = Mock()
-            mock_plt.title = Mock()
-            mock_plt.plot_size = Mock()
-            mock_plt.canvas_color = Mock()
-            mock_plt.axes_color = Mock()
-            mock_plt.ticks_color = Mock()
-            mock_plt.ticks_style = Mock()
-            mock_plt.show = Mock()
-
-            reporter.graph()
-
-            # Should call plot multiple times for
-            # times, ao5, ao12 (lines 715->723, 724)
-            self.assertTrue(mock_plt.plot.call_count >= 3)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_print_summary_reverse_order(self, mock_console: Mock) -> None:
-        """Test that solves are displayed in reverse order (newest first)."""
-        print_listing(self.solves, 4, 'index')
-
-        # Get all the call arguments
-        call_args_list = mock_console.call_args_list
-
-        # Should have called print for title and solves
-        self.assertTrue(len(call_args_list) > 1)
 
 
 def build_statistics(
@@ -2198,112 +2063,6 @@ class TestMatchesFilters(unittest.TestCase):  # ruff: ignore[too-many-public-met
         )
 
 
-class TestListingWithFilters(unittest.TestCase):
-    """Tests for SolveStatisticsReporter.listing method with filters."""
-
-    def setUp(self) -> None:
-        """Set up test cases with sample solves."""
-        self.solves = [
-            Solve(
-                1000000000, 10 * SECOND, 'F R U', '',
-                comment='Fast solve',
-                device='GAN356 X',
-            ),
-            Solve(2000000000, 15 * SECOND, 'R U F', ''),
-            Solve(3000000000, 20 * SECOND, 'U F R', DNF),
-            Solve(
-                4000000000, 25 * SECOND, 'F U R', '+2',
-                comment='Penalty',
-            ),
-            Solve(5000000000, 12 * SECOND, 'R F U', '', device='GoCube'),
-        ]
-
-    @patch('term_timer.interface.console.console.print')
-    def test_listing_without_filters(self, mock_console: Mock) -> None:
-        """Test listing without filters shows all solves."""
-        print_listing(self.solves, 0, 'index')
-
-        self.assertEqual(mock_console.call_count, 6)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_listing_with_comment_filter(self, mock_console: Mock) -> None:
-        """Test listing with comment filter."""
-        filters = ListingFilters(with_comments=True)
-        print_listing(self.solves, 0, 'index', filters)
-
-        self.assertEqual(mock_console.call_count, 3)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_listing_with_connected_filter(self, mock_console: Mock) -> None:
-        """Test listing with connected filter."""
-        filters = ListingFilters(connected=True)
-        print_listing(self.solves, 0, 'index', filters)
-
-        self.assertEqual(mock_console.call_count, 3)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_listing_with_dnf_filter(self, mock_console: Mock) -> None:
-        """Test listing with DNF filter."""
-        filters = ListingFilters(dnf=True)
-        print_listing(self.solves, 0, 'index', filters)
-
-        self.assertEqual(mock_console.call_count, 2)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_listing_with_no_matches(self, mock_console: Mock) -> None:
-        """Test listing with filters that match no solves."""
-        filters = ListingFilters(search_comment='nonexistent')
-        print_listing(self.solves, 0, 'index', filters)
-
-        mock_console.assert_called()
-        call_args = [str(call) for call in mock_console.call_args_list]
-        warning_found = any(
-            'No solves match' in call for call in call_args
-        )
-        self.assertTrue(warning_found)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_listing_filters_with_limit(self, mock_console: Mock) -> None:
-        """Test listing with filters and limit parameter."""
-        filters = ListingFilters(no_penalty=True)
-        print_listing(self.solves, 1, 'index', filters)
-
-        self.assertEqual(mock_console.call_count, 2)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_listing_filters_with_time_sorting(
-            self, mock_console: Mock) -> None:
-        """Test listing with filters and time sorting."""
-        filters = ListingFilters(no_penalty=True)
-        print_listing(self.solves, 0, 'time', filters)
-
-        self.assertTrue(mock_console.call_count > 1)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_listing_filters_with_combined_filters(
-            self, mock_console: Mock) -> None:
-        """Test listing with multiple combined filters."""
-        filters = ListingFilters(
-            connected=True,
-            no_penalty=True,
-            min_time=11 * SECOND,
-        )
-        print_listing(self.solves, 0, 'index', filters)
-
-        self.assertEqual(mock_console.call_count, 2)
-
-    @patch('term_timer.interface.console.console.print')
-    def test_listing_filters_preserves_original_indices(
-            self, mock_console: Mock) -> None:
-        """Test listing with filters preserves original solve indices."""
-        filters = ListingFilters(dnf=True)
-        print_listing(self.solves, 0, 'index', filters)
-
-        call_args = [str(call) for call in mock_console.call_args_list]
-        index_found = any('#3' in call for call in call_args)
-        self.assertTrue(index_found)
-
-
 class TestSolveStatisticsReporterGraph(unittest.TestCase):
     """Tests for SolveStatisticsReporter graph trend curves."""
 
@@ -2318,66 +2077,57 @@ class TestSolveStatisticsReporterGraph(unittest.TestCase):
             for i in range(12)
         ]
 
-    def test_graph_respects_console_cap(self) -> None:
-        """Only the first two configured average curves are drawn."""
-        stats = SolveStatisticsReporter(3, self.solves)
+    @staticmethod
+    def draw(
+            solves: list[Solve], series: list[tuple[str, int]] | None = None,
+    ) -> str:
+        """
+        Draw the trends of solves on a terminal.
 
-        with patch('term_timer.interface.stats.plt') as mock_plt, \
+        Returns:
+            What is written.
+
+        """
+        output = io.StringIO()
+        screen = Screen(RichConsole(
+            file=output, force_terminal=True, width=100, color_system=None,
+        ))
+        with patch('term_timer.interface.stats.SCREEN', screen), \
                 patch(
                     'term_timer.interface.stats.STATS_GRAPH_SERIES',
-                    [('ao', 5), ('ao', 12), ('mo', 3)],
+                    series or [('ao', 5), ('ao', 12)],
                 ):
-            stats.graph()
+            SolveStatisticsReporter(3, solves).graph('Tendency')
 
-        labels = [
-            call.kwargs.get('label')
-            for call in mock_plt.plot.call_args_list
-        ]
-        self.assertEqual(labels, ['Time', 'AO5', 'AO12'])
+        return output.getvalue()
+
+    def test_graph_respects_console_cap(self) -> None:
+        """Only the first two configured average curves are drawn."""
+        text = self.draw(self.solves, [('ao', 5), ('ao', 12), ('mo', 3)])
+        self.assertIn('Tendency 3x3x3', text)
+        self.assertEqual(
+            re.findall(r'● (\w+) \d\d:', text), ['Time', 'Ao5', 'Ao12'],
+        )
 
     def test_graph_order_follows_configuration(self) -> None:
         """Curves follow the user-provided series order."""
-        stats = SolveStatisticsReporter(3, self.solves)
-
-        with patch('term_timer.interface.stats.plt') as mock_plt, \
-                patch(
-                    'term_timer.interface.stats.STATS_GRAPH_SERIES',
-                    [('ao', 12), ('ao', 5)],
-                ):
-            stats.graph()
-
-        labels = [
-            call.kwargs.get('label')
-            for call in mock_plt.plot.call_args_list
-        ]
-        self.assertEqual(labels, ['Time', 'AO12', 'AO5'])
+        text = self.draw(self.solves, [('ao', 12), ('ao', 5)])
+        self.assertEqual(
+            re.findall(r'● (\w+) \d\d:', text), ['Time', 'Ao12', 'Ao5'],
+        )
 
     def test_graph_skipped_on_single_valid_time(self) -> None:
         """A lone point carries no trend, nothing is drawn."""
-        stats = SolveStatisticsReporter(3, [
+        self.assertEqual(self.draw([
             Solve(1000000000000, 10 * SECOND, 'F R U', ''),
             Solve(2000000000000, 12 * SECOND, 'R U F', DNF),
-        ])
-
-        with patch('term_timer.interface.stats.plt') as mock_plt:
-            stats.graph()
-
-        self.assertFalse(mock_plt.plot.called)
-        self.assertFalse(mock_plt.show.called)
+        ]), '')
 
     def test_graph_drawn_from_two_valid_times(self) -> None:
         """Two valid times are enough to draw the time curve."""
-        stats = SolveStatisticsReporter(3, self.solves[:2])
-
-        with patch('term_timer.interface.stats.plt') as mock_plt:
-            stats.graph()
-
-        mock_plt.show.assert_called_once()
-        labels = [
-            call.kwargs.get('label')
-            for call in mock_plt.plot.call_args_list
-        ]
-        self.assertEqual(labels, ['Time'])
+        self.assertEqual(
+            re.findall(r'● (\w+) \d\d:', self.draw(self.solves[:2])), ['Time'],
+        )
 
 
 class TestDrillStatistics(unittest.TestCase):
@@ -3361,9 +3111,9 @@ class TestSolveStatisticsReporterStoredMarkup(unittest.TestCase):
     HOSTILE = 'a\x1b]52;c;SGk=\x1b\\ [/bold] [link=x]y[/link]'
 
     @staticmethod
-    def render(solve: Solve, *, detail: bool) -> tuple[str, str]:
+    def render(solve: Solve) -> tuple[str, str]:
         """
-        Render the detail or the listing of a single solve.
+        Render the detail of a single solve.
 
         Returns:
             The raw terminal output and its plain text.
@@ -3377,21 +3127,18 @@ class TestSolveStatisticsReporterStoredMarkup(unittest.TestCase):
         reporter = SolveStatisticsReporter(3, [solve])
 
         with patch('term_timer.interface.stats.console', recorder):
-            if detail:
-                reporter.detail(
-                    1, 'CFOP', 'DF',
-                    disable_rotations=False,
-                    show_highlights=False,
-                    show_doctor=False,
-                    show_cube=False,
-                    show_reconstruction=False,
-                    show_tps_graph=False,
-                    show_time_graph=False,
-                    show_fluency_graph=False,
-                    show_recognition_graph=False,
-                )
-            else:
-                print_listing(reporter.stack, 0)
+            reporter.detail(
+                1, 'CFOP', 'DF',
+                disable_rotations=False,
+                show_highlights=False,
+                show_doctor=False,
+                show_cube=False,
+                show_reconstruction=False,
+                show_tps_graph=False,
+                show_time_graph=False,
+                show_fluency_graph=False,
+                show_recognition_graph=False,
+            )
 
         return output.getvalue(), recorder.export_text()
 
@@ -3399,7 +3146,7 @@ class TestSolveStatisticsReporterStoredMarkup(unittest.TestCase):
         """A comment carries no terminal sequence, link or tag."""
         solve = Solve(1700000000, 10 * SECOND, 'R U', '', comment=self.HOSTILE)
 
-        raw, text = self.render(solve, detail=True)
+        raw, text = self.render(solve)
 
         self.assertNotIn('\x1b]52', raw)
         self.assertNotIn('\x1b]8', raw)
@@ -3412,28 +3159,15 @@ class TestSolveStatisticsReporterStoredMarkup(unittest.TestCase):
             1700000000, 10 * SECOND, 'R U', '', session='x[/bold]\x1bc',
         )
 
-        raw, text = self.render(solve, detail=True)
+        raw, text = self.render(solve)
 
         self.assertNotIn('\x1bc', raw)
         self.assertIn('x[/bold]', text)
 
-    def test_listing_session_link(self) -> None:
-        """A session name cannot break out of the link of a solve."""
-        solve = Solve(
-            1700000000, 10 * SECOND, 'R U', '', session='x] [/bold]\x1bc',
-        )
-
-        raw, text = self.render(solve, detail=False)
-
-        self.assertNotIn('\x1bc', raw)
-        self.assertNotIn('[/bold]', text)
-
-    def test_detail_and_listing_scramble(self) -> None:
+    def test_detail_scramble(self) -> None:
         """A scramble keeps no control character the parser let through."""
         solve = Solve(1700000000, 10 * SECOND, 'R U \x1b]52;c;SGk=', '')
 
-        for detail in (True, False):
-            with self.subTest(detail=detail):
-                raw, _text = self.render(solve, detail=detail)
+        raw, _text = self.render(solve)
 
-                self.assertNotIn('\x1b]52', raw)
+        self.assertNotIn('\x1b]52', raw)

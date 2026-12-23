@@ -593,7 +593,9 @@ def draw_trend_graph(theme: TerminalTheme, width: int) -> list[Text]:
     few = [0.92, 0.84, None, 0.99, 0.81, 0.72, 0.79]
 
     return [
-        *trend_graph(theme, series, width, rows=14),
+        *trend_graph(
+            theme, series, width, rows=14, legend='last values',
+        ),
         Text(),
         *trend_graph(
             theme, [Series('Rep times', 'accent', few)], width,
