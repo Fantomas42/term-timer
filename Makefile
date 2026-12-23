@@ -52,13 +52,13 @@ type-check:
 	@echo "✓ Type checking passed!"
 
 test:
-	pytest term_timer -q
+	pytest term_timer -n auto --dist loadfile -q
 
 test-short:
-	pytest term_timer -q --tb=short --no-cov
+	pytest term_timer -n auto --dist loadfile -q --tb=short --no-cov
 
 test-cov:
-	pytest term_timer --cov-report=html --cov-report=term-missing
+	pytest term_timer -n auto --dist loadfile --cov-report=html --cov-report=term-missing
 	@echo ""
 	@echo "Coverage report generated in htmlcov/index.html"
 
