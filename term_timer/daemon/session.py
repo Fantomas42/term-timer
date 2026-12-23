@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import Callable
 from concurrent.futures import Executor
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import NamedTuple
@@ -39,6 +40,9 @@ from term_timer.protocol.frames import STICKY_TOPICS
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import ProtocolError
+
+if TYPE_CHECKING:
+    from term_timer.solve import SolveData
 
 logger = logging.getLogger(__name__)
 
@@ -531,7 +535,7 @@ class HostedSession:  # noqa: PLR0904
             return self.engine.kept(
                 kept.extras,
                 saved=kept.saved,
-                solve=demand.result.as_save(self.date),
+                solve=self.spell(demand.result),
                 details=kept.details,
             )
 
@@ -586,6 +590,19 @@ class HostedSession:  # noqa: PLR0904
     def settle(self, settlement: Settle) -> list[Event]:
         """Write a decision, and tell what it makes of the attempt."""
         raise NotImplementedError
+
+    def spell(self, result: Result) -> 'SolveData | None':
+        """
+        Spell an attempt for its result, the way a file stores a solve.
+
+        Args:
+            result: What the attempt is worth.
+
+        Returns:
+            The solve, None for a kind that has none to show.
+
+        """
+        return result.as_save(self.date)
 
     def stats(self) -> dict[str, Any]:
         """Compute the payload of ``session.stats``."""

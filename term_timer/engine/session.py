@@ -696,6 +696,11 @@ class SessionEngine:  # noqa: PLR0904
         return self.cube is not None and self.cube.is_solved
 
     @property
+    def flag(self) -> 'SolveFlag':
+        """Flag of an attempt stopping now."""
+        return DNF if self.current.cubed and not self.at_goal else ''
+
+    @property
     def deciding(self) -> bool:
         """Tell whether the attempt that stopped waits for a decision."""
         return not self.options.free_play
@@ -1078,7 +1083,7 @@ class SessionEngine:  # noqa: PLR0904
             # A clock going backwards is a check of its own, never a
             # negative time in a session file
             time=max(clock - start, 0),
-            flag=DNF if attempt.cubed and not self.at_goal else '',
+            flag=self.flag,
             scramble=str(attempt.scramble),
             moves=tuple(attempt.moves),
             device=self.device if attempt.cubed else '',

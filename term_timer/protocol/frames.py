@@ -26,6 +26,7 @@ RECORD_TOPIC: Final = 'session.record'
 STATS_TOPIC: Final = 'session.stats'
 SOLVE_TOPIC: Final = 'session.solve'
 TRAIN_TOPIC: Final = 'session.train'
+DRILL_TOPIC: Final = 'session.drill'
 
 STOPPING_TOPIC: Final = 'daemon.stopping'
 RELOADED_TOPIC: Final = 'daemon.reloaded'
@@ -84,6 +85,7 @@ class Kind(StrEnum):
     DAILY = 'daily'
     GHOST = 'ghost'
     TRAIN = 'train'
+    DRILL = 'drill'
 
 
 class ErrorCode(StrEnum):

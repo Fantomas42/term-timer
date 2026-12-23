@@ -1,0 +1,281 @@
+"""Rules of a drill, one algorithm executed over and over."""
+from typing import TYPE_CHECKING
+
+from cubing_algs.algorithm import Algorithm
+from cubing_algs.move import Move
+
+from term_timer.engine.events import CANCEL_TOPIC
+from term_timer.engine.events import Cancel
+from term_timer.engine.events import End
+from term_timer.engine.events import Event
+from term_timer.engine.events import State
+from term_timer.engine.session import READY_STATES
+from term_timer.engine.session import Attempt
+from term_timer.engine.session import SessionEngine
+from term_timer.engine.session import SessionOptions
+
+if TYPE_CHECKING:
+    from term_timer.constants import SolveFlag
+
+
+class DrillProgress:
+    """Moves of a rep, compared to its algorithm."""
+
+    def __init__(self, algorithm: Algorithm) -> None:
+        """
+        Start with nothing executed.
+
+        Args:
+            algorithm: The moves expected, in the frame of the solver.
+
+        """
+        self.algorithm = algorithm
+        self.done = 0
+        # Quarter turns made of a half turn, and their direction
+        self.turned = 0
+        self.direction = 0
+
+    @property
+    def complete(self) -> bool:
+        """Tell whether the algorithm is over."""
+        return self.done == len(self.algorithm)
+
+    @property
+    def expected(self) -> Move:
+        """Move to make next, or to finish."""
+        return self.algorithm[self.done]
+
+    def follow(self, move: Move) -> bool:
+        """
+        Take a move into account.
+
+        A half turn is made in either direction, but not in both: its
+        quarter turns would undo each other.
+
+        Args:
+            move: The move, in the frame of the solver.
+
+        Returns:
+            Whether it is the one expected.
+
+        """
+        expected = self.expected
+        if move.base_move != expected.base_move:
+            return False
+
+        if expected.is_double:
+            direction = 1 if move.quarter_turns > 0 else -1
+            if self.direction not in {0, direction}:
+                return False
+
+            self.direction = direction
+            self.turned += abs(move.quarter_turns)
+            if self.turned < 2:
+                return True
+
+            self.turned = self.direction = 0
+        elif move.quarter_turns != expected.quarter_turns:
+            return False
+
+        self.done += 1
+
+        return True
+
+
+class DrillEngine(SessionEngine):
+    """
+    Rules of a drill session.
+
+    A rep is an attempt without a scramble nor a decision: it is ready
+    as soon as the one before it is over. On a cube every move counts,
+    a rotation as well, and a wrong one ends the session.
+    """
+
+    def __init__(
+            self, options: SessionOptions, algorithm: Algorithm,
+    ) -> None:
+        """
+        Build a session, not opened yet.
+
+        Args:
+            options: What changes the rules.
+            algorithm: The algorithm, in the frame of the solver.
+
+        """
+        super().__init__(options)
+
+        self.algorithm = algorithm
+        self.progress = DrillProgress(algorithm)
+
+    @property
+    def deciding(self) -> bool:
+        """Tell that a rep is never decided of."""
+        return False
+
+    @property
+    def flag(self) -> 'SolveFlag':
+        """Tell that a rep stopped by a key is one all the same."""
+        return ''
+
+    # What comes before the first move
+
+    def begin(self) -> list[Event]:
+        """
+        Prepare a rep, whatever the state of the cube.
+
+        Returns:
+            The event of the rep being ready.
+
+        """
+        self.attempt = Attempt(Algorithm(), cubed=self.cube is not None)
+        self.progress = DrillProgress(self.algorithm)
+
+        return [self.enter(State.SCRAMBLED)]
+
+    def attach(
+            self, client: str, facelets: str, device: str = '',
+    ) -> list[Event]:
+        """
+        Take a cube as the source of the moves, a rep not started too.
+
+        Args:
+            client: Identifier of the client holding the cube.
+            facelets: State the cube is in.
+            device: Name of the cube.
+
+        Returns:
+            The event of the rep being ready on the cube, if it is.
+
+        """
+        waiting = self.state is State.SCRAMBLED
+        events = super().attach(client, facelets, device)
+
+        return self.begin() if waiting else events
+
+    def detach(self) -> list[Event]:
+        """
+        Go on by hand, by decision, a rep not started too.
+
+        Returns:
+            The events of the rep it changed, if any.
+
+        """
+        waiting = self.state is State.SCRAMBLED
+        events = super().detach()
+
+        return self.begin() if waiting else events
+
+    def start(self, client: str, clock: int) -> list[Event]:
+        """
+        Start the inspection when there is one, the rep otherwise.
+
+        Args:
+            client: Identifier of the client whose clock it is.
+            clock: Date of the start.
+
+        Returns:
+            The events of the start.
+
+        """
+        if self.state is State.SCRAMBLED and self.options.countdown:
+            self.require_no_demand()
+            return [self.enter(State.INSPECTING, clock)]
+
+        return super().start(client, clock)
+
+    # What the cube does
+
+    def move(
+            self,
+            move: str,
+            clock: int,
+            *,
+            serial: int | None = None,
+            arrival: int | None = None,
+    ) -> list[Event]:
+        """
+        Follow a move of the cube.
+
+        Args:
+            move: The move, as the cube reports it.
+            clock: Date of the move, on the clock of the source.
+            serial: Counter of the cube, None when it did not say.
+            arrival: Date the host received it at, only ever checked.
+
+        Returns:
+            What the move changed.
+
+        """
+        self.require_no_demand()
+
+        if self.cube is None:
+            return []
+
+        self.cube.follow(move)
+
+        return self.execute(move, clock, serial, arrival)
+
+    def rotation(self, move: str, clock: int) -> list[Event]:
+        """
+        Follow a rotation of the whole cube, a move like another one.
+
+        Args:
+            move: The rotation, found by the source.
+            clock: Date of the rotation, on the clock of the source.
+
+        Returns:
+            What the rotation changed.
+
+        """
+        self.require_no_demand()
+
+        return self.execute(move, clock, None, None)
+
+    def execute(
+            self,
+            move: str,
+            clock: int,
+            serial: int | None,
+            arrival: int | None,
+    ) -> list[Event]:
+        """
+        Compare a move to the one expected.
+
+        Args:
+            move: The move, as the cube reports it.
+            clock: Its date, on the clock of the source.
+            serial: Counter of the cube, None when it did not say.
+            arrival: Date the host received it at.
+
+        Returns:
+            The start of the rep, its stop, or the end of the session.
+
+        """
+        if self.attempt is None or not self.attempt.cubed:
+            return []
+
+        events = self.run(clock) if self.state in READY_STATES else []
+        if self.state is not State.SOLVING:
+            return []
+
+        self.record_move(move, clock, serial, arrival)
+
+        expected = self.progress.expected
+        executed = self.reorient(Algorithm([Move(move)]))[0]
+
+        if not self.progress.follow(executed):
+            return [
+                *events,
+                Event(CANCEL_TOPIC, {
+                    'counter': self.counter,
+                    'reason': Cancel.BAD_MOVE,
+                    'move': str(executed),
+                    'expected': str(expected),
+                }),
+                self.end(End.CLOSED),
+            ]
+
+        if self.progress.complete:
+            events.append(self.finish(clock))
+
+        return events

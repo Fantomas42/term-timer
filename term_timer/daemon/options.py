@@ -150,6 +150,31 @@ class TrainingOptions:
 
 
 @dataclass(frozen=True)
+class DrillOptions:
+    """
+    What a drill repeats, and for how long.
+
+    Attributes:
+        asked: The algorithm, as the client spelled it.
+        algorithm: The same, read.
+        duration: Seconds the session lasts, 0 for no limit.
+
+    """
+
+    asked: str
+    algorithm: Algorithm
+    duration: float = 0
+
+    @property
+    def as_options(self) -> dict[str, Any]:
+        """Spell them the way ``session.info`` carries them."""
+        return {
+            'algorithm': self.asked,
+            **({'duration': self.duration} if self.duration else {}),
+        }
+
+
+@dataclass(frozen=True)
 class Race:
     """
     What the attempts of a race have in common.
@@ -181,6 +206,7 @@ class SessionRequest:
         target: What is raced, as the client named it.
         race: What is raced, once it is found.
         training: What is trained, by a training only.
+        drill: What is repeated, by a drill only.
 
     """
 
@@ -193,6 +219,7 @@ class SessionRequest:
     target: dict[str, Any] = field(default_factory=dict)
     race: Race | None = None
     training: TrainingOptions | None = None
+    drill: DrillOptions | None = None
 
     def racing(self, name: str, race: Race) -> 'SessionRequest':
         """
@@ -215,6 +242,15 @@ class SessionRequest:
     def as_options(self) -> dict[str, Any]:
         """Spell the options the way ``session.info`` carries them."""
         rules, draw = self.rules, self.draw
+
+        if self.drill is not None:
+            return {
+                'solves': rules.solves,
+                'countdown': rules.countdown,
+                'orientation': rules.orientation,
+                **({'routine': True} if self.routine else {}),
+                **self.drill.as_options,
+            }
 
         if self.training is not None:
             return {
@@ -403,6 +439,8 @@ def read_request(
     """
     if kind is Kind.TRAIN:
         return read_training(options, settings)
+    if kind is Kind.DRILL:
+        return read_drill(options, settings)
 
     cube_size = options.integer('cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES)
 
@@ -412,11 +450,6 @@ def read_request(
         raise BadRequestError(msg)
 
     orientation = read_orientation(options, settings)
-
-    countdown = options.number('countdown', settings.countdown)
-    if countdown > MAX_COUNTDOWN:
-        msg = 'countdown is out of bounds'
-        raise BadRequestError(msg)
 
     draw = (
         read_draw(options, cube_size) if kind is Kind.SOLVE
@@ -433,7 +466,7 @@ def read_request(
             cube_size=cube_size,
             free_play=options.flag('free_play'),
             solves=options.integer('solves', 0, 0),
-            countdown=countdown,
+            countdown=read_countdown(options, settings),
             method=method,
             orientation=orientation,
             show_steps=options.flag(
@@ -472,6 +505,29 @@ def read_orientation(options: Fields, settings: 'Settings') -> str:
         raise BadRequestError(msg)
 
     return orientation
+
+
+def read_countdown(options: Fields, settings: 'Settings') -> float:
+    """
+    Read the length of the inspection.
+
+    Args:
+        options: What the client sent.
+        settings: Configuration standing for what it left out.
+
+    Returns:
+        Its seconds, 0 for none.
+
+    Raises:
+        BadRequestError: Nobody inspects a cube for that long.
+
+    """
+    countdown = options.number('countdown', settings.countdown)
+    if countdown > MAX_COUNTDOWN:
+        msg = 'countdown is out of bounds'
+        raise BadRequestError(msg)
+
+    return countdown
 
 
 def read_seed(options: Fields) -> str:
@@ -569,6 +625,49 @@ def read_training(
         kind=Kind.TRAIN,
         routine=options.flag('routine'),
         training=training,
+    )
+
+
+def read_drill(options: Fields, settings: 'Settings') -> SessionRequest:
+    """
+    Read the options of a drill session.
+
+    Args:
+        options: What the client sent.
+        settings: Configuration standing for what it left out.
+
+    Returns:
+        The session to open, nothing of it being written.
+
+    Raises:
+        BadRequestError: There is no algorithm to repeat.
+
+    """
+    asked = options.text('algorithm')
+    try:
+        algorithm = Algorithm.parse_moves(asked)
+    except CubingAlgsError as error:
+        raise BadRequestError(str(error)) from error
+
+    if algorithm.metrics.qtm < 2:
+        msg = f'Invalid algorithm, "{ algorithm }" is too short.'
+        raise BadRequestError(msg)
+
+    return SessionRequest(
+        name='drill',
+        asked='',
+        rules=SessionOptions(
+            solves=options.integer('solves', 0, 0),
+            countdown=read_countdown(options, settings),
+            orientation=read_orientation(options, settings),
+            show_steps=False,
+        ),
+        draw=DrawOptions(),
+        kind=Kind.DRILL,
+        routine=options.flag('routine'),
+        drill=DrillOptions(
+            asked, algorithm, options.number('duration', 0),
+        ),
     )
 
 

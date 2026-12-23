@@ -31,6 +31,7 @@ from term_timer.constants import TT_DIRECTORY
 from term_timer.daemon.calculator import Calculator
 from term_timer.daemon.clients import QUEUE_SIZE
 from term_timer.daemon.clients import Client
+from term_timer.daemon.drill import DrillSession
 from term_timer.daemon.options import Race
 from term_timer.daemon.options import SessionRequest
 from term_timer.daemon.options import daily_scramble
@@ -86,9 +87,6 @@ FLUSH_DELAY: Final = 2.0
 # Python lets a thread work 5ms before giving its turn to another, the
 # whole budget between a move and its event
 SWITCH_INTERVAL: Final = 0.0005
-
-# Kinds hosted otherwise than as a session of solves
-HOSTS: Final = {Kind.TRAIN: TrainingSession}
 
 Handler = Callable[[Client, Fields], Awaitable[dict[str, Any]]]
 
@@ -760,17 +758,7 @@ class Daemon:  # noqa: PLR0904
         # Finding a race takes a while
         self.refuse_to_stay()
 
-        session = HOSTS.get(request.kind, SolvingSession)(
-            uuid4().hex[:8],
-            request,
-            worker=self.worker,
-            publish=self.publish,
-            directory=(
-                self.options.trainings if request.kind is Kind.TRAIN
-                else self.options.solves
-            ),
-            pilot_delay=self.options.pilot_delay,
-        )
+        session = self.host(request)
         self.sessions[session.sid] = session
         try:
             await session.open(client.party)
@@ -779,6 +767,35 @@ class Daemon:  # noqa: PLR0904
             raise
 
         return {'sid': session.sid}
+
+    def host(self, request: SessionRequest) -> HostedSession:
+        """
+        Prepare what hosts a session, according to its kind.
+
+        Args:
+            request: The session to open.
+
+        Returns:
+            The session, not opened yet.
+
+        """
+        sid = uuid4().hex[:8]
+        hosting: dict[str, Any] = {
+            'worker': self.worker,
+            'publish': self.publish,
+            'pilot_delay': self.options.pilot_delay,
+        }
+
+        if request.kind is Kind.DRILL:
+            return DrillSession(sid, request, **hosting)
+        if request.kind is Kind.TRAIN:
+            return TrainingSession(
+                sid, request, directory=self.options.trainings, **hosting,
+            )
+
+        return SolvingSession(
+            sid, request, directory=self.options.solves, **hosting,
+        )
 
     async def find_race(self, request: SessionRequest) -> SessionRequest:
         """
@@ -795,7 +812,7 @@ class Daemon:  # noqa: PLR0904
                 can be raced.
 
         """
-        if request.kind in {Kind.SOLVE, Kind.TRAIN}:
+        if request.kind not in {Kind.DAILY, Kind.GHOST}:
             return request
 
         cube_size = request.rules.cube_size

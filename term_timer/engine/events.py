@@ -56,6 +56,7 @@ class Cancel(StrEnum):
     RETRIED = 'retried'
     SKIPPED = 'skipped'
     MISFIRE = 'misfire'
+    BAD_MOVE = 'bad_move'
     SOURCE_LOST = 'source_lost'
     PILOT_LOST = 'pilot_lost'
     CLOSED = 'closed'
