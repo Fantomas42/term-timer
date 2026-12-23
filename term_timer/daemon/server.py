@@ -383,14 +383,17 @@ class Daemon:  # ruff: ignore[too-many-public-methods]
             The client.
 
         """
-        name = Fields(hello.data.get('client'), 'client').text('name', '')
+        about = Fields(hello.data.get('client'), 'client')
+        name = about.text('name', '')
+        # Only shown: a strange one is no reason to refuse the client
+        version = str(about.data.get('version') or '')
         topics = tuple(hello.texts('topics'))
         self.connections += 1
 
         return Client(
             connection,
             Party(f'c{ self.connections }', name[:100]),
-            topics, self.options.queue_size,
+            topics, self.options.queue_size, version[:100],
         )
 
     async def welcome(self, connection: ServerConnection) -> None:
@@ -1156,11 +1159,12 @@ class Daemon:  # ruff: ignore[too-many-public-methods]
                     'kind': session.request.kind,
                     'name': session.request.name or 'default',
                     'state': str(session.engine.state),
+                    **session.parties,
                 }
                 for session in self.sessions.values()
             ],
             'clients': [
-                client.party._asdict() for client in self.clients.values()
+                client.summary for client in self.clients.values()
                 if not client.gone
             ],
         }

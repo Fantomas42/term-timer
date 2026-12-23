@@ -1,8 +1,6 @@
 """Daemon command: start it, stop it, know how it is."""
 import asyncio
-import time
 from argparse import Namespace
-from typing import Any
 from typing import Final
 
 from term_timer.client.connection import DaemonClient
@@ -11,50 +9,13 @@ from term_timer.client.connection import DaemonUnreachableError
 from term_timer.client.launcher import DaemonLauncher
 from term_timer.client.launcher import LaunchError
 from term_timer.interface.console import console
+from term_timer.interface.daemon import DaemonReporter
+from term_timer.interface.daemon import daemon_line
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import ProtocolError
 
 # The code systemctl gives to a service that is not running
 NOT_RUNNING: Final = 3
-
-
-def print_status(
-        status: dict[str, Any], *, managed: bool, outdated: bool,
-) -> None:
-    """
-    Print how the daemon is.
-
-    Args:
-        status: What it says of itself.
-        managed: Whether systemd runs it.
-        outdated: Whether it runs another code than this command.
-
-    """
-    minutes = int((time.time() - status['started']) // 60)
-    days, hours = minutes // 1440, minutes // 60 % 24
-    age = f'{ days }d { hours }h { minutes % 60 }m'
-
-    console.print(
-        f'🟢 Daemon running for { age }, pid { status["pid"] },',
-        f'version { status["version"] } ({ status["build"] }),',
-        'run by systemd' if managed else 'started by a client',
-        highlight=False,
-    )
-    for session in status['sessions']:
-        console.print(
-            f'   Session { session["name"] } ({ session["kind"] }):',
-            session['state'], highlight=False, markup=False,
-        )
-    for client in status['clients']:
-        console.print(
-            f'   Client { client["cid"] }: { client["name"] }',
-            highlight=False, markup=False,
-        )
-    if outdated:
-        console.print(
-            '😴 It runs an older code: term-timer daemon restart',
-            style='warning',
-        )
 
 
 async def show_status(launcher: DaemonLauncher) -> int:
@@ -72,7 +33,7 @@ async def show_status(launcher: DaemonLauncher) -> int:
     try:
         await client.open()
     except DaemonUnreachableError:
-        console.print('⚪ No daemon is running.')
+        console.print(daemon_line('No daemon is running.', running=False))
         return NOT_RUNNING
 
     status = await client.request('daemon.status')
@@ -82,7 +43,9 @@ async def show_status(launcher: DaemonLauncher) -> int:
     status['clients'] = [
         other for other in status['clients'] if other['cid'] != client.cid
     ]
-    print_status(status, managed=launcher.managed, outdated=outdated)
+    console.print(DaemonReporter(
+        status, managed=launcher.managed, outdated=outdated,
+    ).panel)
 
     return 0
 
@@ -133,18 +96,20 @@ async def run_action(
 
     if action == 'start':
         if await launcher.start():
-            console.print('🟢 Daemon started.')
+            message = 'Daemon started.'
         else:
-            console.print('🟢 The daemon is running already.')
+            message = 'The daemon is running already.'
     elif action == 'stop':
         if await launcher.stop(force=force):
-            console.print('⚪ Daemon stopped.')
+            message = 'Daemon stopped.'
         else:
-            console.print('⚪ No daemon is running.')
+            message = 'No daemon is running.'
     elif await launcher.restart(force=force):
-        console.print('🟢 Daemon restarted.')
+        message = 'Daemon restarted.'
     else:
-        console.print('🟢 No daemon was running, started one.')
+        message = 'No daemon was running, started one.'
+
+    console.print(daemon_line(message, running=action != 'stop'))
 
     return 0
 

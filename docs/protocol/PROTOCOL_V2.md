@@ -533,8 +533,7 @@ to `solving`. A rotation found in the gyroscope counts as a move.
 
 One option is common to every kind: `routine`, a boolean, says that the
 session is the step of a routine. It comes back in `session.info` and
-`session.solve`: whoever counts what was done on purpose, as
-`tt-polaris` does of the daily, leaves those out. The only thing it
+`session.solve`, for whoever tells the two apart. The only thing it
 changes is the `counter` of a `solve`, which starts from 1.
 
 ### Queries
@@ -680,6 +679,13 @@ they changed in between, and the client starts over.
 | `daemon.status` | | `version`, `build`, `pid`, `started`, `sessions`, `clients` |
 | `daemon.reload` | | `changed`: the names of the settings that changed |
 | `daemon.stop` | `force`, `restart` | |
+
+In a status, a session has its `sid`, `kind`, `name` and `state`, and the
+`pilot` and `source` of its `session.info`, null when there is none. A
+client has its `cid`, the `name` and `version` of its `hello`, the date
+it `connected`, in seconds as `started` is, and the `topics` it follows.
+An older daemon tells only the `cid` and the `name` of a client, and
+neither the `pilot` nor the `source` of a session.
 
 `daemon.stop` is refused with `busy` while a session is open, unless
 `force` is true. `restart` only announces what comes next, the program
@@ -905,8 +911,9 @@ instead, whatever the decision was. `session.stats` follows either one
 when the file changed.
 
 A daily therefore reads, for whoever counts them: `src` is `daily`,
-`session` is the day, `flag` is not `DNF`, and `routine` is not true.
-This is the whole of what `tt-polaris` looks at.
+`session` is the day, `flag` is not `DNF`, and `free_play` is not true.
+This is the whole of what `tt-polaris` looks at: the daily of a routine
+counts as any other.
 
 `session.train`, one per trained case kept:
 

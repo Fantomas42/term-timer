@@ -25,6 +25,7 @@ from term_timer.scripts.commands.trainer import trainer
 
 BANNER_MODES = {
     'ghost': 'Ghost',
+    'daemon': 'Daemon',
     'daily': 'Daily',
     'drill': 'Drilling',
     'routine': 'Routine',

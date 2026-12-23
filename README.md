@@ -222,7 +222,7 @@ way. When the session moved since you looked at it, nothing is written and you
 are told so.
 
 ```bash
-term-timer daemon status     # what it runs, and whether its code is current
+term-timer daemon            # who is connected, and whether its code is current
 term-timer daemon restart    # after an update; the commands tell you when to
 term-timer daemon stop
 ```

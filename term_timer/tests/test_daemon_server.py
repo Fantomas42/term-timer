@@ -18,6 +18,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.exceptions import InvalidStatus
 from websockets.typing import Origin
 
+from term_timer import __version__
 from term_timer.client.connection import DaemonClient
 from term_timer.client.connection import DaemonGoneError
 from term_timer.client.connection import DaemonUnreachableError
@@ -29,6 +30,7 @@ from term_timer.daemon.settings import SettingsReader
 from term_timer.in_out import load_solves
 from term_timer.protocol.discovery import read_address
 from term_timer.protocol.frames import ProtocolError
+from term_timer.protocol.frames import encode
 from term_timer.tests.test_engine_replay import DEVICE
 from term_timer.tests.test_engine_replay import FORMER_PATH
 from term_timer.tests.test_engine_replay import ORIGIN
@@ -836,23 +838,53 @@ class TestDaemonCommands(ServerTestCase):
     def test_status(self) -> None:
         """A client knows who is there."""
         async def scenario(daemon: Daemon) -> None:
-            async with self.client() as term:
+            async with self.client('term', 'cube.') as term:
                 sid = (await term.request(
                     'session.open', options={'session': 'soir'},
                 ))['sid']
                 status = await term.request('daemon.status')
 
                 self.assertEqual(status['build'], daemon.build)
+                party = {'cid': term.cid, 'name': 'term'}
                 self.assertEqual(status['sessions'], [{
                     'sid': sid, 'kind': 'solve', 'name': 'soir',
-                    'state': 'scrambling',
+                    'state': 'scrambling', 'pilot': party, 'source': None,
                 }])
-                self.assertEqual(
-                    status['clients'], [{'cid': term.cid, 'name': 'term'}],
+                [client] = status['clients']
+                self.assertGreaterEqual(
+                    client.pop('connected'), status['started'],
                 )
+                self.assertEqual(client, {
+                    **party, 'version': __version__, 'topics': ['cube.'],
+                })
                 self.assertFalse(term.outdated)
                 term.welcome['server']['build'] = 'older'
                 self.assertTrue(term.outdated)
+
+        self.serve(scenario)
+
+    def test_status_of_a_source(self) -> None:
+        """The client holding the cube is told, with its cube."""
+        async def scenario(_daemon: Daemon) -> None:
+            async with self.client() as term:
+                await cubed(term)
+                [session] = (await term.request('daemon.status'))['sessions']
+
+                self.assertEqual(session['source'], {
+                    'cid': term.cid, 'name': 'term', 'device': 'GAN',
+                })
+
+        self.serve(scenario)
+
+    def test_status_of_a_vague_client(self) -> None:
+        """A version that is missing or no text never closes the door."""
+        async def scenario(daemon: Daemon) -> None:
+            for client in ({'name': 'x'}, {'name': 'x', 'version': 3}):
+                with self.subTest(client=client):
+                    self.assertIsNone(await self.knock(encode({
+                        'type': 'hello', 'v': 2, 'token': daemon.token,
+                        'client': client, 'topics': [],
+                    }), daemon))
 
         self.serve(scenario)
 

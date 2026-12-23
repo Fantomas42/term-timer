@@ -664,12 +664,19 @@ class HostedSession:  # ruff: ignore[too-many-public-methods]
             **self.routine,
             **self.details,
             'options': self.request.as_options,
+            **self.parties,
+        }))
+
+    @property
+    def parties(self) -> dict[str, Any]:
+        """Who pilots the session, and who holds its cube."""
+        return {
             'pilot': self.pilot and self.pilot._asdict(),
             'source': self.source and {
                 **self.source._asdict(),
                 'device': self.device.get('name', ''),
             },
-        }))
+        }
 
     @property
     def summary(self) -> dict[str, Any]:

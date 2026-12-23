@@ -129,7 +129,7 @@ class TestProcess(LauncherTestCase):
             code, output = self.daemon(action)
             self.assertEqual(code, 1)
             self.assertIn('--force', output)
-        self.assertIn('default (solve)', self.daemon('status')[1])
+        self.assertRegex(self.daemon('status')[1], r'default +SOLVE')
         self.assertEqual(self.daemon('stop', force=True)[0], 0)
 
     def test_several_clients_at_once(self) -> None:
@@ -300,20 +300,3 @@ class TestLauncher(LauncherTestCase):
             asyncio.run(launcher.start())
         with self.assertRaisesRegex(LaunchError, 'does not answer'):
             asyncio.run(launcher.stop())
-
-    def test_outdated(self) -> None:
-        """A daemon that outlived an update says how to replace it."""
-        output = io.StringIO()
-        with patch(ACTION, Console(file=output, width=200, theme=Theme(theme))):
-            command.print_status(
-                {
-                    'pid': 1, 'version': '2', 'build': 'b', 'started': 0,
-                    'sessions': [],
-                    'clients': [{'cid': 'c1', 'name': '[red]cast'}],
-                },
-                managed=True, outdated=True,
-            )
-
-        self.assertIn('daemon restart', output.getvalue())
-        self.assertIn('run by systemd', output.getvalue())
-        self.assertIn('[red]cast', output.getvalue())

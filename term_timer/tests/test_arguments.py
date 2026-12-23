@@ -791,3 +791,16 @@ class TestGetArguments(unittest.TestCase):
         """Test get arguments with alias."""
         args = get_arguments()
         self.assertEqual(args.command, 'sw')
+
+    def test_daemon_status_by_default(self) -> None:
+        """Without an action, the daemon is asked how it is."""
+        for argv, action in (
+                (['daemon'], 'status'),
+                (['dm'], 'status'),
+                (['daemon', 'stop'], 'stop'),
+        ):
+            with (
+                    self.subTest(argv=argv),
+                    patch('sys.argv', ['term_timer', *argv]),
+            ):
+                self.assertEqual(get_arguments().action, action)

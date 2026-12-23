@@ -1768,10 +1768,13 @@ def daemon_arguments(subparsers: '_SubParsers') -> ArgumentParser:
 
     parser.add_argument(
         'action',
+        nargs='?',
         choices=('start', 'stop', 'restart', 'reload', 'status'),
+        default='status',
         help=(
             'Reload reads the configuration again, '
-            'restart runs the code again.'
+            'restart runs the code again.\n'
+            'Default: status.'
         ),
     )
     parser.add_argument(

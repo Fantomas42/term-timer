@@ -1,6 +1,7 @@
 """The clients of the daemon, each at its own pace."""
 import asyncio
 import logging
+import time
 from collections import OrderedDict
 from collections.abc import Coroutine
 from collections.abc import Hashable
@@ -47,6 +48,7 @@ class Client:
             party: Party,
             topics: tuple[str, ...],
             size: int = QUEUE_SIZE,
+            version: str = '',
     ) -> None:
         """
         Welcome a client.
@@ -56,12 +58,15 @@ class Client:
             party: Its identifier and its name.
             topics: Prefixes of the topics it follows.
             size: Frames it may be late by.
+            version: Its version, empty when it does not say.
 
         """
         self.connection = connection
         self.party = party
         self.topics = topics
         self.size = size
+        self.version = version
+        self.connected = time.time()
 
         self.queue: OrderedDict[Hashable, str] = OrderedDict()
         self.count = 0
@@ -72,6 +77,16 @@ class Client:
         self.sender = spawn(self.send(), f'send-{ party.cid }')
         self.closing: asyncio.Task[None] | None = None
         self.questions: set[asyncio.Task[None]] = set()
+
+    @property
+    def summary(self) -> dict[str, Any]:
+        """What there is to know of the client."""
+        return {
+            **self.party._asdict(),
+            'version': self.version,
+            'connected': self.connected,
+            'topics': list(self.topics),
+        }
 
     def follows(self, topic: str) -> bool:
         """
