@@ -25,6 +25,7 @@ from fsrs import State
 from term_timer.bluetooth.replay import ReplayPayload
 from term_timer.client.connection import DaemonGoneError
 from term_timer.client.cube import CubeSource
+from term_timer.client.request import complete_options
 from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import SolveClient
 from term_timer.constants import DNF
@@ -49,33 +50,6 @@ if TYPE_CHECKING:
     from term_timer.fsrs.storage import CaseTraining
 
 logger = logging.getLogger(__name__)
-
-
-def training_options(options: Namespace) -> Namespace:
-    """
-    Complete the command line of a training as the one of a solve.
-
-    Args:
-        options: The command line.
-
-    Returns:
-        The same, what a training never shows being off.
-
-    """
-    return Namespace(**{
-        'cube': DEFAULT_CUBE_SIZE,
-        'countdown': 0,
-        'method': METHOD.lower(),
-        'show_steps': False,
-        'show_reconstruction': False,
-        'show_highlights': False,
-        'show_doctor': False,
-        'show_time_graph': False,
-        'show_tps_graph': False,
-        'show_fluency_graph': False,
-        'show_recognition_graph': False,
-        **vars(options),
-    })
 
 
 class ReplayedCube(Orienter, CubeSource):
@@ -358,7 +332,8 @@ class TrainClient(SolveClient):
 
         """
         super().__init__(
-            training_options(options), request, replay, cube=cube,
+            complete_options(options, METHOD.lower()), request, replay,
+            cube=cube,
         )
 
         self.screen.rated = (

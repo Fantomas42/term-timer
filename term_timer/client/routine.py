@@ -1,16 +1,17 @@
 """
 A routine: sessions chained in one terminal, on one cube.
 
-Nothing is decided nor written here. A step solved with the daemon is the
-client of its command, and a drill still runs by itself, on the cube
-lent for as long as it lasts.
+Nothing is decided nor written here: a step is the client of its command,
+given the cube of the routine.
 """
 import time
 from typing import TYPE_CHECKING
 
 from term_timer.client.cube import CubeSource
+from term_timer.client.drill import DrillClient
 from term_timer.client.race import DailyClient
 from term_timer.client.race import GhostClient
+from term_timer.client.request import drill_request
 from term_timer.client.request import parse_date
 from term_timer.client.request import race_request
 from term_timer.client.request import session_request
@@ -18,24 +19,18 @@ from term_timer.client.request import training_request
 from term_timer.client.solve import SolveClient
 from term_timer.client.train import TrainClient
 from term_timer.config import CubeDevice
-from term_timer.driller import Driller
 from term_timer.exceptions import SESSION_ERRORS
 from term_timer.exceptions import CubeDisconnectedError
 from term_timer.formatter import format_time
 from term_timer.interface.console import console
 from term_timer.routine import SessionConfig
-from term_timer.routine import build_drill_instance
-from term_timer.routine import run_session
+from term_timer.routine import drill_options
 from term_timer.routine import step_options
 from term_timer.routine import training_options
 from term_timer.wakelock import keep_awake
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-TRAININGS: 'dict[str, Callable[[SessionConfig], Driller]]' = {
-    'drill': build_drill_instance,
-}
 
 
 def build_solve_client(
@@ -135,11 +130,33 @@ def build_train_client(
     )
 
 
+def build_drill_client(
+        session_config: SessionConfig, cube: CubeSource,
+) -> SolveClient:
+    """
+    Build the client of a drill step.
+
+    Args:
+        session_config: The step.
+        cube: The cube of the routine.
+
+    Returns:
+        The client.
+
+    """
+    options = drill_options(session_config)
+
+    return DrillClient(
+        options, {**drill_request(options), 'routine': True}, cube=cube,
+    )
+
+
 CLIENTS: 'dict[str, Callable[[SessionConfig, CubeSource], SolveClient]]' = {
     'solve': build_solve_client,
     'daily': build_daily_client,
     'ghost': build_ghost_client,
     'train': build_train_client,
+    'drill': build_drill_client,
 }
 
 
@@ -233,11 +250,6 @@ class RoutineRunner:
             style='routine',
         )
 
-        if session_type in TRAININGS:
-            await self.train(
-                TRAININGS[session_type](session_config), session_config,
-            )
-            return 0
         if session_type in CLIENTS:
             return await self.solve(
                 CLIENTS[session_type](session_config, self.cube),
@@ -273,37 +285,6 @@ class RoutineRunner:
         self.cubed = self.cube.connected
 
         return code
-
-    async def train(
-            self,
-            instance: Driller,
-            session_config: SessionConfig,
-    ) -> None:
-        """
-        Run a training, the cube being lent to it.
-
-        Args:
-            instance: What trains.
-            session_config: The step.
-
-        """
-        if self.device is not None and not self.cube.sought:
-            self.cubed = await self.cube.connect(
-                self.device, use_gyroscope=self.use_gyroscope,
-            )
-        if self.cube.connected:
-            await self.cube.lend(instance)
-        self.check_cube()
-
-        try:
-            await run_session(
-                instance,
-                session_config.get('count', 0),
-                show_stats=session_config.get('show_stats', False),
-            )
-        finally:
-            if instance.bluetooth_interface:
-                await self.cube.take_back(instance)
 
     def check_cube(self) -> None:
         """

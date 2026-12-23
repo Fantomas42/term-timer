@@ -8,8 +8,6 @@ from term_timer.config import CUBE_ORIENTATION
 from term_timer.config import DISPLAY_CONFIG
 from term_timer.config import TIMER_CONFIG
 from term_timer.config import TRAINER_STEP
-from term_timer.driller import Driller
-from term_timer.interface.stats import DrillStatisticsReporter
 
 
 class SessionConfig(TypedDict, total=False):
@@ -195,18 +193,22 @@ def training_options(session_config: SessionConfig) -> Namespace:
     )
 
 
-def build_drill_instance(session_config: SessionConfig) -> Driller:
+def drill_options(session_config: SessionConfig) -> Namespace:
     """
-    Build a Driller from a routine session config dict.
+    Spell a drill step as its command line would be.
+
+    Args:
+        session_config: The step.
 
     Returns:
-        Configured Driller instance.
+        The options of the command.
 
     """
-    return Driller(
+    return Namespace(
         algorithm=session_config.get('algorithm', ''),
         times=session_config.get('count', 0),
         duration=session_config.get('duration', 0),
+        show_stats=session_config.get('show_stats', False),
         orientation=session_config.get('orientation', CUBE_ORIENTATION),
         countdown=session_config.get(
             'countdown', TIMER_CONFIG.get('countdown', 0),
@@ -215,42 +217,3 @@ def build_drill_instance(session_config: SessionConfig) -> Driller:
             'metronome', TIMER_CONFIG.get('metronome', 0.0),
         ),
     )
-
-
-def show_instance_stats(instance: Driller) -> None:
-    """Display the statistics of a drill once it is over."""
-    if len(instance.rep_times) >= 2:
-        DrillStatisticsReporter(
-            instance.rep_times,
-            instance.rep_tps,
-            instance.rep_fluencies,
-            qtm=instance.algorithm.metrics.qtm,
-        ).print_summary()
-
-
-async def run_session(
-        instance: Driller,
-        count: int,
-        *,
-        show_stats: bool = False,
-) -> None:
-    """
-    Run start() in a loop until count is reached or user quits a step.
-
-    Errors propagate: the runner holds no policy of its own, the caller
-    chaining the sessions decides what a failing one costs.
-    """
-    solves_done = 0
-
-    while 42:
-        done = await instance.start()
-
-        if done:
-            solves_done += 1
-            if count and solves_done >= count:
-                break
-        else:
-            break
-
-    if show_stats:
-        show_instance_stats(instance)

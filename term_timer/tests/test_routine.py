@@ -1,5 +1,4 @@
 """Tests for the routine command, and for what chains its steps."""
-import asyncio
 import json
 import unittest
 from argparse import Namespace
@@ -13,20 +12,20 @@ from typing import Any
 from typing import cast
 from unittest import mock
 
-from cubing_algs.exceptions import InvalidMoveError
 from rich.console import Console
 
 from term_timer.client import routine as runner_mod
 from term_timer.client.cube import CubeSource
+from term_timer.client.drill import DrillClient
 from term_timer.client.race import DailyClient
 from term_timer.client.race import GhostClient
 from term_timer.client.routine import build_daily_client
+from term_timer.client.routine import build_drill_client
 from term_timer.client.routine import build_ghost_client
 from term_timer.client.routine import build_solve_client
 from term_timer.client.routine import build_train_client
 from term_timer.client.train import TrainClient
 from term_timer.config import CubeDevice
-from term_timer.exceptions import CubeDisconnectedError
 from term_timer.routine import SessionConfig
 from term_timer.routine import display_flag
 from term_timer.routine import step_options
@@ -74,40 +73,9 @@ class CubeDouble:
 
         return self.there
 
-    async def lend(self, trainer: 'TrainingDouble') -> None:
-        """Give it to a training."""
-        self.done.append('lend')
-        if self.connected:
-            trainer.bluetooth_interface = object()
-
-    async def take_back(self, trainer: 'TrainingDouble') -> None:
-        """Get it back, unless the training lost it."""
-        self.done.append('take back')
-        self.connected = not trainer.loses_cube
-
     async def leave(self) -> None:
         """Let it go."""
         self.done.append('leave')
-
-
-class TrainingDouble:
-    """A training that is over at once."""
-
-    def __init__(
-            self, *, failure: Exception | None = None,
-            loses_cube: bool = False,
-    ) -> None:
-        """
-        Prepare a training.
-
-        Args:
-            failure: What it raises.
-            loses_cube: Whether the cube is gone after it.
-
-        """
-        self.failure = failure
-        self.loses_cube = loses_cube
-        self.bluetooth_interface: object | None = None
 
 
 class ClientDouble:
@@ -319,38 +287,17 @@ def routine_doubles(
             return ClientDouble(cube, **outcomes.get(kind, {}))
         return build
 
-    def training(kind: str) -> Callable[..., TrainingDouble]:
-        def build(_config: SessionConfig) -> TrainingDouble:
-            run.steps.append(kind)
-            outcome = dict(outcomes.get(kind, {}))
-            if (error := outcome.pop('refusal', None)):
-                raise error
-            return TrainingDouble(**outcome)
-        return build
-
-    async def train(
-            instance: TrainingDouble, count: int, *, show_stats: bool,
-    ) -> None:
-        await asyncio.sleep(0)
-        run.steps.append(f'x{ count }{ " stats" if show_stats else "" }')
-        if instance.failure is not None:
-            raise instance.failure
-
     with (
             mock.patch.object(
                 runner_mod, 'CubeSource', return_value=run.cube,
             ),
             mock.patch.object(runner_mod, 'keep_awake', run.wake_lock),
-            mock.patch.object(runner_mod, 'run_session', train),
             mock.patch.object(runner_mod, 'console', run.console),
             mock.patch(
                 'term_timer.scripts.commands.routine.console', run.console,
             ),
             mock.patch.dict(runner_mod.CLIENTS, {
                 kind: client(kind) for kind in runner_mod.CLIENTS
-            }),
-            mock.patch.dict(runner_mod.TRAININGS, {
-                kind: training(kind) for kind in runner_mod.TRAININGS
             }),
     ):
         yield run
@@ -449,29 +396,18 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
     """The steps, and the cube going from one to the next."""
 
     async def test_one_connection(self) -> None:
-        """The cube is looked for once, lent, and released at the end."""
+        """The cube is looked for once, and released at the end."""
         run = await run_routine(
             'solve', 'daily', 'train', 'ghost', 'drill', use_gyroscope=False,
         )
 
         self.assertEqual(run.code, 0)
         self.assertEqual(run.steps, [
-            'solve', 'daily', 'train', 'ghost', 'drill', 'x2 stats',
+            'solve', 'daily', 'train', 'ghost', 'drill',
         ])
-        self.assertEqual(run.cube.done, [
-            'connect weilong', 'lend', 'take back', 'leave',
-        ])
+        self.assertEqual(run.cube.done, ['connect weilong', 'leave'])
         self.assertIs(run.cube.gyroscope, False)  # noqa: FBT003
         run.wake_lock.return_value.__exit__.assert_called_once()
-
-    async def test_drill_first(self) -> None:
-        """A routine beginning with a drill connects as well."""
-        run = await run_routine('drill', 'solve')
-
-        self.assertEqual(
-            run.cube.done,
-            ['connect weilong', 'lend', 'take back', 'leave'],
-        )
 
     async def test_no_cube(self) -> None:
         """Without a cube, or without finding it, all goes by hand."""
@@ -485,18 +421,10 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
 
     async def test_cube_lost(self) -> None:
         """A routine whose cube is gone does not go on without it."""
-        for kind, outcome in (
-                ('solve', {'waiting': True}),
-                ('train', {'waiting': True}),
-                ('drill', {'loses_cube': True}),
-                (
-                    'drill',
-                    {'failure': CubeDisconnectedError('Cube disconnected')},
-                ),
-        ):
-            with self.subTest(kind, outcome=outcome):
+        for kind in ('solve', 'train', 'drill'):
+            with self.subTest(kind):
                 run = await run_routine(
-                    kind, 'daily', outcomes={kind: outcome},
+                    kind, 'daily', outcomes={kind: {'waiting': True}},
                 )
                 self.assertEqual(run.code, 1)
                 self.assertNotIn('daily', run.steps)
@@ -513,15 +441,10 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
 
     async def test_step_refused(self) -> None:
         """A step that cannot be run ends the routine."""
-        for kind, outcome in (
-                ('ghost', {'code': 1}),
-                ('train', {'code': 1}),
-                ('drill', {'refusal': InvalidMoveError('Q is no move')}),
-                ('drill', {'failure': InvalidMoveError('Q is no move')}),
-        ):
+        for kind in ('ghost', 'train', 'drill'):
             with self.subTest(kind):
                 run = await run_routine(
-                    kind, 'daily', outcomes={kind: outcome},
+                    kind, 'daily', outcomes={kind: {'code': 1}},
                 )
                 self.assertEqual(run.code, 1)
                 self.assertNotIn('daily', run.steps)
@@ -583,6 +506,22 @@ class TestStepClients(unittest.TestCase):
                 ('step', 'pll'), ('solves', 4), ('state', ['review']),
                 ('new_cases', 2), ('cases', []), ('oldest', 0),
                 ('routine', True),
+        ):
+            self.assertEqual(client.request[name], value, name)
+
+    def test_drill(self) -> None:
+        """A drill step says what its command line would."""
+        client = build_drill_client({
+            'algorithm': 'R U', 'count': 6, 'duration': 30, 'countdown': 3,
+            'metronome': 1.5, 'show_stats': True,
+        }, self.cube)
+        self.assertIsInstance(client, DrillClient)
+        self.assertTrue(client.chained)
+        self.assertTrue(client.options.show_stats)
+        self.assertEqual(client.options.metronome, 1.5)
+        for name, value in (
+                ('algorithm', 'R U'), ('solves', 6), ('duration', 30),
+                ('countdown', 3), ('routine', True),
         ):
             self.assertEqual(client.request[name], value, name)
 

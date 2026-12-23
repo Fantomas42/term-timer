@@ -1,8 +1,8 @@
 """
 Tests for ``routine``, with real processes in a real terminal.
 
-A routine goes from a client of the daemon to a training running by
-itself, and back, on one cube connected once.
+A routine goes from a client of the daemon to the next one, on one cube
+connected once.
 """
 import json
 import os
@@ -32,7 +32,9 @@ SOLVE: Final = {'type': 'solve', 'scramble': SCRAMBLE, 'count': 1}
 
 DAILY: Final = {'type': 'daily', 'date': DAY, 'count': 1}
 
-DRILL: Final = {'type': 'drill', 'algorithm': SEXY, 'count': 1}
+DRILL: Final = {
+    'type': 'drill', 'algorithm': SEXY, 'count': 1, 'orientation': 'UF',
+}
 
 
 class RoutineTestCase(SolveTestCase):
@@ -213,17 +215,6 @@ class TestLosses(RoutineTestCase):
                 else:
                     terminal.wait('Cube disconnected, ending the session.')
                 self.end(terminal, code)
-
-    def test_cube_lost_in_a_drill(self) -> None:
-        """A training without its cube ends the routine, as it did."""
-        terminal = self.routine(DRILL, DAILY, cubed=True)
-        terminal.wait('Routine 1/2: Drill')
-        terminal.wait('initialized successfully')
-        time.sleep(0.3)
-        self.cube.lose()
-        terminal.wait('Cube disconnected')
-        self.end(terminal, 1)
-        self.assertNotIn('2/2', terminal.text)
 
     def test_interrupted(self) -> None:
         """A Ctrl+C ends the routine, not the step only."""

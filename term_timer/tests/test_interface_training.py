@@ -10,8 +10,8 @@ from fsrs import Rating
 from fsrs import State
 from rich.console import Console as RichConsole
 
+from term_timer.client.request import complete_options
 from term_timer.client.train import TrainScreen
-from term_timer.client.train import training_options
 from term_timer.constants import TREND_MIN_TIMINGS
 from term_timer.fsrs.rating import RatingBreakdown
 from term_timer.fsrs.scheduler import FSRSScheduler
@@ -43,7 +43,7 @@ def make_screen(**options: Any) -> TrainScreen:  # noqa: ANN401
     line = step_options({'show_cube': False, 'orientation': 'DF'})
     vars(line).update(options)
 
-    return TrainScreen(training_options(line))
+    return TrainScreen(complete_options(line, 'cfop'))
 
 
 def trend_of(timings: list[int]) -> str:

@@ -10,7 +10,6 @@ import unittest
 from typing import Any
 from unittest.mock import patch
 
-from term_timer.driller import Driller
 from term_timer.interface.state import State
 from term_timer.publisher import DRILL_TOPIC
 from term_timer.publisher import RECORD_TOPIC
@@ -173,63 +172,6 @@ class IdleStateTestCase(unittest.TestCase):
         state.set_state('init')
 
         self.assertEqual(state.state, 'init')
-
-
-class DrillTestCase(unittest.TestCase):
-    """The reps of a drill, the only trace a drill leaves."""
-
-    def setUp(self) -> None:
-        """Patch the singleton the driller publishes through."""
-        self.publisher = RecordingPublisher.patched_into(
-            self, 'term_timer.driller',
-        )
-
-    @staticmethod
-    def build_driller() -> Driller:
-        """
-        Build a driller with one rep already timed.
-
-        Returns:
-            The driller, its piles filled as a finished rep leaves them.
-
-        """
-        driller = Driller(
-            algorithm="R U R' U'",
-            times=0,
-            duration=0,
-            orientation='UF',
-            countdown=0,
-            metronome=0,
-        )
-        driller.rep_times.append(1_200_000_000)
-        driller.rep_tps.append(5.0)
-        driller.rep_fluencies.append(80)
-        return driller
-
-    def test_a_rep_is_published(self) -> None:
-        """What the rep line prints is what the stream says."""
-        driller = self.build_driller()
-        driller.counter = 3
-
-        driller.publish_rep()
-
-        data = self.publisher.only(DRILL_TOPIC)
-
-        self.assertEqual(data['algorithm'], "R U R' U'")
-        self.assertEqual(data['htm'], 4)
-        self.assertEqual(data['time'], 1_200_000_000)
-        self.assertEqual(data['tps'], 5.0)
-        self.assertEqual(data['fluency'], 80)
-        self.assertEqual(data['counter'], 3)
-
-    def test_a_silent_session_publishes_nothing(self) -> None:
-        """Nobody listening means a drill running exactly the same."""
-        self.publisher.active = False
-        driller = self.build_driller()
-
-        driller.publish_rep()
-
-        self.assertEqual(self.publisher.messages, [])
 
 
 class SessionTopicsTestCase(unittest.TestCase):

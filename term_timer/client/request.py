@@ -11,6 +11,36 @@ from term_timer.config import TRAINER_FSRS
 from term_timer.config import TRAINER_FSRS_RATING
 
 
+def complete_options(options: Namespace, method: str) -> Namespace:
+    """
+    Complete the command line of a training as the one of a solve.
+
+    Args:
+        options: The command line of a training or of a drill.
+        method: Method of its steps.
+
+    Returns:
+        The same, what it never shows being off.
+
+    """
+    return Namespace(**{
+        'cube': DEFAULT_CUBE_SIZE,
+        'countdown': 0,
+        'free_play': False,
+        'method': method,
+        'show_cube': False,
+        'show_steps': False,
+        'show_reconstruction': False,
+        'show_highlights': False,
+        'show_doctor': False,
+        'show_time_graph': False,
+        'show_tps_graph': False,
+        'show_fluency_graph': False,
+        'show_recognition_graph': False,
+        **vars(options),
+    })
+
+
 def parse_date(raw: str) -> date:
     """
     Parse a YYYY-MM-DD string into a date, defaulting to today.
@@ -111,6 +141,28 @@ def training_request(options: Namespace) -> dict[str, Any]:
         'fsrs': TRAINER_FSRS,
         'rating': 'manual' if TRAINER_FSRS_RATING == 'manual' else 'auto',
         **cases_request(options),
+    }
+
+
+def drill_request(options: Namespace) -> dict[str, Any]:
+    """
+    Spell the command line of a drill the way the daemon takes it.
+
+    Args:
+        options: The command line.
+
+    Returns:
+        The options of the session.
+
+    """
+    return {
+        'cube_size': DEFAULT_CUBE_SIZE,
+        'free_play': False,
+        'solves': options.times,
+        'countdown': options.countdown,
+        'orientation': options.orientation,
+        'algorithm': options.algorithm,
+        'duration': options.duration,
     }
 
 
