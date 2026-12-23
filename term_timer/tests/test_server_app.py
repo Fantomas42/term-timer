@@ -8,11 +8,9 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 from bottle import Bottle
-from bottle import HTTPError
 from cubing_algs.algorithm import Algorithm
 
 from term_timer.constants import SECOND
-from term_timer.constants import SOLVES_DIRECTORY
 from term_timer.server.app import RichHandler
 from term_timer.server.app import Server
 from term_timer.server.filters import BLOCK_REGEX
@@ -21,9 +19,7 @@ from term_timer.server.views import Error404View
 from term_timer.server.views import Error500View
 from term_timer.server.views import SessionDetailView
 from term_timer.server.views import SessionListView
-from term_timer.server.views import SolveDeleteView
 from term_timer.server.views import SolveDetailView
-from term_timer.server.views import SolveUpdateFlagView
 from term_timer.server.views.base import View
 from term_timer.server.views.solves import SolveLocation
 from term_timer.solve import Solve
@@ -586,94 +582,6 @@ class TestSolveDetailView(unittest.TestCase):
 
         # Should have the replay timings, without their moves
         self.assertEqual(context['replay']['timing'], [(0, 1000), (1000, 2000)])
-
-
-class TestSolveUpdateFlagView(unittest.TestCase):
-    """Tests for SolveUpdateFlagView class."""
-
-    @patch('term_timer.server.views.solves.redirect')
-    @patch('term_timer.server.views.solves.save_solves')
-    @patch('term_timer.server.views.solves.load_all_solves')
-    def test_solve_update_view_invalid_id(
-            self, mock_load_solves: Mock, _mock_save_solves: Mock,
-            _mock_redirect: Mock) -> None:
-        """Test solve update view invalid id."""
-        mock_load_solves.return_value = []
-
-        with self.assertRaises(HTTPError):  # abort() raises HTTPError
-            SolveUpdateFlagView(3, 'session', 1, 'DNF')
-
-    @patch('term_timer.server.views.solves.redirect')
-    @patch('term_timer.server.views.solves.save_solves')
-    @patch('term_timer.server.views.solves.load_all_solves')
-    def test_solve_update_view_success(
-            self, mock_load_solves: Mock, mock_save_solves: Mock,
-            _mock_redirect: Mock) -> None:
-        """Test solve update view success."""
-        mock_solve = Mock()
-        mock_solve.advanced = False
-        mock_load_solves.return_value = [mock_solve]
-
-        with contextlib.suppress(HTTPError):
-            SolveUpdateFlagView(3, 'session', 1, 'DNF')
-
-        self.assertEqual(mock_solve.flag, 'DNF')
-        mock_save_solves.assert_called_once_with(
-            3, 'session', [mock_solve], SOLVES_DIRECTORY,
-        )
-
-    @patch('term_timer.server.views.solves.redirect')
-    @patch('term_timer.server.views.solves.save_solves')
-    @patch('term_timer.server.views.solves.load_all_solves')
-    def test_solve_update_view_advanced_forbidden(
-            self, mock_load_solves: Mock, mock_save_solves: Mock,
-            _mock_redirect: Mock) -> None:
-        """Test flag update is forbidden on an advanced solve."""
-        mock_solve = Mock()
-        mock_solve.advanced = True
-        mock_load_solves.return_value = [mock_solve]
-
-        with self.assertRaises(HTTPError):  # abort() raises HTTPError
-            SolveUpdateFlagView(3, 'session', 1, 'DNF')
-
-        mock_save_solves.assert_not_called()
-
-
-class TestSolveDeleteView(unittest.TestCase):
-    """Tests for SolveDeleteView class."""
-
-    @patch('term_timer.server.views.solves.redirect')
-    @patch('term_timer.server.views.solves.save_solves')
-    @patch('term_timer.server.views.solves.load_all_solves')
-    def test_solve_delete_view_invalid_id(
-            self, mock_load_solves: Mock, _mock_save_solves: Mock,
-            _mock_redirect: Mock) -> None:
-        """Test solve delete view invalid id."""
-        mock_load_solves.return_value = []
-
-        with self.assertRaises(HTTPError):  # abort() raises HTTPError
-            SolveDeleteView(3, 'session', 1)
-
-    @patch('term_timer.server.views.solves.redirect')
-    @patch('term_timer.server.views.solves.save_solves')
-    @patch('term_timer.server.views.solves.load_all_solves')
-    def test_solve_delete_view_success(
-            self, mock_load_solves: Mock, mock_save_solves: Mock,
-            _mock_redirect: Mock) -> None:
-        """Test solve delete view success."""
-        mock_solve1 = Mock()
-        mock_solve2 = Mock()
-        mock_solves = [mock_solve1, mock_solve2]
-        mock_load_solves.return_value = mock_solves
-
-        with contextlib.suppress(HTTPError):
-            SolveDeleteView(3, 'session', 2)  # Delete second solve
-
-        # Should remove the solve from the list
-        self.assertEqual(len(mock_solves), 1)
-        mock_save_solves.assert_called_once_with(
-            3, 'session', [mock_solve1], SOLVES_DIRECTORY,
-        )
 
 
 class TestServer(unittest.TestCase):

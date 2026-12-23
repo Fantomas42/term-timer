@@ -14,7 +14,6 @@ from rich.theme import Theme
 from term_timer.arguments import get_parser
 from term_timer.client import review as review_mod
 from term_timer.client.request import parse_date
-from term_timer.in_out import save_solves
 from term_timer.interface import stats as stats_mod
 from term_timer.interface.console import theme as console_theme
 from term_timer.interface.stats import SolveStatisticsReporter
@@ -22,6 +21,7 @@ from term_timer.scripts.commands import daily as daily_mod
 from term_timer.solve import Solve
 from term_timer.stats import DailySummary
 from term_timer.tests.consultation import DirectConsultation
+from term_timer.tests.writing import save_solves
 
 SHORT_SCRAMBLE = "L2 D' L' F' L'"
 SHORT_MOVES = 'L@0 F@507 L@1019 D@1768 L@2518 L@2608'

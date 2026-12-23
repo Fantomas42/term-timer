@@ -24,6 +24,8 @@ from term_timer.annotations import ListingFilters
 from term_timer.annotations import SessionReport
 from term_timer.config import parse_series
 from term_timer.daemon.cases import open_pool
+from term_timer.daemon.conversion import CONVERSIONS
+from term_timer.daemon.conversion import read_conversion
 from term_timer.daemon.options import CUBE_SIZES
 from term_timer.daemon.options import TrainingOptions
 from term_timer.daemon.options import read_reference
@@ -237,7 +239,7 @@ def read_filters(args: Fields) -> ListingFilters:
     )
 
 
-def read_query(  # noqa: C901, PLR0911
+def read_query(  # noqa: C901, PLR0911, PLR0912
         command: str, args: Fields, settings: 'Settings',
 ) -> Query:
     """
@@ -283,6 +285,9 @@ def read_query(  # noqa: C901, PLR0911
 
     if command == TRAININGS_QUERY:
         return Query(command, {'training': read_training_options(args)})
+
+    if command in CONVERSIONS:
+        return Query(command, read_conversion(command, args))
 
     selection = read_selection(args)
 
@@ -856,4 +861,5 @@ QUERIES: Final[dict[
     'ghosts.list': list_ghosts,
     'ghosts.get': get_ghost,
     TRAININGS_QUERY: list_trainings,
+    **CONVERSIONS,
 }

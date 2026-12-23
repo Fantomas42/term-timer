@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import Callable
 from concurrent.futures import Executor
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -611,6 +612,15 @@ class HostedSession:  # noqa: PLR0904
     def log_lost(self) -> None:
         """Write an attempt no file has in the log."""
         raise NotImplementedError
+
+    def solve_removed(self, path: Path) -> None:
+        """
+        Take note of a solve deleted by a client, from the event loop.
+
+        Args:
+            path: The file it was in.
+
+        """
 
     @property
     def details(self) -> dict[str, Any]:

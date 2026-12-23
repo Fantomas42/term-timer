@@ -1,9 +1,10 @@
 """
 Solves and trainings of a session on the disk.
 
-The file is read again before every write: version 1, the web server or
-another session may have written it in between, and nothing of theirs is
-to be lost. Everything here blocks, and runs in the worker thread.
+The file is read again before every write: another session, a client
+correcting a solve or the hand of the user may have written it in
+between, and nothing of theirs is to be lost. Everything here blocks,
+and runs in the worker thread.
 
 The solves are handled as they are stored, not as ``Solve`` objects:
 spelling them again parses every scramble of the file, four times the
@@ -23,7 +24,9 @@ from term_timer.engine.training import METHOD
 from term_timer.fsrs.storage import Trainings
 from term_timer.in_out import trainings_from_data
 from term_timer.in_out import write_atomically
+from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Kind
+from term_timer.protocol.frames import ProtocolError
 from term_timer.solve import Solve
 
 if TYPE_CHECKING:
@@ -101,7 +104,7 @@ class SolveStore:
 
     @property
     def path(self) -> Path:
-        """File of the session, the one version 1 reads."""
+        """File of the session."""
         size = self.cube_size
         suffix = f'-{ self.session }' if self.session else ''
 
@@ -200,6 +203,107 @@ class SolveStore:
 
         return None
 
+    def designated(self, number: int, date: int) -> int:
+        """
+        Find the solve a client wants to write on, reading the file.
+
+        A deletion shifts the solves after it: the number only holds
+        with the date of the solve the client saw.
+
+        Args:
+            number: Its rank in the file, from 1.
+            date: Its date.
+
+        Returns:
+            Its position.
+
+        Raises:
+            ProtocolError: It is not there, or not there any more.
+
+        """
+        self.load()
+        if not 1 <= number <= len(self.known):
+            msg = f'No solve #{ number } in { self.path.name }'
+            raise ProtocolError(ErrorCode.NOT_FOUND, msg)
+
+        # Read the way the clients do, a date may be stored as a float
+        if int(self.known[number - 1]['date']) != date:
+            msg = f'Solve #{ number } of { self.path.name } is another one'
+            raise ProtocolError(ErrorCode.CONFLICT, msg)
+
+        return number - 1
+
+    def edit(
+            self, number: int, date: int, *,
+            flag: 'SolveFlag | None' = None,
+            comment: str | None = None,
+    ) -> int:
+        """
+        Write the flag or the comment of a solve.
+
+        Args:
+            number: Its rank in the file, from 1.
+            date: Its date.
+            flag: Its flag, None to leave it.
+            comment: Its comment, None to leave it.
+
+        Returns:
+            How many solves the file has.
+
+        Raises:
+            ProtocolError: It is not the solve designated, or its flag
+                is the one of its moves.
+
+        """
+        index = self.designated(number, date)
+        corrected = self.known[index].copy()
+
+        if flag is not None:
+            if corrected.get('moves'):
+                msg = 'The recorded moves are authoritative on the flag'
+                raise ProtocolError(ErrorCode.NOT_ALLOWED, msg)
+            corrected['flag'] = flag
+        if comment is not None:
+            corrected['comment'] = comment
+
+        self.replace(index, corrected)
+
+        return len(self.known)
+
+    def delete(self, number: int, date: int) -> int:
+        """
+        Remove a solve for good.
+
+        Args:
+            number: Its rank in the file, from 1.
+            date: Its date.
+
+        Returns:
+            How many solves are left.
+
+        """
+        index = self.designated(number, date)
+        self.save([*self.known[:index], *self.known[index + 1:]])
+
+        return len(self.known)
+
+    def replace(self, index: int, data: 'SolveData') -> None:
+        """
+        Write a solve in the place of its former version.
+
+        Args:
+            index: Its position in what was just read.
+            data: The solve.
+
+        """
+        self.save([
+            *self.known[:index],
+            # Spelled again, for its fields to be in the order of the
+            # others
+            Solve(**data).as_save,
+            *self.known[index + 1:],
+        ])
+
     def add(self, data: 'SolveData') -> None:
         """
         Write a new solve.
@@ -229,13 +333,7 @@ class SolveStore:
 
         corrected = self.known[index].copy()
         corrected['flag'] = flag
-
-        # Spelled again, for its fields to be in the order of the others
-        self.save([
-            *self.known[:index],
-            Solve(**corrected).as_save,
-            *self.known[index + 1:],
-        ])
+        self.replace(index, corrected)
 
     def withdraw(self, data: 'SolveData') -> None:
         """

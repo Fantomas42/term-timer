@@ -4,6 +4,7 @@ import operator
 import os
 import re
 import tempfile
+from contextlib import suppress
 from hashlib import blake2s
 from pathlib import Path
 
@@ -207,35 +208,6 @@ def load_all_daily_solves(
     return sorted(solves, key=operator.attrgetter('date'))
 
 
-def save_solves(
-        cube: int,
-        session: str,
-        solves: list[Solve],
-        directory: Path = SOLVES_DIRECTORY,
-) -> bool:
-    """
-    Save solves to file for given cube size and session.
-
-    Returns:
-        True if save was successful.
-
-    """
-    if session == 'default':
-        session = ''
-
-    suffix = (session and f'-{ session }') or ''
-
-    source = directory / f'{ cube }x{ cube }x{ cube }{ suffix }.json'
-
-    data = [s.as_save for s in solves]
-
-    dumped = json.dumps(data, indent=1)
-
-    write_atomically(source, dumped)
-
-    return True
-
-
 def write_atomically(source: Path, content: str) -> None:
     """
     Replace the content of a file whole, or leave it untouched.
@@ -243,9 +215,14 @@ def write_atomically(source: Path, content: str) -> None:
     The content is written to a temporary file of the same directory,
     then renamed over the source: a reader never sees a truncated file,
     and a failure or a kill in the middle of the write keeps the
-    previous content. The temporary name starts with a dot and does not
-    end with ``.json``, so no listing of sessions or steps can pick it.
+    previous content. It is on the disk before the renaming, for a power
+    cut not to leave an empty file under the name of the former one.
+    The temporary name starts with a dot and does not end with
+    ``.json``, so no listing of sessions or steps can pick it.
+
+    A symbolic link stays one: the file it points to is replaced.
     """
+    source = source.resolve()
     descriptor, temporary = tempfile.mkstemp(
         dir=source.parent,
         prefix=f'.{ source.name }.',
@@ -254,10 +231,25 @@ def write_atomically(source: Path, content: str) -> None:
     try:
         with os.fdopen(descriptor, 'w', encoding='utf-8') as fd:
             fd.write(content)
+            fd.flush()
+            os.fsync(fd.fileno())
         Path(temporary).replace(source)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
+
+    # The new content is in place, whatever becomes of this
+    with suppress(OSError):
+        sync_directory(source.parent)
+
+
+def sync_directory(directory: Path) -> None:
+    """Put on the disk the names a directory just gave its files."""
+    descriptor = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def trainings_from_data(

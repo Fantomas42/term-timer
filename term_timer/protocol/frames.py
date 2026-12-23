@@ -101,6 +101,7 @@ class ErrorCode(StrEnum):
     SOURCE_TAKEN = 'source_taken'
     UNKNOWN_SESSION = 'unknown_session'
     NOT_FOUND = 'not_found'
+    CONFLICT = 'conflict'
     TOO_LARGE = 'too_large'
     BUSY = 'busy'
     INVALID_CONFIG = 'invalid_config'

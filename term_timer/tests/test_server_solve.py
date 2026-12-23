@@ -1,4 +1,5 @@
 """Tests for the solve page, its reconstruction tokens and tones."""
+import html
 import json
 import re
 import tempfile
@@ -13,7 +14,13 @@ from unittest.mock import patch
 from bottle import TEMPLATE_PATH
 from bottle import TEMPLATES
 
+from term_timer.client.connection import DaemonClient
+from term_timer.client.launcher import DaemonLauncher
+from term_timer.client.launcher import LaunchError
+from term_timer.client.writing import SolveWriter
 from term_timer.constants import TEMPLATES_DIRECTORY
+from term_timer.protocol.frames import ErrorCode
+from term_timer.protocol.frames import ProtocolError
 from term_timer.server.app import Server
 from term_timer.server.filters import BLOCK_REGEX
 from term_timer.server.filters import alg_tokens
@@ -30,6 +37,7 @@ from term_timer.server.views.solves import SolveLocation
 from term_timer.solve import Solve
 from term_timer.tests.test_server_components import move_texts
 from term_timer.tests.test_server_daily import WSGIClient
+from term_timer.tests.writing import write_in_process
 
 if TYPE_CHECKING:
     from term_timer.methods.base import Analyser
@@ -56,7 +64,12 @@ MOVES = (
 ADVANCED_TIME = 27357994593
 
 SESSION = 'test'
+# The real conversation, the tests having it in process
+CONVERSE = SolveWriter.converse
 DAY = '2026-09-25'
+POST_FORM_RE = re.compile(
+    r'<form[^>]*method="post".*?</form>', re.DOTALL,
+)
 ESCAPED_HTML_RE = re.compile(r'&lt;(span|div)')
 
 
@@ -106,6 +119,7 @@ class SolveServerTestCase(unittest.TestCase):
         for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
+        write_in_process(self, self.solves_directory)
 
         solves: list[dict[str, Any]] = [
             {
@@ -360,6 +374,129 @@ class TestSolvePageVariants(SolveServerTestCase):
         self.assertIn(
             f'action="/daily/3/{ DAY }/2/delete/"', body,
         )
+
+
+class TestSolveWriting(SolveServerTestCase):
+    """What a page changes, and what it says when it cannot."""
+
+    PATH = f'/3/{ SESSION }/3'
+    DATE = '1751580000'
+
+    def setUp(self) -> None:
+        """Remember the session."""
+        super().setUp()
+        self.file = self.solves_directory / f'3x3x3-{ SESSION }.json'
+        self.before = self.file.read_text('utf-8')
+
+    def assert_refused(
+            self, form: dict[str, str], status: HTTPStatus, message: str,
+            action: str = 'delete',
+    ) -> str:
+        """
+        Send a change that is not written, and read why.
+
+        Returns:
+            The page.
+
+        """
+        code, _headers, body = self.client.post(
+            f'{ self.PATH }/{ action }/', form,
+        )
+
+        self.assertEqual(code, status)
+        self.assertIn(message, html.unescape(body))
+        self.assertEqual(self.file.read_text('utf-8'), self.before)
+
+        return body
+
+    def test_page_says_its_solve(self) -> None:
+        """Every form of a page carries the date of its solve."""
+        body = self.page(f'{ self.PATH }/')
+        forms = POST_FORM_RE.findall(body)
+
+        self.assertEqual(len(forms), 4)
+        for form in forms:
+            self.assertIn(
+                f'<input type="hidden" name="date" value="{ self.DATE }">',
+                form,
+            )
+
+    def test_flag_removed(self) -> None:
+        """A flag given by mistake is taken back."""
+        status, _headers, _body = self.client.post(
+            f'{ self.PATH }/flag/', {'date': self.DATE, 'flag': ''},
+        )
+
+        self.assertEqual(status, HTTPStatus.SEE_OTHER)
+        self.assertNotIn('flag', json.loads(self.file.read_text('utf-8'))[2])
+
+    def test_moved(self) -> None:
+        """A page left open on a solve that moved deletes nothing."""
+        body = self.assert_refused(
+            {'date': '1751576007'}, HTTPStatus.CONFLICT,
+            'This solve moved',
+        )
+
+        self.assertIn(f'href="/3/{ SESSION }/"', body)
+        self.assertIn(f'href="{ self.PATH }/"', body)
+
+    def test_page_of_another_time(self) -> None:
+        """A page that does not say its solve deletes nothing."""
+        for form in ({}, {'date': ''}, {'date': 'x'}, {'date': '1e9'}):
+            with self.subTest(form=form):
+                self.assert_refused(
+                    form, HTTPStatus.CONFLICT, 'open the solve again',
+                )
+
+    def test_unknown_flag(self) -> None:
+        """A flag no solve has is not written."""
+        self.assert_refused(
+            {'date': self.DATE, 'flag': 'WR'}, HTTPStatus.BAD_REQUEST,
+            'flag cannot be', 'flag',
+        )
+
+    def test_flag_of_a_cube(self) -> None:
+        """The flag of a solve with its moves is not the user's."""
+        status, _headers, _body = self.client.post(
+            f'/3/{ SESSION }/2/flag/', {'date': '1751576007', 'flag': 'DNF'},
+        )
+
+        self.assertEqual(status, HTTPStatus.FORBIDDEN)
+        self.assertEqual(self.file.read_text('utf-8'), self.before)
+
+    def test_without_daemon(self) -> None:
+        """The change fails, the comment is kept and the site stays."""
+        with (
+                patch.object(SolveWriter, 'converse', CONVERSE),
+                patch.object(
+                    DaemonLauncher, 'connect',
+                    side_effect=LaunchError('The daemon failed'),
+                ),
+        ):
+            body = self.assert_refused(
+                {'date': self.DATE, 'comment': 'a <b>long</b> text'},
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                'The daemon failed: nothing was written', 'comment',
+            )
+            self.page(f'{ self.PATH }/')
+
+        self.assertIn('a &lt;b&gt;long&lt;/b&gt; text', body)
+
+    def test_older_daemon(self) -> None:
+        """A daemon that does not know the change is told about."""
+        with (
+                patch.object(SolveWriter, 'converse', CONVERSE),
+                patch.object(DaemonLauncher, 'connect'),
+                patch.object(
+                    DaemonClient, 'request', side_effect=ProtocolError(
+                        ErrorCode.UNKNOWN_COMMAND, 'Unknown command',
+                    ),
+                ),
+        ):
+            self.assert_refused(
+                {'date': self.DATE}, HTTPStatus.SERVICE_UNAVAILABLE,
+                'term-timer daemon restart',
+            )
 
 
 class TestReconstructionMarkup(unittest.TestCase):

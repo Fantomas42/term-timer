@@ -1,6 +1,4 @@
 """Tests for importers."""
-import contextlib
-import io
 import json
 import tempfile
 import unittest
@@ -62,12 +60,8 @@ class TestImporterTimeToNs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'csTimerExport_20261120.csv'
             path.write_bytes(text.encode())
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                code = Importer().import_file(str(path))
+            solves = Importer().read_file(path) or []
 
-        self.assertEqual(code, 0)
-        solves = json.loads(out.getvalue())
         self.assertEqual(
             [solve['comment'] for solve in solves],
             ['lent; pause', 'deux\nlignes "ok"'],
@@ -88,13 +82,10 @@ class TestImporterTimeToNs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'csTimerExport_20250102.csv'
             path.write_bytes('\r\n'.join(lines).encode())
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                code = Importer().import_file(str(path))
+            solves = Importer().read_file(path) or []
 
-        self.assertEqual(code, 0)
         self.assertEqual(
-            [solve['time'] for solve in json.loads(out.getvalue())],
+            [solve['time'] for solve in solves],
             [12_340_000_000, 13_500_000_000],
         )
 

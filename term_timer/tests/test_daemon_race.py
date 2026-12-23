@@ -14,7 +14,6 @@ from term_timer.daemon import options as options_mod
 from term_timer.daemon.options import daily_scramble
 from term_timer.daemon.options import read_request
 from term_timer.daemon.server import Daemon
-from term_timer.in_out import save_solves
 from term_timer.in_out import scramble_to_key
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
@@ -25,6 +24,7 @@ from term_timer.tests.test_daemon_server import SETTINGS
 from term_timer.tests.test_daemon_server import ServerTestCase
 from term_timer.tests.test_daemon_server import turn
 from term_timer.tests.test_ghost import make_solve
+from term_timer.tests.writing import save_solves
 
 DAY = '2026-08-09'
 

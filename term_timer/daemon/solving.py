@@ -90,6 +90,8 @@ class SolvingSession(HostedSession):
         self.splits: GhostSplits = ()
         self.drawer = ScrambleDrawer(request)
         self.written: WrittenSolve | None = None
+        # Whether a client removed a solve, the counter being too high
+        self.shifted = False
 
     @property
     def details(self) -> dict[str, Any]:
@@ -111,11 +113,40 @@ class SolvingSession(HostedSession):
             The events of the next attempt.
 
         """
+        if self.shifted:
+            self.engine.counter = await self.work(self.recount)
         scramble = await self.work(self.drawer.draw)
         if self.race is not None and await self.work(self.elect):
             self.tell_info()
 
         return self.engine.prepare(scramble, self.splits)
+
+    @property
+    def ranked(self) -> bool:
+        """
+        Whether the counter is the rank of the solve in its file.
+
+        A step of a routine counts its own solves.
+        """
+        return not (
+            self.request.routine and self.request.kind is Kind.SOLVE
+        )
+
+    def solve_removed(self, path: Path) -> None:
+        """
+        Have the next attempt numbered again.
+
+        A solve is edited or deleted by its number, the one this session
+        shows.
+
+        Args:
+            path: The file a solve was removed from.
+
+        """
+        self.shifted = self.shifted or (
+            self.ranked and not self.store.free_play
+            and path == self.store.path
+        )
 
     # In the worker thread
 
@@ -125,9 +156,25 @@ class SolvingSession(HostedSession):
 
         if self.race is not None:
             self.elect()
-        if not (self.request.routine and self.request.kind is Kind.SOLVE):
-            # A step of a routine counts its own solves
+        if self.ranked:
             self.engine.counter = len(self.store.known) + 1
+
+    def recount(self) -> int:
+        """
+        Read the rank of the next solve.
+
+        Returns:
+            Its rank, the one it had when the file cannot be read.
+
+        """
+        self.shifted = False
+        try:
+            self.store.load()
+        except StorageError:
+            logger.exception('Session %s cannot count', self.sid)
+            return self.engine.counter
+
+        return len(self.store.known) + 1
 
     def elect(self) -> bool:
         """

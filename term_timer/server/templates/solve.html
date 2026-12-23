@@ -64,6 +64,7 @@
 
 {% macro action_form(action, label, question, flag=none, tone='') -%}
   <form class="solve-action" method="post" action="{{ action }}" data-confirm="{{ question }}">
+    <input type="hidden" name="date" value="{{ solve.date }}">
     {%- if flag is not none %}
       <input type="hidden" name="flag" value="{{ flag }}">
     {%- endif %}
@@ -198,6 +199,7 @@
             <kbd>n</kbd>
           </button>
           <form class="solve-comment-form" method="post" action="{{ solve_url }}comment/" hidden>
+            <input type="hidden" name="date" value="{{ solve.date }}">
             <label class="solve-comment-label" for="solve-comment-input">Comment</label>
             <textarea class="solve-comment-input" id="solve-comment-input" name="comment" rows="4">{{ solve.comment }}</textarea>
             <div class="solve-comment-actions">

@@ -3,6 +3,7 @@ import ipaddress
 import os
 import threading
 import webbrowser
+from http import HTTPStatus
 from typing import Any
 from urllib.parse import urlsplit
 from wsgiref.simple_server import WSGIRequestHandler
@@ -36,6 +37,7 @@ from term_timer.server.views import DailySolveUpdateFlagView
 from term_timer.server.views import DesignStyleguideView
 from term_timer.server.views import Error404View
 from term_timer.server.views import Error500View
+from term_timer.server.views import RefusalView
 from term_timer.server.views import ScrambleDetailView
 from term_timer.server.views import ScrambleHomeView
 from term_timer.server.views import SessionDetailView
@@ -148,6 +150,7 @@ class Server:
             """Handle daily solve update flag POST request."""
             DailySolveUpdateFlagView(
                 cube, day, solve,
+                request.POST.date,
                 request.POST.flag,
             )
 
@@ -158,13 +161,17 @@ class Server:
             """Handle daily solve update comment POST request."""
             DailySolveUpdateCommentView(
                 cube, day, solve,
+                request.POST.date,
                 request.POST.comment,
             )
 
         @app.route(f'{ solve_url }delete/', method='POST')  # type: ignore[untyped-decorator]
         def daily_solve_delete(cube: int, day: str, solve: int) -> None:
             """Handle daily solve delete POST request."""
-            DailySolveDeleteView(cube, day, solve)
+            DailySolveDeleteView(
+                cube, day, solve,
+                request.POST.date,
+            )
 
         @app.route(solve_url)  # type: ignore[untyped-decorator]
         def daily_solve_detail(cube: int, day: str, solve: int) -> str:
@@ -600,6 +607,7 @@ class Server:
             """Handle solve update flag POST request."""
             SolveUpdateFlagView(
                 cube, session, solve,
+                request.POST.date,
                 request.POST.flag,
             )
 
@@ -609,6 +617,7 @@ class Server:
             """Handle solve update comment POST request."""
             SolveUpdateCommentView(
                 cube, session, solve,
+                request.POST.date,
                 request.POST.comment,
             )
 
@@ -618,6 +627,7 @@ class Server:
             """Handle solve delete POST request."""
             SolveDeleteView(
                 cube, session, solve,
+                request.POST.date,
             )
 
         @app.route('/<cube:int>/<session:path>/<solve:int>/')  # type: ignore[untyped-decorator]
@@ -682,6 +692,20 @@ class Server:
 
             """
             return Error404View(error, request.path).as_view(debug)
+
+        @app.error(HTTPStatus.CONFLICT)  # type: ignore[untyped-decorator]
+        @app.error(HTTPStatus.SERVICE_UNAVAILABLE)  # type: ignore[untyped-decorator]
+        def error_refusal(error: HTTPError) -> str:
+            """
+            Handle a change of a solve that is not written.
+
+            Returns:
+                Rendered error page HTML.
+
+            """
+            return RefusalView(
+                error, request.path, request.POST.comment,
+            ).as_view(debug)
 
         @app.error(500)  # type: ignore[untyped-decorator]
         def error_500(error: HTTPError) -> str:

@@ -1,6 +1,9 @@
 """Solve detail, update, and delete views."""
+import re
+from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import Final
 from typing import cast
 
 from bottle import abort
@@ -8,9 +11,10 @@ from bottle import redirect
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 
+from term_timer.client.writing import SolveWriter
+from term_timer.client.writing import WritingError
 from term_timer.constants import SECOND
 from term_timer.constants import SOLVES_DIRECTORY
-from term_timer.constants import SolveFlag
 from term_timer.constants import SolveFlagInput
 from term_timer.doctor import generate_solve_diagnostics
 from term_timer.formatter import format_duration
@@ -18,8 +22,8 @@ from term_timer.formatter import format_session_name
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.highlights import generate_solve_highlights
 from term_timer.in_out import load_all_solves
-from term_timer.in_out import save_solves
 from term_timer.methods import METHOD_ANALYSERS
+from term_timer.protocol.frames import Kind
 from term_timer.server.annotations import BreadcrumbItem
 from term_timer.server.annotations import FluencyData
 
@@ -49,10 +53,14 @@ from term_timer.server.filters import plain_tokens
 from term_timer.server.views.base import View
 from term_timer.solve import Solve
 
+# A date in a form, some being before 1970
+DATE_RE: Final = re.compile(r'-?[0-9]{1,15}')
+
 
 class SolveLocation:
     """Where the solves of a session are stored and served."""
 
+    kind = Kind.SOLVE
     directory: Path = SOLVES_DIRECTORY
     url_prefix = ''
     # Where a deletion lands once nothing is left to show, formatted
@@ -92,48 +100,6 @@ class SolveLocation:
             },
             {'label': f'#{ solve_id }', 'href': ''},
         ]
-
-    @classmethod
-    def owner_solves(cls, cube: int, session: str,
-                     solve_id: int) -> tuple[str, list[Solve], int]:
-        """
-        Load the solves of the session a solve is stored in.
-
-        On 'all', the merged list only finds the solve: its own session
-        is loaded again, so that a write lands in the file of the solve
-        and never in a file of the session 'all'.
-
-        Returns:
-            The session to save, its solves, and the index of the solve.
-
-        """
-        solves = load_all_solves(
-            cube,
-            [] if session == 'all' else [session],
-            [], [],
-            directory=cls.directory,
-        )
-
-        # A number below 1 would be a negative index: another solve.
-        if solve_id < 1:
-            abort(404, 'Invalid solve ID')
-        index = solve_id - 1
-        try:
-            solve = solves[index]
-        except IndexError:
-            abort(404, 'Invalid solve ID')
-
-        if session != 'all':
-            return session, solves, index
-
-        owner = solve.session
-        solves = load_all_solves(
-            cube, [owner], [], [],
-            directory=cls.directory,
-        )
-        dates = [owner_solve.date for owner_solve in solves]
-
-        return owner, solves, dates.index(solve.date)
 
 
 class SolveDetailView(SolveLocation, View):
@@ -541,11 +507,74 @@ class SolveDetailView(SolveLocation, View):
         }
 
 
-class SolveUpdateFlagView(SolveLocation):
+class SolveWritingView(SolveLocation):
+    """
+    Base of the changes of a solve, asked to the daemon.
+
+    The server reads the files and never writes them. The page says
+    which solve it shows by its date, its number alone meaning another
+    one as soon as the session changes.
+    """
+
+    def write(
+            self, command: str, cube: int, session: str, solve_id: int,
+            date: str, **changes: str,
+    ) -> int:
+        """
+        Have the daemon change a solve.
+
+        Args:
+            command: Name of the change.
+            cube: Cube size (2-7).
+            session: Session identifier or 'all' for all sessions.
+            solve_id: 1-based solve identifier within the session.
+            date: Date of the solve, as its page wrote it.
+            changes: What there is to write.
+
+        Returns:
+            How many solves were on the page of the session.
+
+        """
+        solves = load_all_solves(
+            cube,
+            [] if session == 'all' else [session],
+            [], [],
+            directory=self.directory,
+        )
+
+        # A number below 1 would be a negative index: another solve.
+        if not 1 <= solve_id <= len(solves):
+            abort(404, 'Invalid solve ID')
+        solve = solves[solve_id - 1]
+
+        if not DATE_RE.fullmatch(date):
+            abort(HTTPStatus.CONFLICT, (
+                'This page does not say which solve it shows: open the '
+                'solve again. Nothing was written.'
+            ))
+
+        try:
+            SolveWriter('term-timer serve').write(
+                command,
+                cube_size=cube,
+                kind=self.kind,
+                # On 'all', a write lands in the session of the solve
+                session='' if solve.session == 'default' else solve.session,
+                id=solve.solve_id,
+                date=int(date),
+                **changes,
+            )
+        except WritingError as error:
+            abort(error.status, str(error))
+
+        return len(solves)
+
+
+class SolveUpdateFlagView(SolveWritingView):
     """View for updating solve flag."""
 
     def __init__(self, cube: int, session: str, solve_id: int,
-                 flag: SolveFlagInput) -> None:
+                 date: str, flag: SolveFlagInput) -> None:
         """
         Update solve flag and redirect to solve detail.
 
@@ -553,34 +582,23 @@ class SolveUpdateFlagView(SolveLocation):
             cube: Cube size (2-7).
             session: Session identifier or 'all' for all sessions.
             solve_id: 1-based solve identifier within the session.
+            date: Date of the solve, as its page wrote it.
             flag: New flag value to set (DNF, +2, or OK).
 
         """
-        self.cube = cube
-        self.session = session
-        self.solve_id = solve_id
-        self.flag = flag
-
-        owner, self.solves, self.solve_index = self.owner_solves(
-            cube, session, solve_id,
+        self.write(
+            'solves.edit', cube, session, solve_id, date,
+            flag='' if flag == 'OK' else flag,
         )
-        self.solve = self.solves[self.solve_index]
-
-        if self.solve.advanced:
-            abort(403, 'Flag cannot be edited on an advanced solve')
-
-        normalized_flag: SolveFlag = '' if flag == 'OK' else flag
-        self.solves[self.solve_index].flag = normalized_flag
-        save_solves(cube, owner, self.solves, self.directory)
 
         redirect(f'{ self.session_url(cube, session) }{ solve_id }/')
 
 
-class SolveUpdateCommentView(SolveLocation):
+class SolveUpdateCommentView(SolveWritingView):
     """View for updating solve comment."""
 
     def __init__(self, cube: int, session: str, solve_id: int,
-                 comment: str) -> None:
+                 date: str, comment: str) -> None:
         """
         Update solve comment and redirect to solve detail.
 
@@ -588,29 +606,23 @@ class SolveUpdateCommentView(SolveLocation):
             cube: Cube size (2-7).
             session: Session identifier or 'all' for all sessions.
             solve_id: 1-based solve identifier within the session.
+            date: Date of the solve, as its page wrote it.
             comment: New comment value to set.
 
         """
-        self.cube = cube
-        self.session = session
-        self.solve_id = solve_id
-        self.comment = comment
-
-        owner, self.solves, self.solve_index = self.owner_solves(
-            cube, session, solve_id,
+        self.write(
+            'solves.edit', cube, session, solve_id, date,
+            comment=comment.strip(),
         )
-        self.solve = self.solves[self.solve_index]
-
-        self.solves[self.solve_index].comment = comment.strip()
-        save_solves(cube, owner, self.solves, self.directory)
 
         redirect(f'{ self.session_url(cube, session) }{ solve_id }/')
 
 
-class SolveDeleteView(SolveLocation):
+class SolveDeleteView(SolveWritingView):
     """View for deleting a solve from the database."""
 
-    def __init__(self, cube: int, session: str, solve_id: int) -> None:
+    def __init__(self, cube: int, session: str, solve_id: int,
+                 date: str) -> None:
         """
         Delete solve and redirect to session overview.
 
@@ -618,23 +630,12 @@ class SolveDeleteView(SolveLocation):
             cube: Cube size (2-7).
             session: Session identifier or 'all' for all sessions.
             solve_id: 1-based solve identifier within the session.
+            date: Date of the solve, as its page wrote it.
 
         """
-        self.cube = cube
-        self.session = session
-        self.solve_id = solve_id
+        former = self.write('solves.delete', cube, session, solve_id, date)
 
-        owner, self.solves, self.solve_index = self.owner_solves(
-            cube, session, solve_id,
-        )
-        self.solve = self.solves[self.solve_index]
-
-        self.solves.pop(self.solve_index)
-        save_solves(cube, owner, self.solves, self.directory)
-
-        if self.solves or (session == 'all' and load_all_solves(
-                cube, [], [], [], directory=self.directory,
-        )):
+        if former > 1:
             redirect(self.session_url(cube, session))
         else:
             redirect(self.empty_url.format(cube=cube))

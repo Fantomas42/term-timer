@@ -122,6 +122,17 @@ class Error404Context(TypedDict):
     scramble: str
 
 
+class RefusalContext(TypedDict):
+    """Template context for the page of a change that is not written."""
+
+    status: int
+    title: str
+    message: str
+    typed: str
+    session_url: str
+    solve_url: str
+
+
 class TracebackFrame(TypedDict):
     """One frame of a traceback, as the 500 page shows it."""
 

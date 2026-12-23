@@ -21,6 +21,7 @@ from term_timer.in_out import load_all_daily_solves
 from term_timer.in_out import load_solves
 from term_timer.interface.doctor import DoctorReporter
 from term_timer.interface.stats import DailySummaryReporter
+from term_timer.protocol.frames import Kind
 from term_timer.server.activity import ActivityCalendar
 from term_timer.server.activity import DailyActivityCalendar
 from term_timer.server.annotations import ActivityCalendarData
@@ -56,6 +57,7 @@ STEP_LEGEND_KEYS: Final = ('3', '4', '5', '1')
 class DailyLocation(SolveLocation):
     """Daily sessions, stored and served apart from the regular ones."""
 
+    kind = Kind.DAILY
     directory = DAILY_DIRECTORY
     url_prefix = '/daily'
     empty_url = '/daily/{cube}/'

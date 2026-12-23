@@ -12,9 +12,10 @@ from term_timer.daemon.report import stats_report
 from term_timer.daemon.storage import SolveStore
 from term_timer.daemon.storage import StorageError
 from term_timer.in_out import load_solves
-from term_timer.in_out import save_solves
+from term_timer.protocol.frames import ProtocolError
 from term_timer.solve import Solve
 from term_timer.solve import SolveData
+from term_timer.tests.writing import save_solves
 
 SECOND = 1_000_000_000
 
@@ -47,7 +48,7 @@ class TestSolveStore(unittest.TestCase):
 
     def dates(self) -> list[int]:
         """
-        Read the file the way version 1 does.
+        Read the file.
 
         Returns:
             The dates of its solves.
@@ -67,6 +68,86 @@ class TestSolveStore(unittest.TestCase):
 
         self.assertEqual(self.store.path.name, '3x3x3.json')
         self.assertEqual(self.store.path.read_text('utf-8'), written)
+
+    def test_delete(self) -> None:
+        """A solve is deleted by its number and its date."""
+        self.store.add(solve_data(3))
+
+        self.assertEqual(self.store.delete(2, 2), 2)
+
+        self.assertEqual(self.dates(), [1, 3])
+
+    def test_edit(self) -> None:
+        """Only what is said changes, each solve keeping the others."""
+        data = solve_data(3)
+        del data['moves']
+        self.store.add(data)
+        before = json.loads(self.store.path.read_text('utf-8'))
+
+        self.store.edit(3, 3, flag='DNF')
+        self.store.edit(3, 3, comment='late')
+        self.assertEqual(
+            json.loads(self.store.path.read_text('utf-8')),
+            [*before[:2], {**before[2], 'flag': 'DNF', 'comment': 'late'}],
+        )
+
+        # An empty one is none, and leaves no field behind
+        self.store.edit(3, 3, flag='', comment='')
+        self.assertEqual(
+            json.loads(self.store.path.read_text('utf-8')), before,
+        )
+
+    def test_not_the_one_designated(self) -> None:
+        """A number that means another solve writes nothing."""
+        before = self.store.path.read_text('utf-8')
+        for number, date, code in (
+                (1, 2, 'conflict'), (2, 1, 'conflict'),
+                (0, 2, 'not_found'), (-1, 1, 'not_found'),
+                (3, 3, 'not_found'),
+        ):
+            with self.subTest(number=number, date=date):
+                with self.assertRaises(ProtocolError) as caught:
+                    self.store.delete(number, date)
+                self.assertEqual(caught.exception.code, code)
+                with self.assertRaises(ProtocolError) as caught:
+                    self.store.edit(number, date, comment='x')
+                self.assertEqual(caught.exception.code, code)
+                self.assertEqual(self.store.path.read_text('utf-8'), before)
+
+    def test_same_date_twice(self) -> None:
+        """Two solves of one second: only the one designated goes."""
+        self.store.add(solve_data(2, 30))
+        self.store.delete(3, 2)
+
+        self.assertEqual(
+            [solve['time'] for solve in self.store.known],
+            [20 * SECOND, 20 * SECOND],
+        )
+
+    def test_flag_of_a_cube(self) -> None:
+        """The moves decide of the flag, and the comment goes with it."""
+        before = self.store.path.read_text('utf-8')
+        with self.assertRaises(ProtocolError) as caught:
+            self.store.edit(1, 1, flag='DNF', comment='x')
+
+        self.assertEqual(caught.exception.code, 'not_allowed')
+        self.assertEqual(self.store.path.read_text('utf-8'), before)
+
+    def test_unreadable_never_written(self) -> None:
+        """A damaged file is left as it is, for its owner to repair."""
+        for content in ('[{', '{"date": 1}', 'null', '[{"date": 1}]', '\xff'):
+            with self.subTest(content=content):
+                self.store.path.write_bytes(content.encode('latin-1'))
+                for write in (
+                        lambda: self.store.delete(1, 1),
+                        lambda: self.store.edit(1, 1, comment='x'),
+                        lambda: self.store.add(solve_data(3)),
+                ):
+                    with self.assertRaises(StorageError):
+                        write()
+                self.assertEqual(
+                    self.store.path.read_bytes(), content.encode('latin-1'),
+                )
 
     def test_names(self) -> None:
         """A session has the file version 1 gives it."""

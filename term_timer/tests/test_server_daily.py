@@ -24,6 +24,7 @@ from term_timer.server.views.base import View
 from term_timer.server.views.daily import DailyListView
 from term_timer.server.views.daily import DailyLocation
 from term_timer.server.views.solves import SolveLocation
+from term_timer.tests.writing import write_in_process
 
 if TYPE_CHECKING:
     from term_timer.server.annotations import ActivityCell
@@ -144,6 +145,7 @@ class DailyServerTestCase(unittest.TestCase):
         for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
+        write_in_process(self, self.solves_directory)
 
         self.write_day(DAY, [
             {'date': 1790330000, 'time': 31 * SECOND, 'scramble': SCRAMBLE},
@@ -279,7 +281,8 @@ class TestDailyAttempt(DailyServerTestCase):
     def test_comment_saved_in_daily_file(self) -> None:
         """A comment lands in the daily file, never in a regular one."""
         status, headers, _body = self.client.post(
-            f'/daily/3/{ DAY }/1/comment/', {'comment': ' cold start '},
+            f'/daily/3/{ DAY }/1/comment/',
+            {'date': '1790330000', 'comment': ' cold start '},
         )
 
         self.assertEqual(status, HTTPStatus.SEE_OTHER)
@@ -294,7 +297,8 @@ class TestDailyAttempt(DailyServerTestCase):
     def test_flag_saved_in_daily_file(self) -> None:
         """A flag lands in the daily file."""
         status, headers, _body = self.client.post(
-            f'/daily/3/{ DAY }/3/flag/', {'flag': 'DNF'},
+            f'/daily/3/{ DAY }/3/flag/',
+            {'date': '1790330200', 'flag': 'DNF'},
         )
 
         self.assertEqual(status, HTTPStatus.SEE_OTHER)
@@ -306,7 +310,7 @@ class TestDailyAttempt(DailyServerTestCase):
     def test_delete_from_daily_file(self) -> None:
         """A deletion removes the attempt and returns to its day."""
         status, headers, _body = self.client.post(
-            f'/daily/3/{ DAY }/1/delete/',
+            f'/daily/3/{ DAY }/1/delete/', {'date': '1790330000'},
         )
 
         self.assertEqual(status, HTTPStatus.SEE_OTHER)

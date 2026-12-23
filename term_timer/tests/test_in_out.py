@@ -1,4 +1,5 @@
 """Tests for in out."""
+import errno
 import json
 import tempfile
 import unittest
@@ -10,7 +11,7 @@ from term_timer.in_out import list_training_steps
 from term_timer.in_out import load_all_solves
 from term_timer.in_out import load_solves
 from term_timer.in_out import read_trainings
-from term_timer.in_out import save_solves
+from term_timer.in_out import write_atomically
 
 
 class TestInOut(unittest.TestCase):
@@ -261,50 +262,81 @@ class TestListTrainingSteps(unittest.TestCase):
                 )
 
 
-class TestAtomicSave(unittest.TestCase):
-    """A save replaces the file whole or leaves it untouched."""
+class TestAtomicWrite(unittest.TestCase):
+    """A write replaces the file whole or leaves it untouched."""
 
     ORIGINAL = '[{"date": 1}]'
 
-    # A dump the file cannot encode: the write fails after the file is
-    # opened, as a full disk or a process killed mid-write would.
+    # A content the file cannot encode: the write fails after the file is
+    # opened, as a process killed in the middle would.
     UNENCODABLE = '[\udc80]'
 
-    def test_failed_save_solves_keeps_file(self) -> None:
-        """A save failing mid-write keeps the previous solves on disk."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            source = directory / '3x3x3.json'
-            source.write_text(self.ORIGINAL, encoding='utf-8')
+    def setUp(self) -> None:
+        """Write a file."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.directory = Path(tmp.name)
+        self.source = self.directory / '3x3x3.json'
+        self.source.write_text(self.ORIGINAL, encoding='utf-8')
 
-            with (
-                patch('term_timer.in_out.json.dumps',
-                      return_value=self.UNENCODABLE),
-                self.assertRaises(UnicodeError),
-            ):
-                save_solves(3, 'default', [], directory=directory)
+    def assert_only(self, content: str) -> None:
+        """Check the file, and that nothing is next to it."""
+        self.assertEqual(self.source.read_text(encoding='utf-8'), content)
+        self.assertEqual(list(self.directory.iterdir()), [self.source])
 
-            self.assertEqual(
-                source.read_text(encoding='utf-8'), self.ORIGINAL,
-            )
-            self.assertEqual(
-                [path.name for path in directory.iterdir()],
-                ['3x3x3.json'],
-            )
+    def test_replaced(self) -> None:
+        """A write leaves the new content and no temporary."""
+        write_atomically(self.source, '[]')
 
-    def test_save_solves_leaves_only_the_file(self) -> None:
-        """A successful save replaces the file and leaves no temporary."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            source = directory / '3x3x3-2026-11-22.json'
-            source.write_text(self.ORIGINAL, encoding='utf-8')
+        self.assert_only('[]')
 
-            self.assertTrue(
-                save_solves(3, '2026-11-22', [], directory=directory),
-            )
+    def test_failure_keeps_the_file(self) -> None:
+        """A write failing in the middle keeps the previous content."""
+        with self.assertRaises(UnicodeError):
+            write_atomically(self.source, self.UNENCODABLE)
 
-            self.assertEqual(json.loads(source.read_text('utf-8')), [])
-            self.assertEqual(
-                [path.name for path in directory.iterdir()],
-                ['3x3x3-2026-11-22.json'],
-            )
+        self.assert_only(self.ORIGINAL)
+
+    def test_full_disk_keeps_the_file(self) -> None:
+        """A disk that cannot take it all keeps the previous content."""
+        with (
+                patch(
+                    'term_timer.in_out.os.fsync',
+                    side_effect=OSError(errno.ENOSPC, 'full'),
+                ),
+                self.assertRaises(OSError),
+        ):
+            write_atomically(self.source, '[]')
+
+        self.assert_only(self.ORIGINAL)
+
+    def test_on_the_disk_before_the_renaming(self) -> None:
+        """A power cut never finds a name without its content."""
+        steps: list[str] = []
+        with (
+                patch(
+                    'term_timer.in_out.os.fsync',
+                    side_effect=lambda _: steps.append(
+                        self.source.read_text('utf-8'),
+                    ),
+                ),
+        ):
+            write_atomically(self.source, '[]')
+
+        # The content, then the directory
+        self.assertEqual(steps, [self.ORIGINAL, '[]'])
+
+    def test_symbolic_link(self) -> None:
+        """The file a link points to is replaced, not the link."""
+        elsewhere = self.directory / 'keep'
+        elsewhere.mkdir()
+        target = elsewhere / 'cstimer.json'
+        target.write_text(self.ORIGINAL, encoding='utf-8')
+        link = self.directory / '3x3x3-cstimer.json'
+        link.symlink_to('keep/cstimer.json')
+
+        write_atomically(link, '[]')
+
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(target.read_text(encoding='utf-8'), '[]')
+        self.assertEqual(list(elsewhere.iterdir()), [target])

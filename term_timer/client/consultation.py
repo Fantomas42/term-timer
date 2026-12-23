@@ -9,6 +9,7 @@ import logging
 from collections.abc import Awaitable
 from collections.abc import Callable
 from types import TracebackType
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import Self
@@ -21,12 +22,18 @@ from term_timer.client.launcher import LaunchError
 from term_timer.interface.console import console
 from term_timer.protocol.frames import ProtocolError
 
+if TYPE_CHECKING:
+    from rich.console import Console
+
 logger = logging.getLogger(__name__)
 
 STOPPING: Final = 'daemon.stopping'
 
 
 HISTORY_PAGE: Final = 1000
+
+# Readings of files that change in between
+ATTEMPTS: Final = 5
 
 
 class ConsultationError(Exception):
@@ -71,19 +78,57 @@ async def stored_solves(
     return stored
 
 
+async def converted_solves(
+        ask: Callable[..., Awaitable[dict[str, Any]]],
+        command: str,
+        **args: Any,  # noqa: ANN401
+) -> tuple[dict[str, Any], list[Any]]:
+    """
+    Read solves converted by the daemon, page after page.
+
+    Args:
+        ask: How to ask something to the daemon.
+        command: Name of the question.
+        args: Its arguments.
+
+    Returns:
+        The first answer, and all the solves.
+
+    Raises:
+        ConsultationError: The files never stay the same.
+
+    """
+    for _ in range(ATTEMPTS):
+        answer = await ask(command, offset=0, **args)
+        solves: list[Any] = answer['solves']
+        while len(solves) < answer['total']:
+            following = await ask(command, offset=len(solves), **args)
+            if following['digest'] != answer['digest']:
+                break
+            solves += following['solves']
+        else:
+            return answer, solves
+
+    msg = 'The files change while they are read'
+    raise ConsultationError(msg)
+
+
 class Consultation:
     """A few questions to the daemon, then goodbye."""
 
     def __init__(self, name: str,
-                 launcher: DaemonLauncher | None = None) -> None:
+                 launcher: DaemonLauncher | None = None,
+                 notices: 'Console' = console) -> None:
         """
         Prepare to ask.
 
         Args:
             name: What is asking, for the others.
             launcher: What starts the daemon.
+            notices: Where to say that the daemon is outdated.
 
         """
+        self.notices = notices
         self.name = name
         self.launcher = launcher or DaemonLauncher()
         self.daemon = DaemonClient(name, home=self.launcher.home)
@@ -179,7 +224,7 @@ class Consultation:
         """
         await self.reach()
         if self.daemon.outdated:
-            console.print(
+            self.notices.print(
                 '😴 The daemon runs an older code: '
                 '[b]term-timer daemon restart[/b]',
                 style='caution',

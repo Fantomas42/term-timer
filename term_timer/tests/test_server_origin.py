@@ -10,6 +10,8 @@ LOCAL_HOST = 'localhost:8333'
 LOCAL_ORIGIN = f'http://{ LOCAL_HOST }'
 EVIL_ORIGIN = 'https://evil.example'
 DELETE = f'/daily/3/{ DAY }/1/delete/'
+# What the page of that solve sends: a refusal comes from the headers
+SHOWN = {'date': '1790330000'}
 
 
 class TestServedHost(unittest.TestCase):
@@ -85,7 +87,7 @@ class TestForeignPages(DailyServerTestCase):
         ):
             with self.subTest(action=action):
                 status, _headers, _body = self.client.post(
-                    f'/daily/3/{ DAY }/1/{ action }/', form,
+                    f'/daily/3/{ DAY }/1/{ action }/', {**SHOWN, **form},
                     headers={
                         'Host': LOCAL_HOST,
                         'Origin': EVIL_ORIGIN,
@@ -99,7 +101,7 @@ class TestForeignPages(DailyServerTestCase):
     def test_session_delete_refused(self) -> None:
         """The routes of a named session are refused as well."""
         status, _headers, _body = self.client.post(
-            '/3/default/1/delete/',
+            '/3/default/1/delete/', SHOWN,
             headers={'Host': LOCAL_HOST, 'Origin': EVIL_ORIGIN},
         )
 
@@ -108,7 +110,7 @@ class TestForeignPages(DailyServerTestCase):
     def test_same_origin_delete_allowed(self) -> None:
         """The delete button of the page itself still deletes."""
         status, _headers, _body = self.client.post(
-            DELETE, headers={
+            DELETE, SHOWN, headers={
                 'Host': LOCAL_HOST,
                 'Origin': LOCAL_ORIGIN,
                 'Sec-Fetch-Site': 'same-origin',
@@ -130,7 +132,7 @@ class TestForeignPages(DailyServerTestCase):
         """A same origin write through a foreign name is refused too."""
         before = self.read_day(DAY)
         status, _headers, _body = self.client.post(
-            DELETE, headers={
+            DELETE, SHOWN, headers={
                 'Host': 'rebind.evil.example:8333',
                 'Origin': 'http://rebind.evil.example:8333',
             },

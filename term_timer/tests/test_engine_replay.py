@@ -17,9 +17,9 @@ from typing import Final
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 
 from term_timer.engine.session import SessionOptions
-from term_timer.in_out import save_solves
 from term_timer.solve import Solve
 from term_timer.tests.test_engine_session import MemoryHost
+from term_timer.tests.writing import save_solves
 
 CLIENT: Final = 'c1'
 

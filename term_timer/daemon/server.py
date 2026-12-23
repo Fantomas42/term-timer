@@ -47,8 +47,12 @@ from term_timer.daemon.session import Party
 from term_timer.daemon.settings import InvalidConfigError
 from term_timer.daemon.settings import SettingsReader
 from term_timer.daemon.solving import SolvingSession
+from term_timer.daemon.storage import StorageError
 from term_timer.daemon.storage import kind_directory
 from term_timer.daemon.training import TrainingSession
+from term_timer.daemon.writing import Writing
+from term_timer.daemon.writing import read_deletion
+from term_timer.daemon.writing import read_edition
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import RESULT_TOPIC
 from term_timer.engine.events import End
@@ -159,6 +163,8 @@ class Daemon:  # noqa: PLR0904
             'attempt.start': self.start_attempt,
             'attempt.stop': self.stop_attempt,
             'attempt.settle': self.settle_attempt,
+            'solves.edit': self.edit_solve,
+            'solves.delete': self.delete_solve,
             'daemon.status': self.status,
             'daemon.reload': self.reload,
             'daemon.stop': self.stop,
@@ -1016,6 +1022,70 @@ class Daemon:  # noqa: PLR0904
         )
 
         return {'counter': session.engine.counter}
+
+    # Commands on the solves already written
+
+    async def edit_solve(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Change the flag or the comment of a solve.
+
+        Returns:
+            How many solves its session has.
+
+        """
+        return {'total': await self.write(
+            client, read_edition(args, self.options.solves),
+        )}
+
+    async def delete_solve(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Remove a solve for good.
+
+        Returns:
+            How many solves its session has left.
+
+        """
+        deletion = read_deletion(args, self.options.solves)
+        total = await self.write(client, deletion)
+        for session in self.sessions.values():
+            session.solve_removed(deletion.store.path)
+
+        return {'total': total}
+
+    async def write(self, client: Client, writing: Writing) -> int:
+        """
+        Change a session file, after the writings already asked for.
+
+        Args:
+            client: The client asking.
+            writing: What does it.
+
+        Returns:
+            How many solves the file has then.
+
+        Raises:
+            ProtocolError: The daemon stops, the solve is not the one
+                designated, or nothing could be written.
+
+        """
+        self.refuse_to_stay()
+        try:
+            total = await asyncio.get_running_loop().run_in_executor(
+                self.worker, writing.run,
+            )
+        except StorageError as error:
+            logger.exception('%s cannot write', client.party)
+            raise ProtocolError(
+                ErrorCode.STORAGE_FAILED, str(error),
+            ) from error
+
+        logger.info('%s wrote %s', client.party, writing.store.path.name)
+
+        return total
 
     # Commands on the daemon
 

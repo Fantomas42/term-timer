@@ -21,6 +21,7 @@ from term_timer.server.annotations import DailyListContext
 from term_timer.server.annotations import DesignStyleguideContext
 from term_timer.server.annotations import Error404Context
 from term_timer.server.annotations import Error500Context
+from term_timer.server.annotations import RefusalContext
 from term_timer.server.annotations import ScrambleDetailContext
 from term_timer.server.annotations import ScrambleHomeContext
 from term_timer.server.annotations import SessionDetailContext
@@ -60,6 +61,7 @@ class View:
     ) -> (
         Error404Context
         | Error500Context
+        | RefusalContext
         | SessionListContext
         | SessionDetailContext
         | SolveDetailContext
