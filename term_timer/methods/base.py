@@ -403,6 +403,19 @@ class Analyser(FaceletAnalyser):
         """
         raise NotImplementedError
 
+    def percent(self, time: float) -> float:
+        """
+        Tell the part of the solve some time is.
+
+        Args:
+            time: The time, in nanoseconds.
+
+        Returns:
+            The percentage, 0 when all the moves share one date.
+
+        """
+        return (time / self.duration) * 100 if self.duration else 0.0
+
     def summarize(self) -> list[StepSummary]:
         """
         Generate comprehensive statistics for each step in the solve.
@@ -475,9 +488,9 @@ class Analyser(FaceletAnalyser):
                     'recognition': recognition,
                     'post_pause': post_pause,
                     'aufs': aufs,
-                    'total_percent': (total / self.duration) * 100,
-                    'execution_percent': (execution / self.duration) * 100,
-                    'recognition_percent': (recognition / self.duration) * 100,
+                    'total_percent': self.percent(total),
+                    'execution_percent': self.percent(execution),
+                    'recognition_percent': self.percent(recognition),
                     'step_execution_percent': (
                         (execution / total) * 100 if total > 0 else 100.0
                     ),

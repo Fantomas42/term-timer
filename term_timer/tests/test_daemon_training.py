@@ -5,10 +5,13 @@ import tempfile
 import unittest
 from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
+from cubing_algs.transform.invert import invert_moves
 from fsrs import Rating
 
 from term_timer.daemon.options import read_request
@@ -34,6 +37,8 @@ SETTINGS = Settings(
 )
 
 TERM = Party('c1', 'term')
+
+PLL_CASE = 'Aa'
 
 
 class TrainingTestCase(unittest.TestCase):
@@ -278,6 +283,36 @@ class TestTrainingSession(TrainingTestCase):
                 await self.attempt(session)
                 await self.settle(session, verdict, rating)
                 self.assertEqual(session.introduced, count)
+
+        self.play(scenario())
+
+    def test_no_duration(self) -> None:
+        """An attempt whose moves share one date is written, and rated."""
+        async def scenario() -> None:
+            session = self.build(PLL_CASE, step='pll')
+            path = self.path.with_name('PLL.json')
+            await session.open(TERM)
+            await session.attach(TERM, {'name': 'GAN'}, SOLVED_FACELETS_3x3x3)
+            engine = session.engine
+            scramble = engine.current.scramble
+            for index, move in enumerate(scramble):
+                clock = index * MS
+                await session.act(partial(engine.move, str(move), clock))
+            for move in scramble.transform(invert_moves):
+                await session.act(partial(engine.move, str(move), clock))
+
+            self.assertEqual(self.data('session.state')['state'], 'saving')
+            self.assertEqual(self.data('session.result')['time'], 0)
+            rating = self.data('session.result')['rating']
+            case = json.loads(path.read_text('utf-8'))[PLL_CASE]
+            self.assertEqual(case['timings'], [0])
+            self.assertEqual(case['fsrs']['due'], rating['card']['due'])
+
+            await self.settle(session)
+            told = self.data('session.train')
+            self.assertEqual((told['time'], told['rating']), (
+                0, rating['name'],
+            ))
 
         self.play(scenario())
 
