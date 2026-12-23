@@ -48,9 +48,7 @@ class StopWatch:
     Attributes:
         start_time: Nanosecond timestamp when the solve started.
         end_time: Nanosecond timestamp when the solve ended.
-        elapsed_time: Total elapsed time in nanoseconds.
         metronome: Interval in seconds for metronome beeps (0.0 disables).
-        solve_started_event: Asyncio event signaling solve start.
         solve_completed_event: Asyncio event signaling solve completion.
 
     """
@@ -58,11 +56,6 @@ class StopWatch:
     if TYPE_CHECKING:
         # Attributes from Console mixin
         console: RichConsole
-
-        # Methods from State mixin
-        def set_state(self, state: str, timestamp: int | None = None) -> None:
-            """Set the current state and log the transition."""
-            ...
 
         # Methods from Terminal mixin
         def clear_line(self, *, full: bool) -> None:
@@ -84,7 +77,6 @@ class StopWatch:
 
         self.start_time: int = 0
         self.end_time: int = 0
-        self.elapsed_time: int = 0
 
         self.metronome: float = 0.0
         self.step_width: int = 0
@@ -95,7 +87,6 @@ class StopWatch:
         self.ghost_emoji: str = GHOST_EMOJI
         self.motto: str = TIMER_MOTTO
 
-        self.solve_started_event = asyncio.Event()
         self.solve_completed_event = asyncio.Event()
 
     def format_motto(self, style: str) -> str:
@@ -245,7 +236,6 @@ class StopWatch:
         the solve_completed_event is set, and ends the moment it is.
         """
         self.clear_line(full=True)
-        self.set_state('solving', self.start_time)
         self.init_step_tracking()
 
         tempo_elapsed = 0
@@ -280,4 +270,3 @@ class StopWatch:
         self.check_and_print_steps(
             self.end_time - self.start_time, style, final=True,
         )
-        self.set_state('stop', self.end_time)

@@ -12,6 +12,7 @@ from typing import Any
 
 from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
+from cubing_algs.transform.translate import translate_moves
 from rich.console import Console as RichConsole
 
 from term_timer.arguments import get_parser
@@ -71,7 +72,9 @@ def build_screen(console: RichConsole) -> SolveScreen:
     screen = SolveScreen(options)
     screen.console = console
     screen.scramble = parse_moves(SCRAMBLE)
-    screen.scramble_oriented = screen.reorient(screen.scramble)
+    screen.scramble_oriented = translate_moves(
+        screen.cube_orientation_moves,
+    )(screen.scramble)
 
     return screen
 

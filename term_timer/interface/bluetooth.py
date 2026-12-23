@@ -1,20 +1,11 @@
-"""Bluetooth cube integration interface mixin."""
+"""Connection of a Bluetooth cube, and what it says of itself."""
 import asyncio
 import logging
 from typing import TYPE_CHECKING
 from typing import cast
 
-from cubing_algs.algorithm import Algorithm
-from cubing_algs.move import Move
-from cubing_algs.transform.degrip import degrip_full_moves
-from cubing_algs.vcube import VCube
-
-from term_timer.bluetooth.annotations import BatteryEventDict
 from term_timer.bluetooth.annotations import EventDict
-from term_timer.bluetooth.annotations import FaceletsEventDict
-from term_timer.bluetooth.annotations import FaceletsEventDictNoState
 from term_timer.bluetooth.annotations import GyroConfigEventDict
-from term_timer.bluetooth.annotations import GyroEventDict
 from term_timer.bluetooth.annotations import HardwareEventDict
 from term_timer.bluetooth.annotations import HardwareEventMoyuDict
 from term_timer.bluetooth.annotations import HardwareEventNameOnlyDict
@@ -23,21 +14,14 @@ from term_timer.bluetooth.annotations import (
     HardwareEventSoftwareVersionOnlyDict,
 )
 from term_timer.bluetooth.annotations import HardwareEventVersionOnlyDict
-from term_timer.bluetooth.annotations import MoveEventDict
-from term_timer.bluetooth.annotations import MoveInfo
-from term_timer.bluetooth.annotations import RotationEventDict
-from term_timer.bluetooth.annotations import SolvedEventDict
-from term_timer.bluetooth.gyroscope import RotationDetector
 from term_timer.bluetooth.interface import BluetoothInterface
 from term_timer.bluetooth.replay import ReplayPayload
 from term_timer.bluetooth.replay import build_replay_interface
 from term_timer.config import CubeDevice
 from term_timer.constants import BLUETOOTH_CONSUMER_STOP_TIMEOUT
-from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.exceptions import CubeNotFoundError
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.logger import spawn
-from term_timer.panic import beat
 
 if TYPE_CHECKING:
     from rich.console import Console as RichConsole
@@ -46,48 +30,28 @@ logger = logging.getLogger(__name__)
 
 
 class Bluetooth:
-    """Mixin providing Bluetooth cube integration."""
+    """Mixin connecting a Bluetooth cube, its events being read elsewhere."""
 
     if TYPE_CHECKING:
-        # Attributes from State mixin
-        state: str
-        state_event: asyncio.Event
         # Attributes from Console mixin
         console: RichConsole
-        # Attributes from the Timer and Trainer classes
+        # Attributes from the class holding the cube
+        state: str
+        state_event: asyncio.Event
         free_play: bool
-        # Attributes from StopWatch mixin
-        start_time: int
-        end_time: int
-        solve_started_event: asyncio.Event
-        solve_completed_event: asyncio.Event
 
         # Methods from Terminal mixin
         def clear_line(self, *, full: bool) -> None:
             """Clear current terminal line."""
             ...
 
-        # Methods from Scrambler mixin
-        def handle_scrambled(self, timed_move: Move) -> None:
-            """Handle a move during scrambling phase."""
-            ...
-
-        # Methods from Gesture mixin
-        def handle_save_gestures(self, move: Move) -> None:
-            """Handle a move during gesture saving phase."""
-            ...
-
     def __init__(self) -> None:
-        """Initialize Bluetooth integration state and event queues."""
+        """Start without any cube."""
         super().__init__()
-
-        self.moves: list[MoveInfo] = []
 
         self.bluetooth_queue: asyncio.Queue[
             list[EventDict] | None
         ] | None = None
-        self.bluetooth_cube: VCube | None = None
-        self.bluetooth_cube_orientations = Algorithm()
         self.bluetooth_interface: BluetoothInterface | None = None
         self.bluetooth_consumer_ref: asyncio.Task[None] | None = None
         self.bluetooth_hardware: dict[str, str | int] = {}
@@ -98,7 +62,6 @@ class Bluetooth:
 
         self.facelets_received_event = asyncio.Event()
         self.hardware_received_event = asyncio.Event()
-        self.bluetooth_lost_event = asyncio.Event()
 
     async def bluetooth_connect(
             self,
@@ -230,35 +193,16 @@ class Bluetooth:
         else:
             return True
 
-    async def bluetooth_handoff(self, target: 'Bluetooth') -> None:
+    async def bluetooth_consumer(self) -> None:
         """
-        Transfer Bluetooth connection to another SolveInterface instance.
+        Read the queue the cube fills, up to its sentinel.
 
-        Stops the current consumer task, transfers all connection state to
-        target, and starts a new consumer task on target. The underlying
-        Bluetooth connection is not interrupted.
-
-        Args:
-            target: The instance that will take over the connection.
+        Raises:
+            NotImplementedError: What becomes of an event belongs to the
+                class holding the cube.
 
         """
-        await self.stop_bluetooth_consumer()
-
-        target.bluetooth_queue = self.bluetooth_queue
-        target.bluetooth_interface = self.bluetooth_interface
-        target.bluetooth_cube = self.bluetooth_cube
-        target.bluetooth_cube_orientations = self.bluetooth_cube_orientations
-        target.bluetooth_hardware = self.bluetooth_hardware
-        target.bluetooth_device = self.bluetooth_device
-        target.facelets_received_event = self.facelets_received_event
-        target.hardware_received_event = self.hardware_received_event
-        target.bluetooth_lost_event = self.bluetooth_lost_event
-
-        if target.bluetooth_queue is not None:
-            target.bluetooth_consumer_ref = spawn(
-                target.bluetooth_consumer(),
-                'bluetooth-consumer',
-            )
+        raise NotImplementedError
 
     async def bluetooth_disconnect(self) -> None:
         """
@@ -287,10 +231,7 @@ class Bluetooth:
         """
         Stop the consumer task, the sentinel belonging to its waiter.
 
-        Nothing is posted when there is no living consumer to read it:
-        an orphan sentinel outlives the queue it sits in, and the next
-        consumer started on that queue reads it and stops at once, the
-        cube events piling up behind it.
+        Nothing is posted when there is no living consumer to read it.
 
         """
         consumer = self.bluetooth_consumer_ref
@@ -315,33 +256,6 @@ class Bluetooth:
                 'Bluetooth consumer did not stop in %ss, cancelled',
                 BLUETOOTH_CONSUMER_STOP_TIMEOUT,
             )
-            self.discard_stop_sentinels()
-
-    def discard_stop_sentinels(self) -> None:
-        """
-        Take back the sentinels left in the queue by a dead consumer.
-
-        Only the sentinels are dropped, the cube events being put back in
-        order. Nothing is awaited in between, so no notification can slip
-        into the queue while it is being emptied.
-
-        """
-        if self.bluetooth_queue is None:
-            return
-
-        pending: list[list[EventDict]] = []
-
-        while True:
-            try:
-                events = self.bluetooth_queue.get_nowait()
-            except asyncio.QueueEmpty:
-                break
-
-            if events is not None:
-                pending.append(events)
-
-        for events in pending:
-            self.bluetooth_queue.put_nowait(events)
 
     @property
     def bluetooth_device_label(self) -> str:
@@ -372,109 +286,6 @@ class Bluetooth:
             device_label += ' (charging)'
 
         return device_label
-
-    async def bluetooth_consumer(self) -> None:  # noqa: C901, PLR0912
-        """
-        Consume events from Bluetooth queue and dispatch to handlers.
-
-        Processes hardware, battery, facelets, move, and gyroscope events
-        from the Bluetooth cube, updating state and triggering appropriate
-        handlers based on event type.
-
-        """
-        if not self.bluetooth_queue:
-            return
-
-        rotation_detector = RotationDetector(
-            self.bluetooth_device.rotation_threshold,
-        )
-
-        while True:
-            events = await self.bluetooth_queue.get()
-
-            if events is None:
-                break
-
-            for event in events:
-                beat('bluetooth-event')
-                event_name = event['event']
-
-                if event_name == 'hardware':
-                    self.handle_hardware_event(event)
-                    await self.reconcile_gyroscope_state()
-
-                elif event_name == 'battery':
-                    battery_event = cast('BatteryEventDict', event)
-
-                    self.bluetooth_hardware['battery_level'] = battery_event[
-                        'level'
-                    ]
-                    self.bluetooth_hardware['battery_state'] = battery_event[
-                        'charging_state'
-                    ]
-
-                elif event_name == 'facelets':
-                    if not self.facelets_received_event.is_set():
-                        facelets_event = cast(
-                            'FaceletsEventDict | FaceletsEventDictNoState',
-                            event,
-                        )
-
-                        self.bluetooth_cube = VCube(
-                            facelets_event['facelets'],
-                            size=3,
-                        )
-                        if not self.bluetooth_cube_is_solved:
-                            self.unsolved_line()
-
-                        self.facelets_received_event.set()
-
-                elif event_name in {'move', 'move_history'}:
-                    move_event = cast('MoveEventDict', event)
-
-                    self.handle_bluetooth_cube_move(move_event['move'])
-                    self.handle_bluetooth_move(move_event)
-
-                elif event_name == 'gyro':
-                    if self.bluetooth_cube:
-                        gyro_event = cast('GyroEventDict', event)
-
-                        rotation_result = rotation_detector.process_gyro_event(
-                            gyro_event['quaternion'],
-                        )
-                        if rotation_result:
-                            rotation_event: RotationEventDict = {
-                                'event': 'rotation',
-                                'clock': gyro_event['clock'],
-                                'timestamp': gyro_event['timestamp'],
-                                'move': rotation_result['rotation'],
-                            }
-
-                            self.handle_bluetooth_cube_move(
-                                rotation_result['rotation'],
-                            )
-                            self.handle_bluetooth_move(rotation_event)
-
-                elif event_name == 'gyro-config':
-                    await self.handle_gyroscope_config_event(event)
-
-                elif event_name == 'solved':
-                    solved_event = cast('SolvedEventDict', event)
-
-                    logger.debug(
-                        'Cube reported itself solved at %s ms '
-                        'of its own clock',
-                        solved_event['cube_timestamp'],
-                    )
-
-                elif event_name == 'disconnect':
-                    logger.warning('Cube announced its disconnection')
-                    SOUND_PLAYER.cube_disconnected()
-                    self.bluetooth_lost_event.set()
-                    return
-
-                else:
-                    logger.debug('Unhandled event %s', event_name)
 
     def unsolved_line(self) -> None:
         """Warn that the cube just met is not solved."""
@@ -632,106 +443,3 @@ class Bluetooth:
             await self.bluetooth_interface.send_command(
                 'REQUEST_DISABLE_GYRO',
             )
-
-    def handle_bluetooth_cube_move(self, move_str: str) -> None:
-        """
-        Apply move on Bluetooth cube if ready.
-
-        If move is a rotation, it's stored in a mirror algorithm form,
-        to correct future moves compensating the rotations. In reality
-        the cube does not rotate from his POV and stay in UF orientation.
-        """
-        if not self.bluetooth_cube:
-            return
-
-        move = Move(move_str)
-
-        if move.is_rotation_move:
-            self.bluetooth_cube_orientations.insert(0, move.inverted)
-        elif self.bluetooth_cube_orientations:
-            correction_moves = self.bluetooth_cube_orientations + move
-            move = correction_moves.transform(degrip_full_moves)[0]
-
-        self.bluetooth_cube.rotate(move)
-
-    def handle_bluetooth_move(
-            self, event: MoveEventDict | RotationEventDict,
-    ) -> None:
-        """
-        Handle a move or rotation event from the Bluetooth cube.
-
-        Processes cube moves based on current state: passes to scramble
-        handler during scrambling, records moves during solving, and
-        triggers solve completion when cube becomes solved.
-
-        Args:
-            event: Move or rotation event containing move notation, clock
-                time, and event type.
-
-        """
-        move = event['move']
-        clock = event['clock']
-        rotation = event['event'] == 'rotation'
-
-        timed_move = Move(f'{ move }@{ int(clock / MS_TO_NS_FACTOR) }')
-
-        if self.state in {'start', 'scrambling'}:
-            self.handle_scrambled(timed_move)
-
-        elif self.state == 'saving':
-            self.handle_save_gestures(timed_move)
-
-        elif self.state == 'inspecting':
-            if not rotation:
-                self.solve_started_event.set()
-
-        elif self.state == 'scrambled':
-            if rotation:
-                return
-
-            self.moves.append(
-                {
-                    'move': move,
-                    'time': clock,
-                },
-            )
-
-            self.start_time = clock
-            self.solve_started_event.set()
-
-        elif self.state == 'solving':
-            self.moves.append(
-                {
-                    'move': move,
-                    'time': clock,
-                },
-            )
-
-            if (
-                    not self.solve_completed_event.is_set()
-                    and self.bluetooth_scramble_is_completed
-            ):
-                self.end_time = clock
-                self.solve_completed_event.set()
-                logger.info('Bluetooth Stop: %s', self.end_time)
-
-    @property
-    def bluetooth_cube_is_solved(self) -> bool:
-        """
-        Check if the Bluetooth cube is in solved state.
-
-        Returns:
-            True if cube is solved, False otherwise or if no cube connected.
-
-        """
-        return self.bluetooth_cube.is_solved if self.bluetooth_cube else False
-
-    @property
-    def bluetooth_cube_state(self) -> str:
-        """Returns state of the bluetooth cube if connected."""
-        return self.bluetooth_cube.state if self.bluetooth_cube else ''
-
-    @property
-    def bluetooth_scramble_is_completed(self) -> bool:
-        """Return if bluetooth scramble is complete."""
-        return self.bluetooth_cube_is_solved

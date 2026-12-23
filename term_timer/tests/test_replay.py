@@ -22,6 +22,7 @@ from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.parsing import parse_moves
+from cubing_algs.transform.translate import translate_moves
 
 from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.replay import HUMAN_SCRAMBLE_PACE_MS
@@ -810,9 +811,9 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         for orientation in ('UF', 'DF', 'RF'):
             with self.subTest(orientation=orientation):
                 cube = self.build_cube('oll', orientation)
-                cube.scramble_oriented = cube.reorient(
-                    parse_moves("R U R' U'"),
-                )
+                cube.scramble_oriented = translate_moves(
+                    cube.cube_orientation_moves,
+                )(parse_moves("R U R' U'"))
                 interface = self.build_interface(cube)
 
                 self.assertEqual(
@@ -829,11 +830,13 @@ class TestTrainerReplayDerivation(unittest.TestCase):
                 )
 
                 # Emitted in the cube frame, so what the solver reads
-                # back through the trainer's own reorientation opens on
-                # the reference solution, AUFs aside.
+                # back in the frame of the solver opens on the reference
+                # solution, AUFs aside.
                 self.assertIn(
                     str(cube.fsrs_reference_solution),
-                    str(cube.reorient(interface.solution_algorithm({}))),
+                    str(translate_moves(cube.cube_orientation_moves)(
+                        interface.solution_algorithm({}),
+                    )),
                 )
 
     def test_solution_completes_the_step(self) -> None:

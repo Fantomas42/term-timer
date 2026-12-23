@@ -52,7 +52,6 @@ from term_timer.client.solve import SolveClient
 from term_timer.constants import REFRESH
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.interface.sounds import SoundPlayer
-from term_timer.interface.state import State
 from term_timer.interface.stopwatch import StopWatch
 from term_timer.protocol.discovery import DaemonLock
 from term_timer.protocol.discovery import read_address
@@ -188,13 +187,13 @@ class Probes:
 
     def install_states(self) -> None:
         """Record the moment of every state transition."""
-        set_state = State.set_state
+        set_state = CubeSource.set_state
 
         def logged_set_state(
-                state: State, name: str, timestamp: int | None = None,
+                cube: CubeSource, name: str, clock: int,
         ) -> None:
             self.transitions.append((name, time.monotonic()))
-            set_state(state, name, timestamp)
+            set_state(cube, name, clock)
 
         prompt = SolveClient.prompt
 
@@ -204,7 +203,7 @@ class Probes:
                 (f'{ client.state } drawn', time.monotonic()),
             )
 
-        patch.object(State, 'set_state', logged_set_state).start()
+        patch.object(CubeSource, 'set_state', logged_set_state).start()
         patch.object(SolveClient, 'prompt', logged_prompt).start()
 
     def first(self, state: str) -> float:

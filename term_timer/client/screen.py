@@ -63,9 +63,8 @@ class SolveScreen(
     """
     What a solver sees and hears of a session.
 
-    The drawing is the one of the other commands. The states come from
-    the daemon: the displays running by themselves, the inspection and
-    the stopwatch, are started and stopped from here.
+    The states come from the daemon: the displays running by themselves,
+    the inspection and the stopwatch, are started and stopped from here.
     """
 
     def __init__(self, options: Namespace) -> None:
@@ -102,16 +101,6 @@ class SolveScreen(
         self.display: asyncio.Task[None] | None = None
         self.cursor = ExitStack()
         self.cursor_hidden = False
-
-    def set_state(self, state: str, timestamp: int | None = None) -> None:
-        """
-        Ignore the states of the displays, the daemon tells the real ones.
-
-        Args:
-            state: State the display goes through.
-            timestamp: Date of the change.
-
-        """
 
     # What runs by itself
 

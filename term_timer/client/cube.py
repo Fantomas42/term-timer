@@ -1,13 +1,11 @@
 """The cube of a client: it is seen here, and judged by the daemon."""
+import asyncio
 import logging
 from collections.abc import Awaitable
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
 from typing import Any
-
-from cubing_algs.algorithm import Algorithm
-from cubing_algs.vcube import VCube
 
 from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.gyroscope import RotationDetector
@@ -17,7 +15,6 @@ from term_timer.config import CubeDevice
 from term_timer.engine.cube import FollowedCube
 from term_timer.interface.bluetooth import Bluetooth
 from term_timer.interface.console import Console
-from term_timer.interface.state import State
 from term_timer.interface.terminal import Terminal
 from term_timer.panic import beat
 from term_timer.protocol.frames import LINK_TOPIC
@@ -47,7 +44,7 @@ def spell(event: EventDict) -> dict[str, Any]:
     }
 
 
-class CubeSource(State, Terminal, Console, Bluetooth):
+class CubeSource(Terminal, Console, Bluetooth):
     """
     A cube, real or replayed, whose moves go to the daemon.
 
@@ -64,6 +61,9 @@ class CubeSource(State, Terminal, Console, Bluetooth):
         """Prepare a cube, not connected."""
         super().__init__()
 
+        self.state = ''
+        self.state_event = asyncio.Event()
+
         # What to do when it is gone without being asked to
         self.lost: Callable[[], None] = lambda: None
         # Whether it was looked for already, found or not
@@ -74,6 +74,21 @@ class CubeSource(State, Terminal, Console, Bluetooth):
         # Last event of the topics describing the cube, for a daemon
         # that comes later
         self.described: dict[str, dict[str, Any]] = {}
+
+    def set_state(self, state: str, clock: int) -> None:
+        """
+        Learn the state of the attempt.
+
+        Args:
+            state: The state, as told by the daemon.
+            clock: Date of the change.
+
+        """
+        self.state = state
+        logger.info(
+            'Passing to state %s: %s', state.upper().ljust(10), clock,
+        )
+        self.state_event.set()
 
     @property
     def connected(self) -> bool:
@@ -234,45 +249,6 @@ class CubeSource(State, Terminal, Console, Bluetooth):
             self.unsolved_line()
 
         self.facelets_received_event.set()
-
-    async def lend(self, trainer: Bluetooth) -> None:
-        """
-        Give the connection to a command that decides by itself.
-
-        Args:
-            trainer: What takes the cube.
-
-        """
-        self.send = None
-        # What was received is followed first
-        await self.stop_bluetooth_consumer()
-        if self.followed is None:
-            return
-
-        self.bluetooth_cube = VCube(self.followed.facelets, size=3)
-        self.bluetooth_cube_orientations = Algorithm()
-        await self.bluetooth_handoff(trainer)
-
-    async def take_back(self, trainer: Bluetooth) -> None:
-        """
-        Get the connection back, and the state of the cube with it.
-
-        Args:
-            trainer: What had the cube.
-
-        """
-        await trainer.stop_bluetooth_consumer()
-        self.followed = None
-        cube = trainer.bluetooth_cube
-        if cube is None or self.bluetooth_lost_event.is_set():
-            return
-
-        await trainer.bluetooth_handoff(self)
-        # It turned the whole cube along with the solver: turned back,
-        # it is as the cube sees itself
-        cube = cube.copy()
-        cube.rotate(trainer.bluetooth_cube_orientations)
-        self.followed = FollowedCube(cube.state)
 
     async def leave(self) -> None:
         """Let the cube go."""

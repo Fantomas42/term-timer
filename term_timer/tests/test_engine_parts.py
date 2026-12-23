@@ -21,25 +21,28 @@ from term_timer.engine.cube import FollowedCube
 from term_timer.engine.events import Reason
 from term_timer.engine.events import RecordedMove
 from term_timer.engine.events import Result
-from term_timer.engine.events import Verdict
-from term_timer.engine.gesture import GestureReader
 from term_timer.engine.progress import ScrambleProgress
 from term_timer.engine.progress import Status
 from term_timer.engine.steps import StepTracker
-from term_timer.interface import SolveInterface
-from term_timer.interface.bluetooth import Bluetooth
 from term_timer.solve import Solve
 
 MS: Final = 1_000_000
 
 FACES: Final = ('U', 'R', 'F', 'D', 'L', 'B')
 
+# Where 120 random moves, rotations included, led the cube of version 1
+FORMER_CUBES: Final = {
+    30: 'RDFLFBRDLDRRDLRFLFBBBRUFUUUBBLFBFLBLDUDURFUURULFDDRDLB',
+    60: 'BLLUDRURLDDDFBLBRDFFBRLLUFLRUUBUBRBBRBLFFUFLFFDUURDRDD',
+    90: 'RRDLRFFDLULLFFRUURULFBUDFRBDBLBLFRBBDURUBDDULBDFFDRULB',
+    120: 'LDBUBRBLURFUDLBDFULDFUDBULBFFRRFURRBFBDFRLFBLRRDLUDLUD',
+}
+
 # What would give the engine a clock, a file, a socket or a screen
 FORBIDDEN: Final = frozenset({
     'asyncio', 'datetime', 'logging', 'pathlib', 'random', 'rich',
     'socket', 'threading', 'time', 'websockets',
     'term_timer.config', 'term_timer.in_out', 'term_timer.interface',
-    'term_timer.publisher',
 })
 
 
@@ -80,25 +83,19 @@ class TestPurity(unittest.TestCase):
 
 
 class TestFollowedCube(unittest.TestCase):
-    """The cube is followed the way version 1 follows it."""
+    """The cube is followed the way version 1 followed it."""
 
     def test_same_as_version_1(self) -> None:
         """Moves mixed with rotations give the same cube, held or not."""
         rng = Random(7)  # noqa: S311
-        moves = [
-            rng.choice([*FACES, 'x', 'y', 'z']) + rng.choice(['', "'"])
-            for _ in range(120)
-        ]
-
-        former = Bluetooth()
-        former.bluetooth_cube = VCube(size=3)
         cube = FollowedCube(SOLVED_FACELETS_3x3x3)
 
-        for move in moves:
-            former.handle_bluetooth_cube_move(move)
-            cube.follow(move)
-
-            self.assertTrue(cube.reached(former.bluetooth_cube_state))
+        for index in range(120):
+            cube.follow(
+                rng.choice([*FACES, 'x', 'y', 'z']) + rng.choice(['', "'"]),
+            )
+            if (index + 1) in FORMER_CUBES:
+                self.assertTrue(cube.reached(FORMER_CUBES[index + 1]))
 
     def test_reached_however_it_is_held(self) -> None:
         """A rotation of the whole cube does not change where it is."""
@@ -187,49 +184,69 @@ class TestScrambleProgress(unittest.TestCase):
         )
 
 
-class TestGestureReader(unittest.TestCase):
-    """Gestures decide what they decide in version 1."""
+class TestRecordedScrambles(unittest.TestCase):
+    """Scrambles applied on a real cube, turned around on the way."""
 
-    def test_same_as_version_1(self) -> None:
-        """Every pair of moves gives the same decision."""
-        keys = {
-            (Verdict.SAVE, False): '',
-            (Verdict.SAVE, True): 'q',
-            (Verdict.DISCARD, False): 'z',
-            (Verdict.DISCARD, True): 'k',
-        }
-        pairs = [
-            f"{ face }@0 { face }'@{ gap }"
-            for face in FACES for gap in (60, 250)
-        ] + [
-            # The slices, as the two faces a cube reports
-            "R@0 L'@10 R'@400 L@410",
-            "F'@0 B@10 F@400 B'@410",
-            "U@0 D'@10 U'@400 D@410",
-            # No gesture
-            'U@0 U@250', 'U@0 R@250', 'U@0',
-        ]
+    CASES: Final = (
+        (
+            ("F@3959546374 L@3959546735 D@3959547335 L'@3959547724 "
+            "D@3959549974 y@3959550034 "
+            "F'@3959551534 D'@3959551895 "
+            "F@3959552855 D'@3959553245 F'@3959555076"),
+            "F R U R' d R' U' R U' R'",
+        ),
+        (
+            ("B'@3959864761 L'@3959865782 D'@3959866892 "
+            "L@3959867522 D'@3959868602 y'@3959868663 "
+            "B@3959869892 D@3959870612 B'@3959871483 "
+            "D@3959872292 B@3959873012"),
+            "B' R' U' R d' R U R' U R",
+        ),
+        (
+            ("B@3973238994 z@3973239144 "
+            "B'@3973241724 D'@3973242744 R'@3973245384 D@3973246854 "
+            "R'@3973248893 y'@3973249044 B@3973250453 R@3973251444 "
+            "B'@3973252404 R@3973253124 B@3973254685"),
+            "f B' R' U' R d' R U R' U R",
+        ),
+    )
 
-        for pair in pairs:
-            former = SolveInterface()
-            former.orientation_faces = 'DF'
-            reader = GestureReader(reorient)
-            decision = None
+    def test_completed(self) -> None:
+        """The cube reaches the state of the scramble at the last move."""
+        for applied, expected in self.CASES:
+            with self.subTest(expected):
+                target = VCube(size=3)
+                target.rotate(f'z2 { expected }')
+                cube = FollowedCube(SOLVED_FACELETS_3x3x3)
+                reached = []
+                for move in parse_moves(applied):
+                    cube.follow(str(move.untimed))
+                    reached.append(cube.reached(target.state))
 
-            for move in parse_moves(pair):
-                if former.save_gesture_event.is_set():
-                    break
-                former.handle_save_gestures(move)
-                decision = reader.read(move)
+                self.assertEqual(
+                    reached, [False] * (len(reached) - 1) + [True],
+                )
 
-            with self.subTest(pair=pair):
-                if former.save_gesture_event.is_set():
-                    self.assertIsNotNone(decision)
-                    self.assertEqual(
-                        decision and keys[decision], former.save_gesture,
-                    )
-                else:
-                    self.assertIsNone(decision)
+    def test_spelled_as_expected(self) -> None:
+        """A rotation is told as the wide move it was made of."""
+        for applied, expected in self.CASES[:2]:
+            with self.subTest(expected):
+                progress = ScrambleProgress(parse_moves(expected), reorient)
+                for move in parse_moves(applied):
+                    progress.follow(move)
+                report = progress.report(complete=False)
+                self.assertEqual(report['applied'], expected)
+                self.assertEqual(report['done'], report['total'])
+
+    def test_past_the_end(self) -> None:
+        """A move after the last one is a mistake, not a crash."""
+        applied, expected = self.CASES[0]
+        progress = ScrambleProgress(parse_moves(expected), reorient)
+        for move in parse_moves(f'{ applied } B@3959555076'):
+            progress.follow(move)
+        report = progress.report(complete=False)
+        self.assertEqual(report['applied'], f'{ expected } L')
+        self.assertEqual(report['status'], Status.WRONG_FACE)
 
 
 class TestStepTracker(unittest.TestCase):

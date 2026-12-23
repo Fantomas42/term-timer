@@ -1,28 +1,26 @@
 """Tests for the connection of a cube to what listens to it."""
 import asyncio
-import logging
 import unittest
+from collections.abc import Callable
 from datetime import UTC
 from datetime import datetime
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import cast
 from unittest.mock import AsyncMock
+from unittest.mock import Mock
 from unittest.mock import patch
 
 from cubing_algs.vcube import VCube
 
-from term_timer.bluetooth.annotations import BatteryEventDict
 from term_timer.bluetooth.annotations import DisconnectEventDict
 from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.annotations import GyroConfigEventDict
 from term_timer.bluetooth.annotations import HardwareEventNameOnlyDict
 from term_timer.bluetooth.interface import BluetoothInterface
+from term_timer.client.cube import CubeSource
 from term_timer.config import CubeDevice
-from term_timer.exceptions import CubeDisconnectedError
 from term_timer.exceptions import CubeNotFoundError
-from term_timer.interface import SolveInterface
-from term_timer.logger import spawn
 from term_timer.tests.doubles import FakeBluetoothClient
 from term_timer.tests.doubles import FakeBluetoothInterface
 from term_timer.tests.doubles import wait_until
@@ -30,25 +28,24 @@ from term_timer.tests.doubles import wait_until
 if TYPE_CHECKING:
     from bleak import BleakClient
 
+EventQueue = asyncio.Queue[list[EventDict] | None]
 
-def build_host() -> SolveInterface:
+
+def build_host() -> CubeSource:
     """
     Build what a cube is connected to, its connection being open.
 
     Mirrors what bluetooth_connect() wires up in production: a real
-    asyncio.Queue, a solved BT cube and a truthy interface stub.
+    asyncio.Queue, a solved cube and a truthy interface stub.
 
     Returns:
         The host.
 
     """
-    host = SolveInterface()
-    host.orientation_faces = 'UF'
-
+    host = CubeSource()
     host.bluetooth_queue = asyncio.Queue()
-    host.bluetooth_cube = VCube(size=3)
+    host.meet(VCube(size=3).state)
     host.bluetooth_interface = FakeBluetoothInterface()  # type: ignore[assignment]
-    host.facelets_received_event.set()
     host.hardware_received_event.set()
 
     return host
@@ -128,12 +125,12 @@ class TestBluetoothDisconnect(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(sound_patcher.stop)
 
     @staticmethod
-    def start_consumer(host: SolveInterface) -> asyncio.Task[None]:
+    def start_consumer(host: CubeSource) -> asyncio.Task[None]:
         """
         Run the Bluetooth consumer of a host, parked on its queue.
 
         Args:
-            host: SolveInterface whose consumer is started.
+            host: CubeSource whose consumer is started.
 
         Returns:
             The consumer task, referenced by the host as in production.
@@ -227,182 +224,6 @@ class TestBluetoothDisconnect(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(queue.empty())
 
 
-def make_battery_event(level: int) -> list[EventDict]:
-    """
-    Build a BT queue payload for a battery report.
-
-    A state free event: whatever the host is doing, consuming it is
-    visible on bluetooth_hardware and nowhere else.
-
-    Args:
-        level: Battery percentage carried by the event.
-
-    Returns:
-        A one-element list ready to put into host.bluetooth_queue.
-
-    """
-    event: BatteryEventDict = {
-        'event': 'battery',
-        'clock': 0,
-        'timestamp': datetime.now(tz=UTC),
-        'level': level,
-        'charging_state': 0,
-    }
-    result: list[EventDict] = [event]
-    return result
-
-
-class TestBluetoothHandoff(unittest.IsolatedAsyncioTestCase):
-    """Passing a live connection from one session to the next."""
-
-    logger_name = 'term_timer.interface.bluetooth'
-
-    def setUp(self) -> None:
-        """Patch sound playback for each test."""
-        sound_patcher = patch(
-            'term_timer.interface.sounds.SoundPlayer.post',
-        )
-        sound_patcher.start()
-        self.addCleanup(sound_patcher.stop)
-
-    @staticmethod
-    def start_consumer(host: SolveInterface) -> asyncio.Task[None]:
-        """
-        Run the Bluetooth consumer of a host, parked on its queue.
-
-        Args:
-            host: SolveInterface whose consumer is started.
-
-        Returns:
-            The consumer task, referenced by the host as in production.
-
-        """
-        consumer = asyncio.create_task(host.bluetooth_consumer())
-        host.bluetooth_consumer_ref = consumer
-        return consumer
-
-    async def assert_target_consumes(self, target: SolveInterface) -> None:
-        """
-        Check that the consumer of the target is alive and draining.
-
-        Args:
-            target: The instance the connection was handed off to.
-
-        """
-        consumer = target.bluetooth_consumer_ref
-        self.assertIsNotNone(consumer)
-        self.assertFalse(cast('asyncio.Task[None]', consumer).done())
-
-        queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', target.bluetooth_queue,
-        )
-        await queue.put(make_battery_event(42))
-        await wait_until(lambda: target.bluetooth_hardware.get(
-            'battery_level',
-        ) == 42)
-
-        await asyncio.wait_for(
-            target.stop_bluetooth_consumer(), timeout=1.0,
-        )
-
-    async def test_handoff_stops_the_consumer_and_starts_the_next(
-            self,
-    ) -> None:
-        """The living consumer is stopped, the target one takes over."""
-        source = build_host()
-        target = build_host()
-        consumer = self.start_consumer(source)
-        await asyncio.sleep(0)
-
-        await asyncio.wait_for(source.bluetooth_handoff(target), timeout=1.0)
-
-        self.assertTrue(consumer.done())
-        self.assertIsNone(source.bluetooth_consumer_ref)
-        await self.assert_target_consumes(target)
-
-    async def test_handoff_posts_nothing_for_a_dead_consumer(self) -> None:
-        """
-        A consumer that died before the handoff gets no sentinel.
-
-        It would never read it: the sentinel stayed in the queue and the
-        consumer started on the target read it at once and stopped, the
-        cube events piling up in a queue nobody drained any more.
-        """
-        source = build_host()
-        target = build_host()
-        consumer = self.start_consumer(source)
-        queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', source.bluetooth_queue,
-        )
-        await queue.put(None)
-        await consumer
-
-        with self.assertLogs(self.logger_name, level='WARNING') as logs:
-            await asyncio.wait_for(
-                source.bluetooth_handoff(target), timeout=1.0,
-            )
-
-        self.assertIn('already stopped', logs.output[0])
-        self.assertTrue(queue.empty())
-        await self.assert_target_consumes(target)
-
-    async def test_handoff_takes_its_sentinel_back_from_a_deaf_consumer(
-            self,
-    ) -> None:
-        """
-        A consumer cancelled on timeout never read the sentinel.
-
-        Left in the queue it is the very same orphan, one turn later:
-        the consumer of the target would read it and stop.
-        """
-        source = build_host()
-        target = build_host()
-        deaf: asyncio.Task[None] = asyncio.create_task(asyncio.sleep(3600))
-        source.bluetooth_consumer_ref = deaf
-
-        with patch(
-                'term_timer.interface.bluetooth.'
-                'BLUETOOTH_CONSUMER_STOP_TIMEOUT',
-                0.01,
-        ), self.assertLogs(self.logger_name, level='WARNING') as logs:
-            await asyncio.wait_for(
-                source.bluetooth_handoff(target), timeout=1.0,
-            )
-
-        self.assertTrue(deaf.cancelled())
-        self.assertIn('did not stop', logs.output[0])
-        await self.assert_target_consumes(target)
-
-    async def test_handoff_keeps_the_events_of_a_deaf_consumer(self) -> None:
-        """Taking the sentinel back does not drop the cube events."""
-        source = build_host()
-        target = build_host()
-        deaf: asyncio.Task[None] = asyncio.create_task(asyncio.sleep(3600))
-        source.bluetooth_consumer_ref = deaf
-        queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', source.bluetooth_queue,
-        )
-        await queue.put(make_battery_event(17))
-
-        with patch(
-                'term_timer.interface.bluetooth.'
-                'BLUETOOTH_CONSUMER_STOP_TIMEOUT',
-                0.01,
-        ):
-            await asyncio.wait_for(
-                source.bluetooth_handoff(target), timeout=1.0,
-            )
-
-        await wait_until(lambda: target.bluetooth_hardware.get(
-            'battery_level',
-        ) == 17)
-        self.assertEqual(target.bluetooth_hardware['battery_level'], 17)
-
-        await asyncio.wait_for(
-            target.stop_bluetooth_consumer(), timeout=1.0,
-        )
-
-
 def make_disconnect_event() -> list[EventDict]:
     """
     Build a BT queue payload for a cube announcing its disconnection.
@@ -421,7 +242,7 @@ def make_disconnect_event() -> list[EventDict]:
 
 
 class TestBluetoothDisconnectEvent(unittest.IsolatedAsyncioTestCase):
-    """A cube announcing its own disconnection ends the session."""
+    """A cube gone is told once, whatever tells it."""
 
     def setUp(self) -> None:
         """Patch sound playback for each test."""
@@ -432,12 +253,12 @@ class TestBluetoothDisconnectEvent(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(sound_patcher.stop)
 
     @staticmethod
-    def start_consumer(host: SolveInterface) -> asyncio.Task[None]:
+    def start_consumer(host: CubeSource) -> asyncio.Task[None]:
         """
         Run the Bluetooth consumer of a host, parked on its queue.
 
         Args:
-            host: SolveInterface whose consumer is started.
+            host: CubeSource whose consumer is started.
 
         Returns:
             The consumer task, referenced by the host as in production.
@@ -447,114 +268,38 @@ class TestBluetoothDisconnectEvent(unittest.IsolatedAsyncioTestCase):
         host.bluetooth_consumer_ref = consumer
         return consumer
 
-    async def test_disconnect_event_stops_the_consumer(self) -> None:
-        """Nothing more will come, the consumer does not wait for it."""
-        host = build_host()
-        consumer = self.start_consumer(host)
-        queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
-        )
-
-        await queue.put(make_disconnect_event())
-
-        await asyncio.wait_for(consumer, timeout=1.0)
-        self.assertTrue(host.bluetooth_lost_event.is_set())
-
-    async def test_a_lost_link_ends_the_session_too(self) -> None:
+    async def check(self, tell: Callable[[EventQueue], None]) -> None:
         """
-        A link dropping reaches the session, through the same path.
+        Check that the cube is known to be gone, its consumer over.
 
-        The interface posts on the queue the consumer is parked on, so
-        the cube going out of range ends the session exactly as the cube
-        announcing itself does. This is the join between the two, the
-        rest of the chain being the same from here on.
+        Args:
+            tell: What says so, given the queue of the cube.
+
         """
         host = build_host()
+        lost = Mock()
+        host.lost = lost
         consumer = self.start_consumer(host)
-        queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
-        )
-        interface = BluetoothInterface(queue)
-        waiting: asyncio.Task[object] = spawn(
-            asyncio.sleep(3600), 'getch-scrambled',
-        )
 
-        interface.handle_disconnection(cast('BleakClient', None))
-
-        with self.assertRaises(CubeDisconnectedError):
-            await asyncio.wait_for(
-                host.wait_control([waiting]), timeout=1.0,
-            )
+        tell(cast('EventQueue', host.bluetooth_queue))
 
         await asyncio.wait_for(consumer, timeout=1.0)
-        self.assertTrue(host.bluetooth_lost_event.is_set())
-        self.assertTrue(waiting.cancelled())
+        lost.assert_called_once_with()
+        self.assertFalse(host.connected)
 
-    async def test_disconnect_event_ends_the_waiting_phase(self) -> None:
-        """The phase waiting for a move it will never get gives up."""
-        host = build_host()
-        self.start_consumer(host)
-        queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
-        )
-        waiting: asyncio.Task[object] = spawn(
-            asyncio.sleep(3600), 'getch-scrambled',
+    async def test_announced(self) -> None:
+        """The cube says that it leaves."""
+        await self.check(
+            lambda queue: queue.put_nowait(make_disconnect_event()),
         )
 
-        await queue.put(make_disconnect_event())
-
-        with self.assertRaises(CubeDisconnectedError):
-            await asyncio.wait_for(
-                host.wait_control([waiting]), timeout=1.0,
-            )
-        self.assertTrue(waiting.cancelled())
-
-    async def test_unhandled_event_is_logged(self) -> None:
-        """An event no branch claims leaves a trace and nothing else."""
-        host = build_host()
-        consumer = self.start_consumer(host)
-        queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
+    async def test_link_dropped(self) -> None:
+        """The cube goes out of range, and says nothing."""
+        await self.check(
+            lambda queue: BluetoothInterface(queue).handle_disconnection(
+                cast('BleakClient', None),
+            ),
         )
-        reset: list[EventDict] = [
-            cast('EventDict', {
-                'event': 'reset',
-                'clock': 0,
-                'timestamp': datetime.now(tz=UTC),
-            }),
-        ]
-
-        with self.assertLogs(
-                'term_timer.interface.bluetooth', logging.DEBUG,
-        ) as captured:
-            await queue.put(reset)
-            await wait_until(queue.empty)
-
-        self.assertIn('Unhandled event reset', captured.output[0])
-        self.assertFalse(consumer.done())
-
-        consumer.cancel()
-
-    async def test_disconnect_event_ends_a_running_phase(self) -> None:
-        """The phase under way gives up."""
-        host = build_host()
-        self.start_consumer(host)
-        queue = cast(
-            'asyncio.Queue[list[EventDict] | None]', host.bluetooth_queue,
-        )
-
-        async def getch_silent(*_: object) -> str:
-            await asyncio.sleep(3600)
-            return ''
-
-        with patch.object(host, 'getch', side_effect=getch_silent):
-            run_task = asyncio.create_task(host.time_solve())
-            await wait_until(lambda: host.state == 'solving')
-
-            await queue.put(make_disconnect_event())
-
-            with self.assertRaises(CubeDisconnectedError):
-                await asyncio.wait_for(run_task, timeout=2.0)
 
 
 class FakeGyroscopeDriver:
@@ -663,7 +408,7 @@ class TestGyroscopeReconciliation(unittest.IsolatedAsyncioTestCase):
 
     def build(self, *, use_gyroscope: bool,
               gyroscope_controllable: bool = True) -> tuple[
-                  SolveInterface, RecordingBluetoothInterface,
+                  CubeSource, RecordingBluetoothInterface,
                   'asyncio.Queue[list[EventDict] | None]',
     ]:
         """

@@ -21,13 +21,6 @@ if TYPE_CHECKING:
     ]
 
 
-class MoveInfo(TypedDict):
-    """Representing a move with timing information."""
-
-    move: str
-    time: int
-
-
 class RotationResult(TypedDict):
     """Result of rotation detection."""
 
@@ -90,12 +83,6 @@ class MoveEventDict(BaseEventDict):
     cube_timestamp: float | None
     face: int
     direction: int
-    move: str
-
-
-class RotationEventDict(BaseEventDict):
-    """Rotation event payload."""
-
     move: str
 
 
