@@ -310,35 +310,12 @@ def list_training_steps(method: str) -> list[str]:
     )
 
 
-def load_trainings(method: str, step: str) -> Trainings:
-    """
-    Load trainings from file for given method and step.
-
-    Returns:
-        Trainings object containing all training data for the method/step,
-        with methods to add new timings and serialize back to JSON.
-
-    """
-    source = trainings_path(method, step)
-    source.parent.mkdir(parents=True, exist_ok=True)
-
-    if not source.exists():
-        return Trainings(method=method, step=step, cases={})
-
-    with source.open('r', encoding='utf-8') as fd:
-        raw_data: dict[str, CaseTrainingData] = json.load(fd)
-
-    return trainings_from_data(method, step, raw_data)
-
-
 def read_trainings(method: str, step: str) -> Trainings | None:
     """
     Read trainings for display, without side effect nor failure.
 
-    Unlike load_trainings, nothing is created on disk, and a file that
-    cannot be read — missing, or truncated by a training session
-    writing it at the same time — is reported as None instead of
-    raising.
+    Nothing is created on disk, and a file that cannot be read is
+    reported as None instead of raising.
 
     Returns:
         Trainings of the method/step, or None when unavailable.
@@ -352,28 +329,6 @@ def read_trainings(method: str, step: str) -> Trainings | None:
         return trainings_from_data(method, step, raw_data)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
-
-
-def save_trainings(trainings: Trainings) -> bool:
-    """
-    Save trainings to file for given method and step.
-
-    Returns:
-        True if save was successful.
-
-    """
-    source_directory = TRAININGS_DIRECTORY / trainings.method
-    source_directory.mkdir(parents=True, exist_ok=True)
-
-    source = source_directory / f'{ trainings.step }.json'
-
-    data = trainings.as_save()
-
-    dumped = json.dumps(data, indent=1, sort_keys=True)
-
-    write_atomically(source, dumped)
-
-    return True
 
 
 def load_scrambles(path: Path) -> list[Algorithm]:

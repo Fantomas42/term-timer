@@ -11,7 +11,6 @@ from typing import Any
 from unittest.mock import patch
 
 from term_timer.driller import Driller
-from term_timer.interface import SolveInterface
 from term_timer.interface.state import State
 from term_timer.publisher import DRILL_TOPIC
 from term_timer.publisher import RECORD_TOPIC
@@ -174,46 +173,6 @@ class IdleStateTestCase(unittest.TestCase):
         state.set_state('init')
 
         self.assertEqual(state.state, 'init')
-
-
-class RecordTestCase(unittest.TestCase):
-    """The records a solve breaks, published where they are found."""
-
-    def setUp(self) -> None:
-        """Patch the singletons the records are published through."""
-        self.publisher = RecordingPublisher.patched_into(
-            self, 'term_timer.interface.series',
-        )
-
-    def test_a_record_carries_its_delta(self) -> None:
-        """The value, the one it beat, and what separates them."""
-        timer = SolveInterface()
-        timer.counter = 3
-
-        timer.publish_records([('single', 8_000, 10_000)], 'session')
-
-        data = self.publisher.only(RECORD_TOPIC)
-
-        self.assertEqual(data['kind'], 'single')
-        self.assertEqual(data['scope'], 'session')
-        self.assertEqual(data['value'], 8_000)
-        self.assertEqual(data['previous'], 10_000)
-        self.assertEqual(data['delta'], -2_000)
-        self.assertEqual(data['counter'], 3)
-
-    def test_every_broken_record_gets_its_message(self) -> None:
-        """A solve breaking a single and an average publishes both."""
-        timer = SolveInterface()
-
-        timer.publish_records(
-            [('single', 8_000, 10_000), ('ao5', 9_000, 11_000)], 'session',
-        )
-
-        kinds = [
-            data['kind'] for data in self.publisher.payloads(RECORD_TOPIC)
-        ]
-
-        self.assertEqual(kinds, ['single', 'ao5'])
 
 
 class DrillTestCase(unittest.TestCase):

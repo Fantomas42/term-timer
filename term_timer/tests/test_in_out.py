@@ -6,14 +6,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from term_timer.fsrs.storage import CaseTraining
-from term_timer.fsrs.storage import Trainings
 from term_timer.in_out import list_training_steps
 from term_timer.in_out import load_all_solves
 from term_timer.in_out import load_solves
-from term_timer.in_out import load_trainings
 from term_timer.in_out import read_trainings
 from term_timer.in_out import save_solves
-from term_timer.in_out import save_trainings
 
 
 class TestInOut(unittest.TestCase):
@@ -181,59 +178,6 @@ class TestTrainingsSolution(unittest.TestCase):
 
         self.assertNotIn('solution', case.as_save)
 
-    def test_load_trainings_reads_solution(self) -> None:
-        """load_trainings deserializes the solution key into the case."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            (directory / 'CFOP').mkdir()
-            (directory / 'CFOP' / 'OLL.json').write_text(
-                json.dumps(
-                    {
-                        'Sune': {
-                            'last_date': 1700000000,
-                            'timings': [1234],
-                            'solution': "R U R' U R U2 R'",
-                        },
-                    },
-                ),
-                encoding='utf-8',
-            )
-
-            with patch('term_timer.in_out.TRAININGS_DIRECTORY', directory):
-                trainings = load_trainings('CFOP', 'OLL')
-
-            self.assertEqual(
-                trainings.cases['Sune'].solution,
-                "R U R' U R U2 R'",
-            )
-
-    def test_solution_survives_save_round_trip(self) -> None:
-        """A manually-added solution is preserved across save/load."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-
-            trainings = Trainings(
-                method='CFOP',
-                step='OLL',
-                cases={
-                    'Sune': CaseTraining(
-                        code='Sune',
-                        last_date=1700000000,
-                        timings=[1234],
-                        solution="R U R' U R U2 R'",
-                    ),
-                },
-            )
-
-            with patch('term_timer.in_out.TRAININGS_DIRECTORY', directory):
-                save_trainings(trainings)
-                reloaded = load_trainings('CFOP', 'OLL')
-
-            self.assertEqual(
-                reloaded.cases['Sune'].solution,
-                "R U R' U R U2 R'",
-            )
-
 
 class TestReadTrainings(unittest.TestCase):
     """read_trainings is the side-effect free, fault tolerant reader."""
@@ -274,8 +218,8 @@ class TestReadTrainings(unittest.TestCase):
 
         self.assertIsNone(read_trainings('CFOP', 'OLL'))
 
-    def test_valid_file_matches_load_trainings(self) -> None:
-        """A valid file reads exactly as load_trainings loads it."""
+    def test_valid_file(self) -> None:
+        """Times and the solution chosen by hand are read."""
         self.write(json.dumps({
             '27': {
                 'last_date': 1700000000,
@@ -284,10 +228,12 @@ class TestReadTrainings(unittest.TestCase):
             },
         }))
 
-        self.assertEqual(
-            read_trainings('CFOP', 'OLL'),
-            load_trainings('CFOP', 'OLL'),
-        )
+        trainings = read_trainings('CFOP', 'OLL')
+        assert trainings is not None  # noqa: S101
+        self.assertEqual(trainings.cases['27'], CaseTraining(
+            code='27', last_date=1700000000, timings=[1234, 2345],
+            solution="R U R' U R U2 R'",
+        ))
 
 
 class TestListTrainingSteps(unittest.TestCase):
@@ -344,31 +290,6 @@ class TestAtomicSave(unittest.TestCase):
             self.assertEqual(
                 [path.name for path in directory.iterdir()],
                 ['3x3x3.json'],
-            )
-
-    def test_failed_save_trainings_keeps_file(self) -> None:
-        """A save failing mid-write keeps the previous trainings on disk."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            (directory / 'CFOP').mkdir()
-            source = directory / 'CFOP' / 'OLL.json'
-            source.write_text(self.ORIGINAL, encoding='utf-8')
-            trainings = Trainings(method='CFOP', step='OLL', cases={})
-
-            with (
-                patch('term_timer.in_out.TRAININGS_DIRECTORY', directory),
-                patch('term_timer.in_out.json.dumps',
-                      return_value=self.UNENCODABLE),
-                self.assertRaises(UnicodeError),
-            ):
-                save_trainings(trainings)
-
-            self.assertEqual(
-                source.read_text(encoding='utf-8'), self.ORIGINAL,
-            )
-            self.assertEqual(
-                [path.name for path in (directory / 'CFOP').iterdir()],
-                ['OLL.json'],
             )
 
     def test_save_solves_leaves_only_the_file(self) -> None:

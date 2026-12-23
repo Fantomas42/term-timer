@@ -548,8 +548,8 @@ class TestBluetoothDisconnectEvent(unittest.IsolatedAsyncioTestCase):
             return ''
 
         with patch.object(host, 'getch', side_effect=getch_silent):
-            run_task = asyncio.create_task(host.scramble_solve())
-            await wait_until(lambda: host.state == 'scrambling')
+            run_task = asyncio.create_task(host.time_solve())
+            await wait_until(lambda: host.state == 'solving')
 
             await queue.put(make_disconnect_event())
 

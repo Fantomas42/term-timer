@@ -4,7 +4,6 @@ import unittest
 from rich.console import Console as RichConsole
 
 from term_timer.interface.series import SeriesReporter
-from term_timer.stats import Statistics
 
 
 class TestSeriesStyle(unittest.TestCase):
@@ -35,145 +34,35 @@ class TestSeriesLabel(unittest.TestCase):
         self.assertEqual(SeriesReporter.series_label('mo', 3), 'Mo3')
 
 
-class TestFormatSeriesLine(unittest.TestCase):
-    """Tests for SeriesReporter.format_series_line."""
+class TestSeriesLine(unittest.TestCase):
+    """The averages of an attempt, on its line."""
 
-    def test_first_solve_is_empty(self) -> None:
-        """A single solve yields no inline line."""
-        stats = Statistics([1000])
-        self.assertEqual(
-            SeriesReporter.format_series_line(stats, [('ao', 5)]), '',
+    def test_line(self) -> None:
+        """The delta comes first, and the suffix last."""
+        averages = [('mo', 3, 2 * 10 ** 9), ('ao', 7, 3 * 10 ** 9)]
+        line = SeriesReporter.series_line(10 ** 9, averages, suffix='TREND')
+        self.assertIn('[mo3]Mo3 00:02.000', line)
+        self.assertIn('[average]Ao7 00:03.000', line)
+        self.assertTrue(line.endswith(' TREND'))
+        self.assertFalse(
+            SeriesReporter.series_line(10 ** 9, averages).endswith(' '),
         )
 
-    def test_includes_reachable_entries(self) -> None:
-        """Each reachable series entry is rendered with its style."""
-        stats = Statistics([1000, 2000, 3000, 4000, 5000])
-        line = SeriesReporter.format_series_line(
-            stats, [('mo', 3), ('ao', 5)],
-        )
-        self.assertIn('[mo3]Mo3', line)
-        self.assertIn('[ao5]Ao5', line)
 
-    def test_skips_unreachable_entries(self) -> None:
-        """Entries needing more solves than available are skipped."""
-        stats = Statistics([1000, 2000])
-        line = SeriesReporter.format_series_line(stats, [('ao', 5)])
-        self.assertNotIn('Ao5', line)
+class TestPrintRecord(unittest.TestCase):
+    """A record is celebrated by its name."""
 
-    def test_suffix_appended(self) -> None:
-        """A non-empty suffix is appended at the end of the line."""
-        stats = Statistics([1000, 2000, 3000])
-        line = SeriesReporter.format_series_line(
-            stats, [('mo', 3)], suffix='TREND',
-        )
-        self.assertTrue(line.endswith('TREND'))
-
-    def test_empty_suffix_ignored(self) -> None:
-        """An empty suffix leaves the line untouched."""
-        stats = Statistics([1000, 2000, 3000])
-        line = SeriesReporter.format_series_line(
-            stats, [('mo', 3)], suffix='',
-        )
-        self.assertFalse(line.endswith(' '))
-
-
-class TestPrintSessionRecords(unittest.TestCase):
-    """Tests for SeriesReporter.print_session_records."""
-
-    @staticmethod
-    def render(
-            new_stats: Statistics,
-            old_stats: Statistics,
-            series: list[tuple[str, int]],
-    ) -> str:
-        """
-        Capture the records output as plain text.
-
-        Returns:
-            The rendered records block as plain text.
-
-        """
-        reporter = SeriesReporter()
-        reporter.console = RichConsole(record=True, width=80)
-        reporter.counter = 6
-        reporter.print_session_records(new_stats, old_stats, series)
-        return reporter.console.export_text()
-
-    def test_no_records_for_single_solve(self) -> None:
-        """No record line is printed for the first solve."""
-        new_stats = Statistics([1000])
-        old_stats = Statistics([])
-        self.assertEqual(self.render(new_stats, old_stats, [('mo', 3)]), '')
-
-    def test_beaten_record_is_celebrated(self) -> None:
-        """A beaten average prints its record line."""
-        new_stats = Statistics([3000, 3000, 3000, 1000, 1000, 1000])
-        old_stats = Statistics([3000, 3000, 3000, 1000, 1000])
-        output = self.render(new_stats, old_stats, [('mo', 3)])
-        self.assertIn('Best Mo3', output)
-
-    def test_unbeaten_record_is_silent(self) -> None:
-        """An average that ties or misses the best prints nothing."""
-        new_stats = Statistics([3000, 3000, 3000])
-        old_stats = Statistics([3000, 3000])
-        self.assertEqual(self.render(new_stats, old_stats, [('mo', 3)]), '')
-
-    def test_dnf_average_never_records(self) -> None:
-        """A DNF average (value 0) is never treated as a record."""
-        new_stats = Statistics([3000, 3000, 3000, 1000, 1000, 0])
-        old_stats = Statistics([3000, 3000, 3000, 1000, 1000])
-        output = self.render(new_stats, old_stats, [('mo', 3)])
-        self.assertEqual(output, '')
-
-    def test_unreachable_entry_skipped(self) -> None:
-        """An average needing more solves than available is skipped."""
-        new_stats = Statistics([1000, 2000])
-        old_stats = Statistics([1000])
-        output = self.render(new_stats, old_stats, [('ao', 5)])
-        self.assertEqual(output, '')
-
-    @staticmethod
-    def collect(
-            new_stats: Statistics,
-            old_stats: Statistics,
-            series: list[tuple[str, int]],
-    ) -> list[tuple[str, int, int]]:
-        """
-        Collect the records the reporter found, ignoring the rendering.
-
-        Returns:
-            The broken records, as the reporter returns them.
-
-        """
-        reporter = SeriesReporter()
-        reporter.console = RichConsole(record=True, width=80)
-        reporter.counter = 6
-        return reporter.print_session_records(new_stats, old_stats, series)
-
-    def test_beaten_record_is_returned(self) -> None:
-        """
-        A celebrated record is also handed back to the caller.
-
-        The event stream publishes what the line says, from the same
-        comparison, instead of running the whole watch a second time.
-        """
-        new_stats = Statistics([3000, 3000, 3000, 1000, 1000, 1000])
-        old_stats = Statistics([3000, 3000, 3000, 1000, 1000])
-        records = self.collect(new_stats, old_stats, [('mo', 3)])
-
-        self.assertEqual(len(records), 1)
-        token, value, previous = records[0]
-        self.assertEqual(token, 'mo3')
-        self.assertLess(value, previous)
-
-    def test_silent_watch_returns_nothing(self) -> None:
-        """No line printed, no record handed back."""
-        new_stats = Statistics([3000, 3000, 3000])
-        old_stats = Statistics([3000, 3000])
-        self.assertEqual(self.collect(new_stats, old_stats, [('mo', 3)]), [])
-
-    def test_first_solve_returns_nothing(self) -> None:
-        """The very first solve of a session breaks nothing."""
-        new_stats = Statistics([1000])
-        old_stats = Statistics([])
-        self.assertEqual(self.collect(new_stats, old_stats, [('mo', 3)]), [])
+    def test_records(self) -> None:
+        """The single and each average have a line."""
+        for kind, label in (
+                ('single', 'New PB !'), ('mo3', 'Best Mo3'),
+                ('ao1000', 'Best Ao1000'),
+        ):
+            with self.subTest(kind):
+                reporter = SeriesReporter()
+                reporter.console = RichConsole(record=True, width=80)
+                reporter.counter = 6
+                reporter.print_record(kind, 10 ** 9, 2 * 10 ** 9)
+                output = reporter.console.export_text()
+                self.assertIn(label, output)
+                self.assertIn('00:01.000', output)

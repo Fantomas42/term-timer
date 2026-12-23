@@ -7,7 +7,7 @@ from datetime import timezone
 from cubing_algs.algorithm import Algorithm
 
 from term_timer.constants import ESCAPE_CHAR
-from term_timer.constants import HELP_CHAR
+from term_timer.constants import HELP_CHAR as HELP_CHAR
 from term_timer.interface.bluetooth import Bluetooth
 from term_timer.interface.commands import CommandPrompt
 from term_timer.interface.console import Console
@@ -74,8 +74,6 @@ class SolveInterface(
         self.date: float = 0.0
         self.session: str = ''
         self.cube_size: int = 3
-        self.retry_enabled: bool = True
-        self.retry_requested: bool = False
 
     def init_solve(self) -> None:
         """
@@ -108,52 +106,6 @@ class SolveInterface(
         self.solve_completed_event.clear()
 
         self.inspection_completed_event.clear()
-
-    async def scramble_solve(self) -> bool | None:
-        """
-        Manage the scrambling phase waiting for user or bluetooth input.
-
-        Sets state to 'scrambling' and waits for keyboard input or bluetooth
-        cube scramble completion. Handles both bluetooth and non-bluetooth
-        input modes.
-
-        Returns:
-            False if user quit (pressed 'q' or ESC), True if bluetooth
-            scramble interrupted by keyboard, None if scramble completed
-            normally.
-
-        """
-        self.set_state('scrambling')
-
-        if self.bluetooth_interface:
-            # Redraw phase: handle_scrambled repaints the line at every move.
-            with self.hidden_cursor():
-                getch_task = spawn(self.getch('scrambled'), 'getch-scrambled')
-                tasks = [
-                    getch_task,
-                    spawn(
-                        self.scramble_completed_event.wait(),
-                        'event-scramble-completed',
-                    ),
-                ]
-                await self.wait_control(tasks)
-
-                char = ''
-                if not self.scramble_completed_event.is_set():
-                    result = getch_task.result()
-                    char = result if isinstance(result, str) else ''
-        else:
-            char = await self.getch('scrambled')
-
-        if char in {'q', ESCAPE_CHAR}:
-            return False
-
-        if char and self.bluetooth_interface:
-            return True
-
-        self.set_state('scrambled')
-
-        return None
 
     async def inspect_solve(self) -> bool:
         """
@@ -207,38 +159,6 @@ class SolveInterface(
         await inspection_task
         return False
 
-    async def wait_solve(self) -> bool:
-        """
-        Wait for solve start trigger from keyboard or bluetooth cube.
-
-        In bluetooth mode, races keyboard input against the solve started
-        event from the bluetooth cube. Ensures the solve begins only when
-        triggered by the appropriate input source.
-
-        Returns:
-            True if user quit (pressed 'q' or ESC) in bluetooth mode,
-            False otherwise.
-
-        """
-        if self.bluetooth_interface:
-            getch_task = spawn(self.getch('start'), 'getch-start')
-            tasks = [
-                getch_task,
-                spawn(
-                    self.solve_started_event.wait(),
-                    'event-solve-started',
-                ),
-            ]
-            await self.wait_control(tasks)
-
-            if not self.solve_started_event.is_set():
-                result = getch_task.result()
-                char = result if isinstance(result, str) else ''
-                if char in {'q', ESCAPE_CHAR}:
-                    return True
-
-        return False
-
     def stop_solve(self) -> None:
         """
         Stop the running solve, the way the keyboard stop does.
@@ -283,55 +203,3 @@ class SolveInterface(
             logger.info('Keyboard Stop: %s', self.end_time)
 
         await stopwatch_task
-
-    async def read_save_char(self) -> str:
-        """
-        Wait for the keyboard or the cube to answer the save prompt.
-
-        Returns:
-            The key pressed, or the key the cube gesture stands for.
-
-        """
-        if self.bluetooth_interface:
-            getch_task = spawn(self.getch('save'), 'getch-save')
-            tasks = [
-                getch_task,
-                spawn(
-                    self.save_gesture_event.wait(),
-                    'event-save-gesture',
-                ),
-            ]
-            await self.wait_control(tasks)
-
-            if self.save_gesture_event.is_set():
-                self.clear_line(full=True)
-                return self.save_gesture
-
-            result = getch_task.result()
-            return result if isinstance(result, str) else ''
-
-        return await self.getch('save')
-
-    async def read_save_input(self) -> str:
-        """
-        Answer the save prompt, unfolding the commands on demand.
-
-        The help key is the only one not deciding of the solve: it
-        prints the full command list and asks again, so the solve is
-        still waiting for its answer once the list has been read.
-
-        Returns:
-            The key deciding of the solve, never the help key.
-
-        """
-        while 42:
-            char = await self.read_save_char()
-
-            if char != HELP_CHAR:
-                return char
-
-            title, lead, tokens = self.save_commands
-            self.commands_help(tokens)
-            self.commands_line(title, lead, tokens)
-
-        return ''  # pragma: no cover
