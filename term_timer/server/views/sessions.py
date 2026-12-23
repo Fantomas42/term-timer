@@ -935,7 +935,7 @@ class SessionDetailView(View):
         dist_counts: list[int] = []
         for count, edge in self.stats.repartition:
             dist_labels.append(f'{edge:g}s')
-            dist_counts.append(int(count))
+            dist_counts.append(count)
 
         return {
             'labels': dist_labels,

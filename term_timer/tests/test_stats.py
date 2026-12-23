@@ -754,6 +754,15 @@ class TestStatisticsComprehensive(unittest.TestCase):
         # Every solve is accounted for across the bins
         self.assertEqual(sum(count for count, _ in result), len(times))
 
+    def test_repartition_plain_numbers(self) -> None:
+        """The bins are numbers of Python, never scalars of numpy."""
+        stats = Statistics([s.final_time for s in self.solves])
+
+        self.assertTrue(stats.repartition)
+        for count, edge in stats.repartition:
+            self.assertIs(type(count), int)
+            self.assertIs(type(edge), float)
+
 
 class TestSolveStatisticsReporterScore(unittest.TestCase):
     """Tests for the average score across analysable solves."""

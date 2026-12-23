@@ -843,7 +843,7 @@ class Statistics(StatisticsTools):  # noqa: PLR0904
         return sum(self.stack_time)
 
     @cached_property
-    def repartition(self) -> list[tuple[int, int]]:
+    def repartition(self) -> list[tuple[int, float]]:
         """
         Compute time distribution histogram for times.
 
@@ -877,7 +877,7 @@ class Statistics(StatisticsTools):  # noqa: PLR0904
         (histo, bin_edges) = np.histogram(values, bins=bins)
 
         return [
-            (value, edge)
+            (int(value), float(edge))
             for value, edge in zip(histo, bin_edges, strict=False)
             if value
         ]
@@ -1034,7 +1034,7 @@ class SolveStatistics(Statistics):
                 if self.total >= size
             ],
             'distribution': [
-                {'count': int(count), 'edge': float(edge)}
+                {'count': count, 'edge': edge}
                 for count, edge in self.repartition
             ],
         }

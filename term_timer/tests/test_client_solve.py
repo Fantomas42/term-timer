@@ -3,7 +3,6 @@ import json
 import os
 import pty
 import termios
-import time
 import unittest
 from argparse import Namespace
 from pathlib import Path
@@ -27,8 +26,10 @@ from term_timer.client.keyboard import Key
 from term_timer.client.keyboard import Keyboard
 from term_timer.client.request import session_request
 from term_timer.client.screen import SolveScreen
+from term_timer.client.solve import CLOCK_REACH
 from term_timer.client.solve import SolveClient
 from term_timer.config import USE_GYROSCOPE
+from term_timer.constants import SECOND
 from term_timer.engine.cube import FollowedCube
 from term_timer.engine.progress import ScrambleProgress
 from term_timer.interface.console import console
@@ -514,10 +515,16 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
 
     def test_date_of_another_clock(self) -> None:
         """Another machine does not share this clock."""
-        now = time.perf_counter_ns()
-        self.assertEqual(SolveClient.local_date(now - 5), now - 5)
-        for foreign in (None, now * 1000, -now):
-            self.assertGreaterEqual(SolveClient.local_date(foreign), now)
+        # A machine up for a few minutes, less than the reach, and for weeks
+        for now in (368 * SECOND, 1000 * CLOCK_REACH):
+            with (
+                    self.subTest(now=now),
+                    patch('term_timer.client.solve.time') as clock,
+            ):
+                clock.perf_counter_ns.return_value = now
+                self.assertEqual(SolveClient.local_date(now - 5), now - 5)
+                for foreign in (None, now * 1000, now - CLOCK_REACH):
+                    self.assertEqual(SolveClient.local_date(foreign), now)
 
     async def test_flag_changes_the_figures(self) -> None:
         """A solve flagged at its decision counts as such in the summary."""

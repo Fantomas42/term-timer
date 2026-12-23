@@ -6,9 +6,13 @@ before it was removed: scripted attempts on a clock and on seeds that are
 frozen, with the case chosen, its scramble, the rating, the records and
 the training file after each of them. The daemon has to give the very
 same values, the FSRS cards included.
+
+The cards were frozen with py-fsrs 6.3.1: what later versions compute
+otherwise is computed here as it was then, for the replay alone.
 """
 import asyncio
 import json
+import math
 import random
 import tempfile
 import time
@@ -16,6 +20,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import datetime
+from datetime import timedelta
 from datetime import tzinfo
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,6 +30,10 @@ from typing import Self
 from unittest.mock import patch
 
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
+from fsrs import Rating
+from fsrs import Scheduler
+from fsrs.scheduler import FUZZ_RANGES
+from fsrs.scheduler import STABILITY_MIN
 
 from term_timer.daemon.options import read_request
 from term_timer.daemon.session import Party
@@ -62,6 +71,63 @@ class FrozenDatetime(datetime):
 
         """
         return cls.fromtimestamp(cls.at, tz)
+
+
+def former_fuzz(scheduler: Scheduler, *, interval: timedelta) -> timedelta:
+    """
+    Fuzz an interval as py-fsrs did before 6.3.3, which rounds it down.
+
+    Args:
+        scheduler: The scheduler of the cards.
+        interval: The interval before the fuzz.
+
+    Returns:
+        The interval, rounded to the nearest day.
+
+    """
+    days = interval.days
+    if days < FUZZ_RANGES[0]['start']:
+        return interval
+
+    delta = 1.0
+    for reach in FUZZ_RANGES:
+        delta += reach['factor'] * max(
+            min(float(days), reach['end']) - reach['start'], 0.0,
+        )
+    longest = min(round(days + delta), scheduler.maximum_interval)
+    shortest = min(max(2, round(days - delta)), longest)
+    drawn = random.random()  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+    fuzzed = drawn * (longest - shortest + 1) + shortest
+
+    return timedelta(days=min(round(fuzzed), scheduler.maximum_interval))
+
+
+def former_short_term_stability(
+        scheduler: Scheduler, *, stability: float, rating: Rating,
+) -> float:
+    """
+    Rate again within a day as py-fsrs did before 6.3.2.
+
+    Since then, a card rated hard does not lose stability either.
+
+    Args:
+        scheduler: The scheduler of the cards.
+        stability: The stability of the card.
+        rating: The rating given.
+
+    Returns:
+        The new stability.
+
+    """
+    weights = scheduler.parameters
+    increase: float = (
+        math.e ** (weights[17] * (rating - 3 + weights[18]))
+        * stability ** -weights[19]
+    )
+    if rating in {Rating.Good, Rating.Easy}:
+        increase = max(increase, 1.0)
+
+    return max(stability * increase, STABILITY_MIN)
 
 
 class Replay:
@@ -296,6 +362,13 @@ class TestFormerTrainer(unittest.TestCase):
                 'term_timer.config.STATS_SESSION_SERIES',
                 [('mo', 3), ('ao', 5), ('ao', 12)],
             ))
+            for method, former in (
+                    ('_get_fuzzed_interval', former_fuzz),
+                    ('_short_term_stability', former_short_term_stability),
+            ):
+                patches.enter_context(
+                    patch.object(Scheduler, method, former),
+                )
             replay = Replay(scenario, Path(directory))
             rows = asyncio.run(replay.play())
 
