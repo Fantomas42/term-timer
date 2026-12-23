@@ -15,6 +15,7 @@ from rich.text import Text
 from term_timer.interface.design.__main__ import main
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
+from term_timer.interface.design.bricks.frame import living_frame
 from term_timer.interface.design.bricks.frame import section
 from term_timer.interface.design.bricks.keys import Key
 from term_timer.interface.design.bricks.keys import keys
@@ -359,6 +360,45 @@ class TestFrame(BrickTestCase):
         top = frame(THEME, 'T', [], 80, dot='step-oll')[0]
         self.assertEqual(style_of(top, '●'), THEME.style('step-oll'))
         self.assertEqual(style_of(top, '╭'), THEME.style('line'))
+
+    def test_living(self) -> None:
+        """A frame still alive is open, its body where it will be closed."""
+        self.assertEqual(
+            plain(living_frame(THEME, 'Title', ['body'], 90, state='on')),
+            ['╭─ ● Title   on', '│ body'],
+        )
+        self.assertEqual(
+            plain(living_frame(THEME, 'Title', ['body'], 50)),
+            ['── ● Title', 'body'],
+        )
+        for content in CONTENTS:
+            for width in (50, 80, 137):
+                closed = frame(THEME, 'T', [content], width, foot='F')
+                self.assertEqual(
+                    [line.rstrip(' │') for line in plain(closed)[1:-1]],
+                    [line.rstrip(' │') for line in plain(
+                        living_frame(THEME, 'T', [content], width),
+                    )[1:]],
+                )
+        for name in ('title', 'state', 'body'):
+            with self.subTest(name=name):
+                self.assert_whole(partial(self.fill_living, name))
+
+    @staticmethod
+    def fill_living(name: str, content: str, width: int) -> list[Text]:
+        """
+        Draw a living frame with a content in one of its places.
+
+        Returns:
+            Its lines.
+
+        """
+        texts = {'title': 'T', 'state': 'S', 'body': 'B', name: content}
+
+        return living_frame(
+            THEME, texts['title'], [texts['body']], width,
+            state=texts['state'],
+        )
 
     def test_inner(self) -> None:
         """The body is measured the way it is drawn."""

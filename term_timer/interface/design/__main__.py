@@ -4,9 +4,11 @@ Command line of the design system of the terminal.
     python -m term_timer.interface.design colors
     python -m term_timer.interface.design colors --theme papier --color 16
     python -m term_timer.interface.design catalogue --width 60
+    python -m term_timer.interface.design session
     python -m term_timer.interface.design lint
 """
 import argparse
+import asyncio
 import sys
 from typing import Final
 from typing import Literal
@@ -23,6 +25,8 @@ from term_timer.interface.design.catalogue import catalogue_page
 from term_timer.interface.design.lint import ScreenLint
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.design.screen import piped
+from term_timer.interface.design.session import BLOCKS
+from term_timer.interface.design.session import Demonstration
 from term_timer.interface.design.theme import ROLES
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.design.theme import read_source
@@ -202,9 +206,30 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         'lint', help='what goes round the design system, in the code',
     )
+    session = commands.add_parser(
+        'session', help='a made up session, its status bar pinned',
+    )
+    session.add_argument(
+        '--lines', type=int, default=20 * BLOCKS,
+        help='lines written above what lives',
+    )
+    session.add_argument(
+        '--pause', type=float, default=2.0, help='seconds of each solve',
+    )
+    session.add_argument(
+        '--stay', type=float, default=60.0, help='seconds left at the end',
+    )
+    session.add_argument(
+        '--crash', action='store_true', help='fail half way',
+    )
     arguments = parser.parse_args(argv)
     if arguments.command == 'lint':
         return lint()
+    if arguments.command == 'session':
+        return asyncio.run(Demonstration(
+            arguments.lines, arguments.pause, arguments.stay,
+            crash=arguments.crash,
+        ).run())
 
     if arguments.width is not None and arguments.width < MINIMUM_WIDTH:
         parser.error(f'--width: { MINIMUM_WIDTH } columns at least')

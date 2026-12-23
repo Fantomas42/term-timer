@@ -2,6 +2,8 @@
 import asyncio
 import logging
 import os
+import re
+import signal
 import sys
 import time
 from collections.abc import Callable
@@ -12,6 +14,7 @@ from typing import NamedTuple
 from typing import Self
 
 from term_timer.constants import ESCAPE_CHAR
+from term_timer.interface.design.screen import SCREEN
 
 is_windows = sys.platform in {'win32', 'cygwin'}
 
@@ -21,6 +24,10 @@ else:
     import termios
 
 logger = logging.getLogger(__name__)
+
+# What the terminal answers when it is asked where the cursor is, always on
+# the first column: F3 with a modifier looks the same on the others
+CURSOR_PLACE: Final = re.compile(r'\x1b\[(\d+);1R')
 
 # Between two looks at the keyboard of Windows, which tells nothing
 POLL_DELAY: Final = 0.01
@@ -59,6 +66,7 @@ class Keyboard:
         self.closed = closed
         self.descriptor = sys.stdin.fileno()
         self.settings: list[Any] = []
+        self.suspends = False
         self.poll: asyncio.TimerHandle | None = None
 
     def __enter__(self) -> Self:
@@ -79,12 +87,50 @@ class Keyboard:
         settings[3] |= termios.ICANON | termios.ECHO
         self.settings = settings
 
-        silent = termios.tcgetattr(self.descriptor)
-        silent[3] &= ~(termios.ICANON | termios.ECHO)
-        termios.tcsetattr(self.descriptor, termios.TCSAFLUSH, silent)
-        asyncio.get_running_loop().add_reader(self.descriptor, self.read)
+        self.silence()
+        loop = asyncio.get_running_loop()
+        loop.add_reader(self.descriptor, self.read)
+        SCREEN.listened = True
+        # Ignored by whoever has no way to resume a program
+        self.suspends = signal.getsignal(signal.SIGTSTP) != signal.SIG_IGN
+        if self.suspends:
+            loop.add_signal_handler(signal.SIGTSTP, self.suspend)
 
         return self
+
+    def silence(self) -> None:
+        """Take the keys one by one, without an echo."""
+        silent = termios.tcgetattr(self.descriptor)
+        silent[3] &= ~(termios.ICANON | termios.ECHO)
+        # Ctrl+Z would drop what the terminal has not read yet, the code
+        # giving it back to the shell cut in its middle
+        silent[3] |= termios.NOFLSH
+        termios.tcsetattr(self.descriptor, termios.TCSAFLUSH, silent)
+
+    def give_back(self) -> None:
+        """Give the terminal back as it was."""
+        try:
+            # What was typed without an answer is not for the shell
+            termios.tcsetattr(
+                self.descriptor, termios.TCSAFLUSH, self.settings,
+            )
+        except (OSError, termios.error) as failure:
+            logger.info('The terminal is gone: %s', failure)
+
+    def suspend(self) -> None:
+        """
+        Stop there on Ctrl+Z, the shell finding a terminal to type in.
+
+        The next line runs once the shell resumes the program.
+        """
+        loop = asyncio.get_running_loop()
+        with SCREEN.released():
+            self.give_back()
+            loop.remove_signal_handler(signal.SIGTSTP)
+            signal.raise_signal(signal.SIGTSTP)
+            loop.add_signal_handler(signal.SIGTSTP, self.suspend)
+            # Resumed in the background, it stops here until it is not
+            self.silence()
 
     def __exit__(
             self,
@@ -98,20 +144,18 @@ class Keyboard:
                 self.poll.cancel()
             return
 
-        asyncio.get_running_loop().remove_reader(self.descriptor)
-        try:
-            # What was typed without an answer is not for the shell
-            termios.tcsetattr(
-                self.descriptor, termios.TCSAFLUSH, self.settings,
-            )
-        except (OSError, termios.error) as failure:
-            logger.info('The terminal is gone: %s', failure)
+        SCREEN.listened = False
+        loop = asyncio.get_running_loop()
+        loop.remove_reader(self.descriptor)
+        if self.suspends:
+            loop.remove_signal_handler(signal.SIGTSTP)
+        self.give_back()
 
     def read(self) -> None:
         """Read what was typed."""
         clock = time.perf_counter_ns()
         try:
-            data = os.read(self.descriptor, 64)
+            data = os.read(self.descriptor, 1024)
         except OSError as error:
             logger.info('The terminal cannot be read: %s', error)
             data = b''
@@ -132,6 +176,13 @@ class Keyboard:
             clock: When it did.
 
         """
+        for row in CURSOR_PLACE.findall(text):
+            if SCREEN.region:
+                SCREEN.region.locate(int(row))
+        text = CURSOR_PLACE.sub('', text)
+        if not text:
+            return
+
         # An arrow is an escape followed by more: one key, that quits
         # nothing
         chars = [text] if text.startswith(ESCAPE_CHAR) else list(text)

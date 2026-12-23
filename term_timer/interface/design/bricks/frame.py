@@ -6,6 +6,7 @@ from rich.text import Text
 from term_timer.interface.design.bricks.text import STANDARD_WIDTH
 from term_timer.interface.design.bricks.text import Content
 from term_timer.interface.design.bricks.text import align
+from term_timer.interface.design.bricks.text import flow
 from term_timer.interface.design.bricks.text import paint
 from term_timer.interface.design.bricks.text import wrap
 from term_timer.interface.design.theme import TerminalTheme
@@ -119,6 +120,56 @@ def frame(  # ruff: ignore[too-many-parameters]
         lines.append(rule(ends[2:], Text(), bottom[0]))
 
     return lines
+
+
+def living_frame(  # ruff: ignore[too-many-parameters]
+        theme: TerminalTheme,
+        title: Content,
+        body: Sequence[Content],
+        width: int,
+        *,
+        state: Content = '',
+        colour: str = 'accent',
+        sides: bool | None = None,
+) -> list[Text]:
+    """
+    Draw a frame still written over in place, open on its right.
+
+    A line as wide as the screen takes two rows as soon as the window gets
+    narrower, before anything can be drawn again: a whole frame would leave
+    pieces of itself in the history. It closes once it is settled, with
+    ``frame``, its body being folded at the same places.
+
+    Args:
+        theme: The theme to take the colours from.
+        title: Text of the top rule.
+        body: Lines of the body, folded when they are too wide.
+        width: Columns of the frame, once it is closed.
+        state: Text after the title.
+        colour: Name of the colour of the frame, telling its state.
+        sides: Whether it will have sides, as given to ``frame``.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    if sides is None:
+        sides = width >= STANDARD_WIDTH
+    room = inner(width, sides=sides)
+    left, corner = ('│ ', '╭─ ') if sides else ('', '── ')
+
+    first, *head = flow(
+        [paint(theme, ('● ', colour), title), *([state] if state else [])],
+        width - RULE,
+    )
+    lines = [
+        *head, *(line for content in body for line in wrap(content, room)),
+    ]
+
+    return [
+        paint(theme, (corner, colour), first),
+        *(paint(theme, (left, colour), line) for line in lines),
+    ]
 
 
 def section(

@@ -24,6 +24,7 @@ from term_timer.interface.design.bricks.finding import finding
 from term_timer.interface.design.bricks.finding import finding_place
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
+from term_timer.interface.design.bricks.frame import living_frame
 from term_timer.interface.design.bricks.frame import section
 from term_timer.interface.design.bricks.gap import gap
 from term_timer.interface.design.bricks.gap import gap_bar
@@ -154,7 +155,12 @@ def draw_frame(theme: TerminalTheme, width: int) -> list[Text]:
         The lines.
 
     """
-    lines: list[Text] = []
+    lines = living_frame(
+        theme, paint(theme, ('Solve #7', 'bold text')),
+        [paint(theme, ('written over in place', 'dim'))],
+        width,
+        state=paint(theme, ('solving', 'accent')),
+    )
     for title, state, colour, foot in (
             ('Solve #7', 'solving', 'accent', 'under way'),
             ('Solve #7', 'new PB', 'good', ''),

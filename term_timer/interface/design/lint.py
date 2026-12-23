@@ -70,6 +70,10 @@ EXEMPT: Final[dict[str, Exemption]] = {
     'interface/design/bricks/': Exemption(
         frozenset({'frame'}), 'where frames and rules are drawn',
     ),
+    'interface/design/session.py': Exemption(
+        frozenset({'write'}),
+        'it shows that a stray print ends above the status bar',
+    ),
     'interface/design/__main__.py': Exemption(
         frozenset({'frame'}), 'it shows the colour of the rules',
     ),

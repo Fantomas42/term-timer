@@ -145,6 +145,29 @@ class TestKeyboard(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(termios.tcgetattr(self.slave)[3] & termios.ISIG)
         self.assertTrue(self.echoes())
 
+    async def test_signals_lose_nothing(self) -> None:
+        """A signal of the keyboard drops nothing of what is written."""
+        def drops() -> bool:
+            return not termios.tcgetattr(self.slave)[3] & termios.NOFLSH
+
+        self.assertTrue(drops())
+        with Keyboard(self.keys.append, self.fail):
+            self.assertFalse(drops())
+        self.assertTrue(drops())
+
+    def test_place_of_the_cursor(self) -> None:
+        """What the terminal answers is not typed, F3 still is."""
+        keyboard = Keyboard(self.keys.append, self.fail)
+        with patch('term_timer.client.keyboard.SCREEN.region') as region:
+            keyboard.press('d\x1b[12;1Rz', 1)
+            keyboard.press('\x1b[7;1R', 2)
+            keyboard.press('\x1b[1;2R', 3)
+        self.assertEqual(self.keys, [('d', 1), ('z', 1), ('\x1b[1;2R', 3)])
+        self.assertEqual(
+            [call.args for call in region.locate.call_args_list],
+            [(12,), (7,)],
+        )
+
 
 class TestCubeSource(unittest.IsolatedAsyncioTestCase):
     """What the cube says goes to the daemon."""
