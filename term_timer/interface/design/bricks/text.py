@@ -1,0 +1,324 @@
+"""
+Text of the bricks: colour it, cut it, fold it, align it.
+
+A plain string is written as it is, brackets included: only ``markup``
+reads tags. Every width is a number of cells, as the terminal counts them.
+"""
+import re
+from collections.abc import Iterable
+from collections.abc import Iterator
+from typing import Final
+
+from rich.cells import cell_len
+from rich.style import Style
+from rich.text import Span
+from rich.text import Text
+
+from term_timer.interface.design.theme import TerminalTheme
+from term_timer.triggers import DEFAULT_TRIGGERS
+
+type Content = str | Text
+
+# Width of a screen under which frames lose their sides and keys their gesture
+STANDARD_WIDTH: Final = 80
+
+ELLIPSIS: Final = '…'
+
+# A space where a line is never folded, unless it is wider than the screen.
+# It never leaves the bricks: an algorithm is copied with ordinary spaces.
+HARD_SPACE: Final = '\u00a0'
+
+# Tags of the reconstruction, underlined and never folded
+UNDERLINED: Final = frozenset({*DEFAULT_TRIGGERS, 'pre-auf', 'post-auf'})
+
+# Characters without a width of their own, which would break a frame
+CONTROLS: Final = re.compile(r'[\x00-\x09\x0b-\x1f\x7f-\x9f]')
+
+# Where a line may be folded, the best places first: a gap, then a word
+BREAKS: Final = (
+    re.compile(r'( *)([^ ]+)'),
+    re.compile(rf'({ HARD_SPACE }*)([^{ HARD_SPACE }]+)'),
+    re.compile(r'()([^-]*-+|[^-]+)'),
+)
+
+
+def named_style(theme: TerminalTheme, name: str) -> Style:
+    """
+    Resolve a name, attributes before it: ``dim``, ``bold text``.
+
+    Args:
+        theme: The theme to take the colour from.
+        name: A name of the theme, after any number of attributes.
+
+    Returns:
+        The style.
+
+    """
+    *attributes, key = name.split()
+
+    return theme.style(key) + Style.parse(' '.join(attributes))
+
+
+def paint(theme: TerminalTheme, *parts: Content | tuple[str, str]) -> Text:
+    """
+    Write parts one after the other.
+
+    Args:
+        theme: The theme to take the colours from.
+        parts: A string written as it is, a string and the name of its
+            style, or a text already coloured.
+
+    Returns:
+        The text.
+
+    """
+    return Text.assemble(*(
+        (part[0], named_style(theme, part[1]))
+        if isinstance(part, tuple) else part
+        for part in parts
+    ))
+
+
+def markup(theme: TerminalTheme, source: str) -> Text:
+    """
+    Read a text with tags, whose names are those of the theme.
+
+    A trigger is underlined, and is not folded in its middle.
+
+    Args:
+        theme: The theme to take the colours from.
+        source: The text, any part coming from the user being escaped.
+
+    Returns:
+        The coloured text.
+
+    """
+    text = Text.from_markup(source, emoji=False)
+    spans = []
+    plain = text.plain
+    for start, end, name in text.spans:
+        style = named_style(theme, str(name))
+        if name in UNDERLINED:
+            style += Style(underline=True)
+            plain = plain[:start] + hold(plain[start:end]) + plain[end:]
+        spans.append(Span(start, end, style))
+
+    return Text(plain, spans=spans)
+
+
+def hold(text: str) -> str:
+    """
+    Keep words together when a line is folded.
+
+    Args:
+        text: A short value and its label, a group of moves.
+
+    Returns:
+        The same text, only folded when it is wider than the screen.
+
+    """
+    return text.replace(' ', HARD_SPACE)
+
+
+def as_text(content: Content) -> Text:
+    """
+    Prepare a content to be laid out, without changing it.
+
+    Returns:
+        A text of its own, without control characters but line feeds.
+
+    """
+    text = Text(content) if isinstance(content, str) else content.copy()
+    text.plain = CONTROLS.sub(' ', text.plain)
+
+    return text
+
+
+def release(line: Text) -> Text:
+    """
+    Finish a line laid out: ordinary spaces, and one span a colour.
+
+    A line put together word by word would send its colour with each word.
+
+    Returns:
+        The same line.
+
+    """
+    line.plain = line.plain.replace(HARD_SPACE, ' ')
+    spans: list[Span] = []
+    ends: dict[tuple[int, str | Style], int] = {}
+    for start, end, style in line.spans:
+        index = ends.pop((start, style), None)
+        if index is None:
+            index = len(spans)
+            spans.append(Span(start, end, style))
+        else:
+            spans[index] = Span(spans[index].start, end, style)
+        ends[end, style] = index
+    line.spans = spans
+
+    return line
+
+
+def cut(content: Content, width: int) -> Text:
+    """
+    Shorten a text to one line, for what is written in full elsewhere.
+
+    Args:
+        content: The text.
+        width: Columns available.
+
+    Returns:
+        The text, ended by an ellipsis when it did not fit.
+
+    """
+    line = as_text(content)
+    line.plain = line.plain.replace('\n', ' ')
+    if line.cell_len <= width:
+        return release(line)
+
+    kept = next(chop(line, width - cell_len(ELLIPSIS)))
+    kept.rstrip()
+
+    return release(Text.assemble(kept, ELLIPSIS))
+
+
+def chop(text: Text, width: int) -> Iterator[Text]:
+    """
+    Split a text anywhere, for want of a better place.
+
+    Yields:
+        The pieces, none wider than asked.
+
+    """
+    plain = text.plain
+    start = 0
+    for index in range(1, len(plain)):
+        if cell_len(plain[start:index + 1]) > width:
+            yield text[start:index]
+            start = index
+    yield text[start:]
+
+
+def words(
+        text: Text,
+        width: int,
+        breaks: tuple[re.Pattern[str], ...] = BREAKS,
+) -> Iterator[tuple[Text, Text]]:
+    """
+    Split a line into what can be moved to the next one.
+
+    A word wider than the screen is split where words are held together,
+    then after a hyphen, and anywhere in the end.
+
+    Args:
+        text: A single line.
+        width: Columns a word can take.
+        breaks: Where to split, the best places first.
+
+    Yields:
+        The gap before each word, and the word.
+
+    """
+    if not breaks:
+        for piece in chop(text, width):
+            yield Text(), piece
+        return
+
+    for match in breaks[0].finditer(text.plain):
+        gap = text[match.start(1):match.end(1)]
+        word = text[match.start(2):match.end(2)]
+        if word.cell_len <= width:
+            yield gap, word
+            continue
+        for between, piece in words(word, width, breaks[1:]):
+            yield Text.assemble(gap, between), piece
+            gap = Text()
+
+
+def wrap(content: Content, width: int, hang: int = 0) -> list[Text]:
+    """
+    Fold a text at its spaces, a word too long after its hyphens.
+
+    Args:
+        content: The text, its line feeds being followed.
+        width: Columns available.
+        hang: Columns left empty at the start of the lines that follow.
+
+    Returns:
+        The lines, at least one, none wider than asked.
+
+    """
+    text = as_text(content)
+    if text.cell_len <= width and '\n' not in text.plain:
+        return [release(text)]
+
+    # A comment often ends with a line feed: it is not one more line
+    text.rstrip()
+    lines = [Text()]
+    for index, part in enumerate(text.split('\n', allow_blank=True)):
+        if index:
+            lines.append(Text(' ' * hang))
+        for gap, word in words(part, width - hang):
+            line = lines[-1]
+            if line.cell_len + gap.cell_len + word.cell_len > width:
+                gap = Text()  # ruff: ignore[redefined-for-or-with-target]
+                if line.cell_len > (hang if len(lines) > 1 else 0):
+                    line = Text(' ' * hang)
+                    lines.append(line)
+            lines[-1] = Text.assemble(line, gap, word)
+
+    return [release(line) for line in lines]
+
+
+def align(line: Text, width: int, *, right: bool = False) -> Text:
+    """
+    Fill a line up to a width, without colouring what is added.
+
+    Args:
+        line: The line, returned as it is when it is wide enough.
+        width: Columns to fill.
+        right: Whether the text goes to the right.
+
+    Returns:
+        The line.
+
+    """
+    blank = ' ' * (width - line.cell_len)
+
+    return Text.assemble(blank, line) if right else Text.assemble(line, blank)
+
+
+def flow(
+        items: Iterable[Content],
+        width: int,
+        gap: int = 3,
+        hang: int = 0,
+) -> list[Text]:
+    """
+    Lay items out one after the other, none being split if it can fit.
+
+    Args:
+        items: The items.
+        width: Columns available.
+        gap: Columns between two items.
+        hang: Columns left empty at the start of the lines that follow.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    lines: list[Text] = []
+    for item in items:
+        pieces = wrap(item, width - hang)
+        if (
+                lines and len(pieces) == 1
+                and lines[-1].cell_len + gap + pieces[0].cell_len <= width
+        ):
+            lines[-1] = Text.assemble(lines[-1], ' ' * gap, pieces[0])
+            continue
+        for piece in pieces:
+            blank = ' ' * hang if lines else ''
+            lines.append(Text.assemble(blank, piece))
+
+    return lines

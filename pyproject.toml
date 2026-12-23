@@ -78,7 +78,8 @@ line-length = 80
 indent-width = 4
 target-version = "py312"
 show-fixes = true
-extend-exclude = ["design"]
+# Relative to the root: the packages named design are checked
+extend-exclude = ["design/*"]
 
 [tool.ruff.lint]
 preview = true

@@ -46,7 +46,7 @@ def read_source() -> dict[str, Any]:
 
 def former_styles() -> dict[str, str]:
     """
-    The styles of the screens not redrawn yet, backgrounds included.
+    Give the styles of the screens not redrawn yet, backgrounds included.
 
     Returns:
         The Rich style of each name.
@@ -57,7 +57,7 @@ def former_styles() -> dict[str, str]:
 
 def theme_titles() -> dict[str, str]:
     """
-    The themes that can be chosen.
+    List the themes that can be chosen.
 
     Returns:
         The title of each theme, by the name the configuration gives it.
@@ -362,7 +362,7 @@ class TerminalTheme:
 @cache
 def current_theme() -> TerminalTheme:
     """
-    The theme of the configuration, read once.
+    Open the theme of the configuration, once.
 
     Returns:
         The chosen theme, with the ``[ui]`` of the user.

@@ -3,6 +3,7 @@ Command line of the design system of the terminal.
 
     python -m term_timer.interface.design colors
     python -m term_timer.interface.design colors --theme papier --color 16
+    python -m term_timer.interface.design catalogue --width 60
 """
 import argparse
 import sys
@@ -14,6 +15,10 @@ from rich.text import Text
 
 from term_timer.config import DISPLAY_THEME
 from term_timer.config import UI_CONFIG
+from term_timer.interface.design.bricks.text import align
+from term_timer.interface.design.bricks.text import flow
+from term_timer.interface.design.bricks.text import paint
+from term_timer.interface.design.catalogue import catalogue_page
 from term_timer.interface.design.theme import ROLES
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.design.theme import read_source
@@ -43,9 +48,17 @@ ROLE_NOTES: Final = {
 
 TITLE_WIDTH: Final = 16
 
+# The bricks are measured from this width on
+MINIMUM_WIDTH: Final = 50
 
-def flow(title: str, items: list[Text], width: int, title_style: str,
-         theme: TerminalTheme) -> list[Text]:
+
+def titled(
+        title: str,
+        items: list[Text],
+        width: int,
+        name: str,
+        theme: TerminalTheme,
+) -> list[Text]:
     """
     Lay items out one after the other, in the column next to a title.
 
@@ -53,17 +66,12 @@ def flow(title: str, items: list[Text], width: int, title_style: str,
         The lines, none wider than asked.
 
     """
-    lines: list[Text] = []
-    line = Text(title.ljust(TITLE_WIDTH), theme.style(title_style))
-    for item in items:
-        gap = 0 if line.cell_len == TITLE_WIDTH else 2
-        if gap and line.cell_len + gap + item.cell_len > width:
-            lines.append(line)
-            line = Text(' ' * TITLE_WIDTH)
-            gap = 0
-        line = Text.assemble(line, ' ' * gap, item)
+    head = paint(theme, (title, name))
 
-    return [*lines, line]
+    return [
+        Text.assemble(align(Text() if index else head, TITLE_WIDTH), line)
+        for index, line in enumerate(flow(items, width - TITLE_WIDTH, gap=2))
+    ]
 
 
 def color_page(theme: TerminalTheme, width: int) -> list[Text]:
@@ -86,7 +94,7 @@ def color_page(theme: TerminalTheme, width: int) -> list[Text]:
 
     for role in ROLES:
         lines.extend(
-            flow(role, [Text(ROLE_NOTES[role], theme.style(role))],
+            titled(role, [Text(ROLE_NOTES[role], theme.style(role))],
                  width, role, theme),
         )
     lines.append(Text())
@@ -95,21 +103,21 @@ def color_page(theme: TerminalTheme, width: int) -> list[Text]:
     tags = [Text(f' { key.upper() } ', theme.label(key))
             for key in theme.labels]
     tags.append(Text(' plain text ', theme.bar_style('text')))
-    lines.extend((*flow('status bar', tags, width, 'dim', theme), Text()))
+    lines.extend((*titled('status bar', tags, width, 'dim', theme), Text()))
 
     for role, aliases in source['aliases'].items():
         lines.extend(
-            flow(f'like { role }', names(aliases), width, 'dim', theme),
+            titled(f'like { role }', names(aliases), width, 'dim', theme),
         )
     lines.append(Text())
 
     for family, senses in source['senses'].items():
-        lines.extend(flow(family, names(list(senses)), width, 'dim', theme))
+        lines.extend(titled(family, names(list(senses)), width, 'dim', theme))
 
     if theme.overrides:
         lines.append(Text())
         lines.extend(
-            flow('set in [ui]', names(list(theme.overrides)),
+            titled('set in [ui]', names(list(theme.overrides)),
                  width, 'dim', theme),
         )
 
@@ -152,23 +160,37 @@ def main(argv: list[str] | None = None) -> int:
         prog='python -m term_timer.interface.design',
     )
     commands = parser.add_subparsers(dest='command', required=True)
-    colors = commands.add_parser('colors', help='every name, in its colour')
-    colors.add_argument(
-        '--theme', default=DISPLAY_THEME,
-        help=f'one of { ", ".join(theme_titles()) }',
-    )
-    colors.add_argument(
-        '--color', choices=(*COLOR_SYSTEMS, NO_COLOR),
-        help='colours to do with, those of the terminal by default',
-    )
+    pages = [
+        commands.add_parser(name, help=text)
+        for name, text in (
+            ('colors', 'every name, in its colour'),
+            ('catalogue', 'every brick, with made up data'),
+        )
+    ]
+    for page in pages:
+        page.add_argument(
+            '--theme', default=DISPLAY_THEME,
+            help=f'one of { ", ".join(theme_titles()) }',
+        )
+        page.add_argument(
+            '--color', choices=(*COLOR_SYSTEMS, NO_COLOR),
+            help='colours to do with, those of the terminal by default',
+        )
+        page.add_argument(
+            '--width', type=int,
+            help='columns to fill, those of the terminal by default',
+        )
     arguments = parser.parse_args(argv)
+    if arguments.width is not None and arguments.width < MINIMUM_WIDTH:
+        parser.error(f'--width: { MINIMUM_WIDTH } columns at least')
 
     theme = TerminalTheme(arguments.theme, UI_CONFIG)
     if theme.notice:
         sys.stderr.write(f'{ theme.notice }\n')
 
     console = page_console(arguments.color)
-    for line in color_page(theme, console.width):
+    draw = catalogue_page if arguments.command == 'catalogue' else color_page
+    for line in draw(theme, arguments.width or console.width):
         console.print(line, soft_wrap=True)
 
     return 0
