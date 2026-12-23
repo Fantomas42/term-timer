@@ -304,20 +304,49 @@ class TestCommands(WritingTestCase):
         self.assertIn('none.csv', missing.stderr)
         self.assertEqual(self.path.read_text('utf-8'), self.before)
 
-    def test_daemon_killed_while_merging(self) -> None:
+    def test_daemon_killed_while_converting(self) -> None:
         """The files are read again by another daemon."""
-        self.run_command('index')
-        fifo = self.home / 'stuck.json'
-        os.mkfifo(fifo)
-        terminal = self.open_terminal('merge', str(self.path), str(fifo))
-        # Opens once the daemon reads the other side
-        with fifo.open('w', encoding='utf-8'):
-            fifo.unlink()
-            fifo.write_text('[]', 'utf-8')
-            os.kill(self.address.pid, signal.SIGKILL)
+        export = (
+            'No.;Time;Comment;Scramble;Date;P.1\n'
+            '1;12.34;;R U F;2026-11-20 10:00:00;12.34\n'
+        )
+        for command, name, content, count in (
+                ('import', 'stuck.csv', export, 1),
+                ('merge', 'stuck.json', self.before, COUNT),
+        ):
+            with self.subTest(command=command):
+                self.run_command('index')
+                fifo = self.home / name
+                os.mkfifo(fifo)
+                terminal = self.open_terminal(command, str(fifo))
+                # Opens once the daemon reads the other side
+                with fifo.open('w', encoding='utf-8'):
+                    fifo.unlink()
+                    fifo.write_text(content, 'utf-8')
+                    os.kill(self.address.pid, signal.SIGKILL)
 
-            self.assertEqual(terminal.leave(), 0)
-        self.assertEqual(json.loads(terminal.text), self.solves())
+                    self.assertEqual(terminal.leave(), 0)
+                self.assertEqual(len(json.loads(terminal.text)), count)
+                self.assertEqual(self.path.read_text('utf-8'), self.before)
+
+    def test_interrupted_while_converting(self) -> None:
+        """Ctrl+C gives the conversion up, the daemon staying."""
+        self.run_command('index')
+        for command, name in (
+                ('import', 'stuck.csv'), ('merge', 'stuck.json'),
+        ):
+            with self.subTest(command=command):
+                fifo = self.home / name
+                os.mkfifo(fifo)
+                terminal = self.open_terminal(command, str(fifo))
+                with fifo.open('w', encoding='utf-8'):
+                    terminal.press(CTRL_C)
+                    terminal.leave()
+
+                self.assertTrue(terminal.clean)
+                self.assertNotIn('Traceback', terminal.text)
+                self.assertEqual(self.run_command('index').returncode, 0)
+                self.assertEqual(self.path.read_text('utf-8'), self.before)
 
 
 class TestServer(WritingTestCase):
