@@ -350,6 +350,16 @@ class SolveStore:
 
         self.save([*self.known[:index], *self.known[index + 1:]])
 
+    def forget(self, data: 'SolveData') -> None:
+        """
+        Take a solve no file has out of the memory.
+
+        Args:
+            data: The solve.
+
+        """
+        self.known = [solve for solve in self.known if solve is not data]
+
 
 class RaceStore(SolveStore):
     """

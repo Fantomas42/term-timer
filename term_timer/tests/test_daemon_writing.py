@@ -238,6 +238,66 @@ class TestWritingInSession(WritingTestCase):
                 self.serve(scenario)
                 self.assertEqual(self.dates, [100, 200, 300])
 
+    def test_pending_flagged_elsewhere(self) -> None:
+        """The solve told is the one of the file, with its averages."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term, self.client('web') as web:
+                await term.request('session.open')
+                solve = await self.solve(term)
+                await web.request(
+                    'solves.edit', id=4, date=solve['date'],
+                    flag='DNF', comment='x',
+                )
+                await term.request('attempt.settle', verdict='save')
+                told = await term.wait_for('session.solve')
+                self.assertEqual(
+                    (told['flag'], told['comment'], told['counter']),
+                    ('DNF', 'x', 4),
+                )
+                stats = await term.wait_for('session.stats')
+                # The solve of 9 seconds is none any more
+                self.assertEqual(stats['best'], 10 * SECOND)
+
+        self.serve(scenario)
+
+    def test_pending_deleted_is_no_solve(self) -> None:
+        """A solve the file lost is cancelled, not told as kept."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client('term', 'session.') as term:
+                await term.request('session.open')
+                solve = await self.solve(term)
+                await term.request('solves.delete', id=4, date=solve['date'])
+                await term.request('attempt.settle', verdict='save')
+
+                told: list[tuple[str, dict[str, Any]]] = []
+                while not told or told[-1][0] != 'session.scramble':
+                    event = await term.events.get()
+                    assert event is not None  # noqa: S101
+                    told.append((event['topic'], event['data']))
+
+                self.assertNotIn('session.solve', dict(told))
+                self.assertEqual(
+                    dict(told)['session.cancel'],
+                    {'counter': 4, 'reason': 'deleted'},
+                )
+                self.assertEqual(dict(told)['session.stats']['count'], 3)
+
+        self.serve(scenario)
+
+    def test_pending_unreadable(self) -> None:
+        """A file broken meanwhile does not hold a solve it has."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                await term.request('session.open')
+                await self.solve(term)
+                self.path.write_text('{ broken', 'utf-8')
+                await term.request('attempt.settle', verdict='save')
+                told = await term.wait_for('session.solve')
+                self.assertEqual(told['flag'], '')
+
+        with self.assertLogs('term_timer.daemon', 'ERROR'):
+            self.serve(scenario)
+
 
 class TestConversion(WritingTestCase):
     """Files read for a command that shows them, none being written."""

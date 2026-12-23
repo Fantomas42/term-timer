@@ -19,6 +19,8 @@ from term_timer.daemon.storage import RaceStore
 from term_timer.daemon.storage import SolveStore
 from term_timer.daemon.storage import StorageError
 from term_timer.daemon.storage import kind_directory
+from term_timer.engine.events import CANCEL_TOPIC
+from term_timer.engine.events import Cancel
 from term_timer.engine.events import Event
 from term_timer.engine.events import Result
 from term_timer.engine.events import Settle
@@ -274,13 +276,15 @@ class SolvingSession(HostedSession):
             if written.saved:
                 self.store.withdraw(written.data)
             else:
-                self.store.known = self.store.known[:-1]
+                # A failed decision may have read the file again, that
+                # never had it
+                self.store.forget(written.data)
         elif not written.saved:
             self.store.add(data)
         elif data != written.data:
             self.store.correct(written.data, result.flag)
         else:
-            changed = False
+            changed = self.changed_meanwhile()
 
         self.written = None
 
@@ -292,22 +296,49 @@ class SolvingSession(HostedSession):
 
         return events
 
+    def changed_meanwhile(self) -> bool:
+        """
+        Read the file again, for a solve it has already.
+
+        Returns:
+            Whether someone changed it since the attempt stopped.
+
+        """
+        former = self.store.known
+        try:
+            self.store.load()
+        except StorageError:
+            # The solve is in there: what was read last is told
+            logger.exception('Session %s cannot read', self.sid)
+
+        return self.store.known != former
+
     def settled_event(self, result: Result) -> Event:
         """
-        Spell the solve nothing can change any more.
+        Spell the solve the way its file has it.
+
+        Another client may have changed it before its decision, or
+        deleted it.
 
         Args:
             result: What the attempt is worth.
 
         Returns:
-            The event, with the analysis of the solve.
+            The event, with the analysis of the solve, the end of the
+            attempt without one when it was deleted.
 
         """
+        index = self.store.find(result.as_save(self.date))
+        if index is None:
+            return Event(CANCEL_TOPIC, {
+                'counter': result.counter, 'reason': Cancel.DELETED,
+            })
+
         store = SolveStore(
             self.store.cube_size, self.store.session,
             self.store.method, self.store.orientation,
         )
-        store.known = [result.as_save(self.date)]
+        store.known = [self.store.known[index]]
 
         return Event(SOLVE_TOPIC, {
             **solve_report(

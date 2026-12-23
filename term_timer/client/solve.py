@@ -84,11 +84,14 @@ VERDICT_MESSAGES: Final[dict[str, str]] = {
 
 # Reasons of a cancelled attempt that make it one of the attempts asked
 # for on the command line
-COUNTED_REASONS: Final = frozenset({'discarded', 'skipped', 'misfire'})
+COUNTED_REASONS: Final = frozenset({
+    'discarded', 'skipped', 'misfire', 'deleted',
+})
 
 LOST_MESSAGES: Final[dict[str, str]] = {
     'source_lost': 'The attempt is cancelled, its cube is gone.',
     'pilot_lost': 'The attempt is cancelled, it was started elsewhere.',
+    'deleted': 'This solve was deleted elsewhere.',
 }
 
 # What a session taken back was asked, for it to be the same one

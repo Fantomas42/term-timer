@@ -403,6 +403,37 @@ class TestSolvingSession(unittest.TestCase):  # noqa: PLR0904
 
         self.run_in_loop(scenario())
 
+    def test_discard_after_two_full_disks(self) -> None:
+        """What was never written takes no other solve away."""
+        path = self.directory / '3x3x3.json'
+        path.write_text(json.dumps([
+            {'date': date, 'time': date * 10 ** 9, 'scramble': 'R'}
+            for date in (1, 2, 3)
+        ]), 'utf-8')
+
+        async def scenario() -> None:
+            session = self.build()
+            with (
+                    patch(
+                        'term_timer.daemon.storage.write_atomically',
+                        side_effect=OSError('No space left'),
+                    ),
+                    self.assertLogs('term_timer.daemon', 'ERROR'),
+            ):
+                await self.solve(session)
+                with self.assertRaises(ProtocolError):
+                    await session.act(
+                        lambda: session.engine.settle('save'),
+                    )
+                await session.act(
+                    lambda: session.engine.settle('discard'),
+                )
+
+            stats = self.data('session.stats')
+            self.assertEqual((stats['count'], stats['mean']), (3, 2 * 10 ** 9))
+
+        self.run_in_loop(scenario())
+
     def test_unreadable_file(self) -> None:
         """A session whose file is damaged is not opened."""
         (self.directory / '3x3x3.json').write_text('[{', 'utf-8')

@@ -60,6 +60,7 @@ class Cancel(StrEnum):
     SOURCE_LOST = 'source_lost'
     PILOT_LOST = 'pilot_lost'
     CLOSED = 'closed'
+    DELETED = 'deleted'
 
 
 class End(StrEnum):

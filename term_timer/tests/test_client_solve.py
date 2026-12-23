@@ -396,6 +396,19 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(client.solves[0].final_time, 3 * 10 ** 9)
         self.assertEqual(client.solves[0].solve_id, 4)
 
+    async def test_deleted_elsewhere(self) -> None:
+        """An attempt its file lost is made, and not in the summary."""
+        client = build_client()
+        client.info = {'name': 'default'}
+        client.pending = client.build_solve(
+            {'date': 1, 'time': 10 ** 9, 'scramble': 'R'}, 4,
+        )
+        with console.capture() as capture:
+            await client.on_cancel({'counter': 4, 'reason': 'deleted'})
+        self.assertIn('deleted elsewhere', capture.get())
+        self.assertEqual((client.attempts, client.scrambles_used), (1, 1))
+        self.assertEqual(client.solves, [])
+
     async def test_history_unreachable(self) -> None:
         """A daemon gone at the end still leaves a summary."""
         client = build_client()
