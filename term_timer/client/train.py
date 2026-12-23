@@ -25,6 +25,7 @@ from fsrs import State
 from term_timer.bluetooth.replay import ReplayPayload
 from term_timer.client.connection import DaemonGoneError
 from term_timer.client.cube import CubeSource
+from term_timer.client.footer import Footer
 from term_timer.client.request import complete_options
 from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import SolveClient
@@ -107,15 +108,18 @@ class ReplayedCube(Orienter, CubeSource):
 class TrainScreen(TrainingReporter, SolveScreen):
     """What a solver sees and hears of a training."""
 
-    def __init__(self, options: Namespace) -> None:
+    def __init__(
+            self, options: Namespace, footer: Footer | None = None,
+    ) -> None:
         """
         Prepare the screen.
 
         Args:
             options: The command line, for what it shows.
+            footer: The keys and the status bar to pin at the bottom.
 
         """
-        super().__init__(options)
+        super().__init__(options, footer)
 
         self.step = options.step
         self.definition = STEP_CONFIGS[options.step]
@@ -152,7 +156,7 @@ class TrainScreen(TrainingReporter, SolveScreen):
 
     def scramble_line(self, data: dict[str, Any]) -> None:
         """
-        Show a case, and how to go on.
+        Show a case and its scramble.
 
         Args:
             data: The scramble and its case, as told by the daemon.
@@ -209,7 +213,6 @@ class TrainScreen(TrainingReporter, SolveScreen):
                 else '',
             ),
             self.case_data['attempt'],
-            cubed=self.bluetooth_interface is not None,
         )
 
     def result_line(
@@ -293,19 +296,19 @@ class TrainScreen(TrainingReporter, SolveScreen):
             }),
         )
 
-    def settle_line(self, verdicts: list[str]) -> None:  # ruff: ignore[unused-method-parameter]
+    def settle_line(self, verdicts: list[str]) -> None:
         """
-        Ask what to do of the attempt.
+        Note what can be done of the attempt, its rating first.
 
         Args:
             verdicts: What the daemon takes for an answer.
 
         """
-        self.rating_line(
-            rated=self.rated,
-            manual=self.rated and not self.rating.get('applied', False),
-            dnf=self.failed,
-        )
+        super().settle_line(verdicts)
+        # A failure always rates Again, the rating keys are inoperative
+        if self.rated and not self.failed:
+            title, lead, tokens = self.save_commands
+            self.commands_line(title, lead, ['rate', *tokens])
 
 
 class TrainClient(SolveClient):
@@ -341,8 +344,7 @@ class TrainClient(SolveClient):
             and not request['free_play']
             and STEP_CONFIGS[request['step']].training_case is None
         )
-        # Ratings the attempt takes, and the one it was given here
-        self.ratings: list[int] = []
+        # The rating the attempt was given here
         self.given = 0
         # Times of the cases trained, in nanoseconds
         self.trained: list[tuple[str, Case, int]] = []
@@ -357,7 +359,12 @@ class TrainClient(SolveClient):
             The screen.
 
         """
-        return TrainScreen(self.options)
+        return TrainScreen(self.options, self.footer)
+
+    @property
+    def title(self) -> str:
+        """What the session is called in the status bar."""
+        return f'{ METHOD }/{ self.request["step"].upper() }'
 
     def build_cube(self) -> CubeSource:
         """
@@ -418,6 +425,13 @@ class TrainClient(SolveClient):
         solve.method_name = METHOD.lower()
 
         return solve
+
+    @property
+    def unrated(self) -> bool:
+        """Tell whether nothing rates the attempt, but the one who made it."""
+        return bool(self.ratings) and not self.screen.rating.get(
+            'applied', False,
+        )
 
     @property
     def lacking(self) -> bool:

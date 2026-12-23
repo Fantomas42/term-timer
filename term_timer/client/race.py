@@ -9,7 +9,6 @@ import logging
 from argparse import Namespace
 from pathlib import Path
 from typing import Any
-from typing import Final
 
 from term_timer.bluetooth.replay import load_scramble_replay
 from term_timer.client.cube import CubeSource
@@ -24,18 +23,10 @@ from term_timer.constants import GHOST_EMOJI
 from term_timer.constants import GHOSTS_DIRECTORY
 from term_timer.engine.race import join_reference
 from term_timer.exceptions import ReplayError
-from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Kind
-from term_timer.protocol.frames import ProtocolError
 from term_timer.solve import Solve
 
 logger = logging.getLogger(__name__)
-
-# What names a race that cannot be run, by what the daemon says of it
-EXCUSES: Final[dict[str, str]] = {
-    ErrorCode.NOT_FOUND: '',
-    ErrorCode.NOT_ALLOWED: '🤔 ',
-}
 
 
 class RaceClient(SolveClient):
@@ -64,9 +55,14 @@ class RaceClient(SolveClient):
         self.replaying = bool(options.replay)
 
     @property
-    def title(self) -> str:
+    def heading(self) -> str:
         """What the race is called, at its beginning."""
         raise NotImplementedError
+
+    @property
+    def title(self) -> str:
+        """What the race is called in the status bar."""
+        return str(self.info.get('name', ''))
 
     @property
     def subject(self) -> Subject:
@@ -95,13 +91,13 @@ class RaceClient(SolveClient):
                 self.options.replay, self.race['scramble'],
             )
         except ReplayError as error:
-            self.screen.say(f'😱 { error }')
+            self.screen.say(str(error), 'bad')
             self.code = 1
             return False
 
         super().announce()
         self.screen.console.print(
-            race_header(self.title, self.race['time']),
+            race_header(self.heading, self.race['time']),
         )
 
         return True
@@ -173,7 +169,7 @@ class DailyClient(RaceClient):
     directory = DAILY_DIRECTORY
 
     @property
-    def title(self) -> str:
+    def heading(self) -> str:
         """What the race is called, at its beginning."""
         return f'[daily]📅 Daily Scramble - { self.info["name"] }[/daily]'
 
@@ -190,7 +186,7 @@ class GhostClient(RaceClient):
     directory = GHOSTS_DIRECTORY
 
     @property
-    def title(self) -> str:
+    def heading(self) -> str:
         """What the race is called, at its beginning."""
         return (
             f'[ghost]{ GHOST_EMOJI } Ghost Race - '
@@ -198,28 +194,16 @@ class GhostClient(RaceClient):
         )
 
     @property
+    def title(self) -> str:
+        """What the race is called in the status bar."""
+        return str(self.race['label']) if self.info else ''
+
+    @property
     def subject(self) -> Subject:
         """The scramble, for the review of its attempts."""
         return ghost_subject(
             self.info['name'], self.race['label'], self.options.cube,
         )
-
-    @staticmethod
-    def excuse(error: Exception) -> str:
-        """
-        Say why there is no session.
-
-        Args:
-            error: What went wrong.
-
-        Returns:
-            The message.
-
-        """
-        if isinstance(error, ProtocolError) and error.code in EXCUSES:
-            return f'{ EXCUSES[error.code] }{ error }'
-
-        return SolveClient.excuse(error)
 
     async def ask_history(self, name: str) -> list[Any]:
         """

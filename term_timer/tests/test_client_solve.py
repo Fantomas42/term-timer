@@ -5,6 +5,7 @@ import pty
 import termios
 import unittest
 from argparse import Namespace
+from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -190,8 +191,7 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
 
     async def test_moves(self) -> None:
         """A move is followed even when nobody hears it."""
-        with patch.object(self.cube, 'console'):
-            self.cube.meet(SOLVED)
+        self.cube.meet(SOLVED)
         await self.take(event='move', move='R', clock=1)
         self.assertEqual(self.sent, [])
 
@@ -265,9 +265,14 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
         cube = VCube()
         cube.rotate('R')
         for facelets, said in ((cube.state, True), (SOLVED, False)):
-            with self.subTest(said=said), console.capture() as capture:
+            with (
+                    self.subTest(said=said),
+                    patch('sys.stdout', StringIO()) as output,
+            ):
                 self.cube.meet(facelets)
-            self.assertEqual('not in solved state' in capture.get(), said)
+            self.assertEqual(
+                'not in solved state' in output.getvalue(), said,
+            )
 
 
 class TestScreen(unittest.TestCase):

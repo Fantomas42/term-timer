@@ -44,80 +44,28 @@ def offered(*, retry: bool = True, cubed: bool = False) -> list[str]:
 
 
 class TestSaveLine(unittest.TestCase):
-    """The save prompt advertises the retry only when it is available."""
+    """The commands offered are the ones the daemon takes."""
 
-    @staticmethod
-    def render(*, scramble: str = '', bluetooth: bool = False) -> str:
-        """
-        Capture the prompt.
-
-        Returns:
-            The rendered prompt text.
-
-        """
-        screen = build_screen(bluetooth=bluetooth)
-        with screen.console.capture() as capture:
-            screen.settle_line(offered(retry=not scramble, cubed=bluetooth))
-        return capture.get()
-
-    def test_retry_key_is_offered(self) -> None:
-        """A drawn scramble shows the retry next to the discard."""
-        output = self.render()
-
-        self.assertIn('[r/z/k]', output)
-
-    def test_retry_key_is_hidden_on_an_imposed_scramble(self) -> None:
-        """An imposed scramble drops the retry but keeps the discard."""
-        output = self.render(scramble="R U R' U'")
-
-        self.assertNotIn('[r/z/k]', output)
-        self.assertIn('[z/k]', output)
-
-    def test_manual_flag_keys_are_kept(self) -> None:
-        """Without a Bluetooth cube the DNF and +2 keys stay offered."""
-        output = self.render()
-
-        self.assertIn('[d/2]', output)
-
-    def test_flag_keys_are_dropped_with_a_cube(self) -> None:
-        """A connected cube reads the flag itself, the keys are inactive."""
-        output = self.render(bluetooth=True)
-
-        self.assertNotIn('[d/2]', output)
-
-    def test_keys_are_grouped_by_the_question_they_answer(self) -> None:
-        """The keys read as a few groups, not one run of keys."""
-        self.assertIn('[d/2] [r/z/k] [q] [?]', self.render())
-
-    def test_a_group_left_empty_is_not_separated(self) -> None:
-        """The save is carried by the lead, its group prints nothing."""
-        output = self.render()
-
-        self.assertNotIn('[]', output)
-        self.assertIn('Press any key to save and continue or [d/2]', output)
-
-    def test_help_key_is_always_offered(self) -> None:
-        """The prompt names no command but points at the ones it hides."""
-        for output in (
-                self.render(),
-                self.render(bluetooth=True),
-                self.render(scramble="R U R' U'"),
+    def test_tokens(self) -> None:
+        """Nothing is written: the keys are at the bottom of the screen."""
+        for retry, cubed, tokens in (
+                (True, False, [
+                    'dnf', 'plus_two', 'retry', 'discard', 'quit',
+                    'save_quit', 'save',
+                ]),
+                (False, False, [
+                    'dnf', 'plus_two', 'discard', 'quit', 'save_quit', 'save',
+                ]),
+                (True, True, [
+                    'retry', 'discard', 'quit', 'save_quit', 'save',
+                ]),
         ):
-            self.assertIn('[?]', output)
-
-    def test_prompt_holds_on_a_single_line(self) -> None:
-        """
-        The prompt never wraps, whatever it offers.
-
-        `clear_line` wipes one physical line: an enrolled prompt would
-        leave its first row on screen for the rest of the session.
-        """
-        for output in (
-                self.render(),
-                self.render(bluetooth=True),
-                self.render(scramble="R U R' U'"),
-        ):
-            self.assertNotIn('\n', output)
+            with self.subTest(retry=retry, cubed=cubed):
+                screen = build_screen(bluetooth=cubed)
+                with screen.console.capture() as capture:
+                    screen.settle_line(offered(retry=retry, cubed=cubed))
+                self.assertEqual(capture.get(), '')
+                self.assertEqual(screen.save_commands[2], tokens)
 
 
 class TestCommandsHelp(unittest.TestCase):

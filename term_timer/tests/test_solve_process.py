@@ -129,6 +129,10 @@ class ProcessTestCase(unittest.TestCase):
         )
 
 
+# What only the status bar of a session without a cube tells
+BAR: Final = '⌨ keyboard'
+
+
 class SolveTestCase(ProcessTestCase):
     """The same, solving."""
 
@@ -192,7 +196,7 @@ class SolveTestCase(ProcessTestCase):
     def start(terminal: PseudoTerminal, number: int, count: int = 1) -> None:
         """Start an attempt by hand."""
         terminal.wait(f'Scramble #{ number }:', count=count)
-        terminal.wait('Press any key once scrambled')
+        terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press(' ')
         terminal.wait('Go Go Go:')
@@ -202,7 +206,8 @@ class SolveTestCase(ProcessTestCase):
         """Go through an attempt by hand, up to its decision."""
         self.start(terminal, number)
         terminal.press(' ')
-        terminal.wait(f'Saving  #{ number }:')
+        terminal.wait(f'Duration #{ number }:')
+        terminal.wait('Save & next')
         time.sleep(0.1)
 
     def end(self, terminal: PseudoTerminal, code: int = 0) -> None:
@@ -210,6 +215,13 @@ class SolveTestCase(ProcessTestCase):
         self.assertEqual(terminal.leave(), code, terminal.text)
         self.assertTrue(terminal.clean, terminal.text)
         self.assertNotIn('Traceback', terminal.text)
+        # Neither the keys nor the bar, and every row scrolls again
+        self.assertNotIn('q Quit', terminal.text)
+        self.assertNotIn(BAR, terminal.text)
+        emulator = terminal.emulator
+        self.assertEqual(
+            (emulator.top, emulator.bottom), (0, emulator.rows - 1),
+        )
 
 
 class TestSolve(SolveTestCase):
@@ -312,7 +324,7 @@ class TestSolve(SolveTestCase):
 
         terminal = self.run_client()
         terminal.wait('term-timer daemon restart')
-        terminal.wait('Press any key once scrambled')
+        terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press('q')
         self.end(terminal)
@@ -337,7 +349,7 @@ class TestLostCube(SolveTestCase):
     def test_solving(self) -> None:
         """The attempt is cancelled, and the cube found again."""
         terminal = self.losing('solving', '1')
-        screen = terminal.wait('to look for the cube')
+        screen = terminal.wait('Look for the cube')
         self.assertIn('The cube is gone', screen)
         self.assertIn('The attempt is cancelled', screen)
         self.assertEqual(self.solves(), [])
@@ -356,7 +368,7 @@ class TestLostCube(SolveTestCase):
 
         time.sleep(0.1)
         terminal.press(' ')
-        terminal.wait('to look for the cube')
+        terminal.wait('Look for the cube')
         time.sleep(0.1)
         terminal.press('m')
         self.stop(terminal, 2)
@@ -367,7 +379,7 @@ class TestLostCube(SolveTestCase):
     def test_quit(self) -> None:
         """Nobody has to wait for a cube."""
         terminal = self.losing('solving')
-        terminal.wait('to look for the cube')
+        terminal.wait('Look for the cube')
         time.sleep(0.1)
         terminal.press('q')
         self.end(terminal)
@@ -386,13 +398,29 @@ class TestLostClient(SolveTestCase):
         second = self.run_client()
         second.wait('Session taken back')
         second.wait('Duration #1:')
-        second.wait('Saving  #1:')
+        self.assertEqual(second.text.count(BAR), 1)
+        second.wait('Duration #1:')
+        second.wait('Save & next')
         time.sleep(0.1)
         second.press('d')
         self.stop(second, 2)
         second.press('q')
         self.end(second)
         self.assertEqual(self.flags, ['DNF', ''])
+
+    def test_dumb_terminal(self) -> None:
+        """Nothing is pinned there, and the time runs all the same."""
+        terminal = self.run_client(TERM='dumb')
+        terminal.wait('Scramble #1:')
+        time.sleep(0.3)
+        terminal.press(' ')
+        terminal.wait('Go Go Go: 00:00.1')
+        terminal.press(' ')
+        terminal.wait('Save & next')
+        terminal.press('q')
+        self.end(terminal)
+        self.assertNotIn('Go Go Go', terminal.text)
+        self.assertEqual(self.flags, [''])
 
     def test_killed_for_another_session(self) -> None:
         """Another command does not touch the solve left behind."""
@@ -401,7 +429,7 @@ class TestLostClient(SolveTestCase):
         first.kill()
 
         second = self.run_client('-f')
-        second.wait('Press any key once scrambled')
+        second.wait('any key Scrambled')
         self.assertNotIn('taken back', second.text)
         time.sleep(0.1)
         second.press('q')
@@ -434,7 +462,7 @@ class TestLostClient(SolveTestCase):
                 before = len(self.solves())
                 terminal = self.run_client()
                 if moment == 'scrambling':
-                    terminal.wait('Press any key once scrambled')
+                    terminal.wait('any key Scrambled')
                 elif moment == 'solving':
                     self.start(terminal, before + 1)
                 else:
@@ -455,7 +483,7 @@ class TestLostClient(SolveTestCase):
 
         """
         terminal = self.run_client()
-        terminal.wait('Press any key once scrambled')
+        terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press('q')
         self.end(terminal)
@@ -507,7 +535,8 @@ class TestLostDaemon(SolveTestCase):
         terminal.wait('The attempt under way is lost')
         self.start(terminal, 1, count=2)
         terminal.press(' ')
-        terminal.wait('Saving  #1:')
+        terminal.wait('Duration #1:')
+        terminal.wait('Save & next')
         time.sleep(0.1)
         terminal.press('q')
         self.end(terminal)

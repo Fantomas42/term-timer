@@ -5,7 +5,7 @@
 write = 1
 
 ["client/drill.py"]
-write = 4
+write = 3
 
 ["client/race.py"]
 write = 1
@@ -17,28 +17,19 @@ write = 4
 write = 5
 
 ["client/solve.py"]
-write = 2
+write = 1
 
 ["client/train.py"]
 write = 4
 
-["interface/bluetooth.py"]
-write = 9
-
 ["interface/commands.py"]
-write = 4
+write = 3
 
 ["interface/console.py"]
 write = 1
 
-["interface/inspection.py"]
-write = 2
-
 ["interface/report.py"]
-write = 7
-
-["interface/scrambler.py"]
-write = 4
+write = 3
 
 ["interface/series.py"]
 write = 1
@@ -52,10 +43,10 @@ import = 2
 write = 15
 
 ["interface/stopwatch.py"]
-write = 3
+write = 1
 
 ["interface/training.py"]
-write = 11
+write = 9
 
 ["manage.py"]
 write = 14

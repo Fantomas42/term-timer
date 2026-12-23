@@ -181,22 +181,17 @@ class TestTrainScreen(unittest.TestCase):
                 for label in ('TPS', 'Pauses', 'Missed'):
                     self.assertIs(label in output, explained)
 
-    def test_prompts(self) -> None:
-        """Each fits one line: more could not be cleared."""
-        screen = make_screen()
-        for options, there, missing in (
-                ({'dnf': True}, 'DNF', '1-4'),
-                ({'manual': True}, 'Rate from 1 to 4', 'Press any key'),
-                ({}, '1-4', 'Rate from'),
-                ({'rated': False}, 'Press any key', '1-4'),
+    def test_ratings_in_the_help(self) -> None:
+        """They are named when they do something."""
+        for rated, failed, there in (
+                (True, False, True), (True, True, False),
+                (False, False, False),
         ):
-            with self.subTest(options):
-                output = self.shown(screen, (screen.rating_line, (), {
-                    'rated': True, 'manual': False, 'dnf': False, **options,
-                }))
-                self.assertIn(there, output)
-                self.assertNotIn(missing, output)
-                self.assertNotIn('\n', output.strip())
+            with self.subTest(rated=rated, failed=failed):
+                screen = make_screen()
+                screen.rated, screen.failed = rated, failed
+                screen.settle_line(['save', 'discard', 'retry'])
+                self.assertEqual('rate' in screen.save_commands[2], there)
 
     def test_solution(self) -> None:
         """It is given to who asks for it, or learns the case."""

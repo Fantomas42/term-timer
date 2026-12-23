@@ -51,16 +51,6 @@ class DrillScreen(SolveScreen):
             style='driller',
         )
 
-    def ready_line(self) -> None:
-        """Show how to start a rep."""
-        self.console.print(
-            'Execute the algorithm on the cube to time the rep,'
-            if self.bluetooth_interface
-            else 'Press any key to start/stop the timer,',
-            '[[key]q[/key]] to quit.',
-            end='', style='consign',
-        )
-
     def rep_line(self, rep: dict[str, Any], delta: int | None) -> None:
         """
         Show what a rep is worth.
@@ -134,7 +124,21 @@ class DrillClient(SolveClient):
             The screen.
 
         """
-        return DrillScreen(self.options)
+        return DrillScreen(self.options, self.footer)
+
+    @property
+    def title(self) -> str:
+        """What the session is called in the status bar."""
+        return str(self.options.algorithm)
+
+    @property
+    def progress(self) -> str:
+        """Where the drill stands: a rep starts by itself, the next is due."""
+        asked = self.request['solves']
+        if asked and not self.inherited:
+            return f'{ self.attempts }/{ asked }'
+
+        return super().progress
 
     def announce(self) -> bool:
         """
@@ -183,15 +187,9 @@ class DrillClient(SolveClient):
             data: The state.
 
         """
+        # No scramble tells it
+        self.screen.counter = data['counter']
         await super().on_state(data)
-
-        if self.state == 'scrambled':
-            await self.screen.wipe()
-            self.screen.bluetooth_interface = (
-                self.cube.bluetooth_interface if self.info['source']
-                else None
-            )
-            self.screen.ready_line()
 
     async def on_result(self, data: dict[str, Any]) -> None:
         """

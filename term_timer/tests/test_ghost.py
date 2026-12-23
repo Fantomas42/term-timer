@@ -18,6 +18,7 @@ from term_timer.client.consultation import ConsultationError
 from term_timer.formatter import format_ghost_delta
 from term_timer.in_out import scramble_to_key
 from term_timer.interface import stats as stats_mod
+from term_timer.interface.console import Console
 from term_timer.interface.console import theme as console_theme
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.sounds import STEP_AHEAD_FUNDAMENTAL
@@ -75,7 +76,7 @@ def build_groups(method: str) -> tuple[tuple[TrackedStep, ...], ...]:
     )
 
 
-class GhostStopWatch(StopWatch, Terminal):
+class GhostStopWatch(StopWatch, Terminal, Console):
     """Minimal StopWatch harness with terminal helpers for rendering tests."""
 
 
@@ -748,8 +749,8 @@ class TestGhostDisplay(unittest.TestCase):
     def test_running_line_carries_no_ghost_segment(self) -> None:
         """The running timer stays free of ghost markup."""
         watch = self.build()
-        with patch('sys.stdout', io.StringIO()):
+        with patch.object(watch, 'live_line') as live:
             watch.print_timer(6_410_000_000, 'timer_base')
-        output = watch.console.export_text()
-        self.assertIn('06.41', output)
-        self.assertNotIn('👻', output)
+        line = live.call_args.args[0]
+        self.assertIn('06.41', line)
+        self.assertNotIn('👻', line)

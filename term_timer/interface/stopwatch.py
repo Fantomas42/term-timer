@@ -32,10 +32,6 @@ STYLE_THRESHOLDS = (
     (5, 'timer_05'),
 )
 
-# Placeholder of the time, printed once through Rich to collect the style
-# codes around it, never shown
-TIME_PLACEHOLDER = 'TIME'
-
 
 class StopWatch:
     """
@@ -57,13 +53,14 @@ class StopWatch:
         # Attributes from Console mixin
         console: RichConsole
 
+        # Methods from Console mixin
+        def live_line(self, line: str) -> None:
+            """Write a line in place of the one living there."""
+            ...
+
         # Methods from Terminal mixin
         def clear_line(self, *, full: bool) -> None:
             """Clear the current terminal line."""
-            ...
-
-        def back(self, size: int) -> None:
-            """Move cursor back by specified number of characters."""
             ...
 
         @contextmanager
@@ -80,9 +77,6 @@ class StopWatch:
 
         self.metronome: float = 0.0
         self.step_width: int = 0
-
-        self.previous_style: str = ''
-        self.time_codes: tuple[str, str] | None = None
 
         self.ghost_emoji: str = GHOST_EMOJI
         self.motto: str = TIMER_MOTTO
@@ -114,8 +108,6 @@ class StopWatch:
             ghost_split: int | None = None,
     ) -> None:
         """Print a completed step with its time."""
-        self.clear_line(full=False)
-
         padded_name = (
             f'{ step_name:<{ self.step_width }}'
             if self.step_width else step_name
@@ -160,8 +152,7 @@ class StopWatch:
                 SOUND_PLAYER.solve_step_behind()
 
     def init_step_tracking(self) -> None:
-        """Prepare the line of a new solve."""
-        self.previous_style = ''
+        """Prepare the steps of a new solve, where they are followed."""
 
     def check_and_print_steps(
             self,
@@ -180,51 +171,19 @@ class StopWatch:
 
         """
 
-    def render_time_codes(self) -> tuple[str, str]:
-        """
-        Give the style codes framing the running time.
-
-        Rendered once by Rich itself, so that the color system, a disabled
-        color and the theme stay its decisions, then reused by every frame.
-
-        Returns:
-            The codes opening and closing the time, empty without colors.
-
-        """
-        if self.time_codes is None:
-            self.console.begin_capture()
-            self.console.print(f'[result]{ TIME_PLACEHOLDER }[/result]', end='')
-            prefix, _, suffix = self.console.end_capture().partition(
-                TIME_PLACEHOLDER,
-            )
-            self.time_codes = (prefix, suffix)
-
-        return self.time_codes
-
     def print_timer(self, elapsed_time: int, style: str) -> None:
         """
-        Print or update the running timer display.
+        Show the running time, in place of the former one.
 
-        A new style redraws the whole line through Rich. Otherwise only the
-        time changes: the frame rewinds over it and writes it framed by
-        codes Rich rendered once, a hundred times cheaper than a Rich print
-        at thirty frames per second.
+        Args:
+            elapsed_time: The time.
+            style: Style of the current time threshold.
+
         """
-        if style != self.previous_style:
-            self.previous_style = style
-            self.clear_line(full=False)
-            self.console.print(
-                self.format_motto(style),
-                f'[result]{ format_time(elapsed_time) }[/result]',
-                end='',
-            )
-        else:
-            prefix, suffix = self.render_time_codes()
-            self.back(9)
-            self.console.file.write(
-                f'{ prefix }{ format_time(elapsed_time) }{ suffix }',
-            )
-            self.console.file.flush()
+        self.live_line(
+            f'{ self.format_motto(style) } '
+            f'[result]{ format_time(elapsed_time) }[/result]',
+        )
 
     async def stopwatch(self) -> None:
         """

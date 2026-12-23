@@ -32,6 +32,9 @@ from term_timer.client.connection import DaemonGoneError
 from term_timer.client.connection import DaemonUnreachableError
 from term_timer.client.consultation import stored_solves
 from term_timer.client.cube import CubeSource
+from term_timer.client.footer import Footer
+from term_timer.client.footer import lost_keys
+from term_timer.client.footer import session_keys
 from term_timer.client.keyboard import Key
 from term_timer.client.keyboard import Keyboard
 from term_timer.client.launcher import DaemonLauncher
@@ -81,6 +84,9 @@ VERDICT_MESSAGES: Final[dict[str, str]] = {
     'DNF': 'Solve marked as DNF',
     '+2': 'Solve marked as +2',
 }
+
+# States the session goes through by itself, too short for keys of their own
+PASSING_STATES: Final = frozenset({'inspected', 'stop'})
 
 # Reasons of a cancelled attempt that make it one of the attempts asked
 # for on the command line
@@ -153,9 +159,11 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         self.launcher = launcher or DaemonLauncher()
 
         self.inbox: asyncio.Queue[Step] = asyncio.Queue()
+        self.footer = Footer(self.kind.value, options)
         self.screen = self.build_screen()
         self.cube = cube or self.build_cube()
         self.cube.lost = partial(self.put, self.on_cube_lost)
+        self.cube.changed = self.tell_cube
         self.cube.free_play = options.free_play
         self.daemon = DaemonClient(NAME, home=self.launcher.home)
 
@@ -164,6 +172,8 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         self.info: dict[str, Any] = {}
         self.state = ''
         self.accepts: dict[str, list[str]] = {}
+        # Ratings the attempt takes, for a training
+        self.ratings: list[int] = []
         self.scramble: dict[str, Any] = {}
         self.stats: dict[str, Any] = {}
         self.records: list[dict[str, Any]] = []
@@ -187,6 +197,8 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         self.inspections = 0
 
         self.taken_back = False
+        # Whether some attempts were made by a client before this one
+        self.inherited = False
         self.stopping = False
         self.restarting = False
         self.leaving = False
@@ -222,7 +234,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             The screen.
 
         """
-        return SolveScreen(self.options)
+        return SolveScreen(self.options, self.footer)
 
     def build_cube(self) -> CubeSource:  # ruff: ignore[unused-self]
         """
@@ -248,14 +260,18 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
 
         """
         if not sys.stdin.isatty():
-            self.screen.say('😱 A solving session needs a terminal.')
+            self.screen.say('A solving session needs a terminal.', 'bad')
             return 1
 
         self.task = asyncio.current_task()
         self.watch_signals()
 
         try:
-            with Keyboard(self.on_typed, self.on_hang_up):
+            # The bar inside the keys, for Ctrl+Z to give both back
+            with (
+                    Keyboard(self.on_typed, self.on_hang_up),
+                    self.screen.pinned(),
+            ):
                 return await self.live()
         except asyncio.CancelledError:
             if not self.signal:
@@ -316,7 +332,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         except (LaunchError, DaemonUnreachableError, ProtocolError) as error:
             logger.warning('Session given up: %s', error)
             await self.screen.wipe()
-            self.screen.say(self.excuse(error))
+            self.screen.say(str(error), 'bad')
             return 1
         finally:
             await self.leave()
@@ -329,9 +345,13 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             The exit code of the command.
 
         """
+        self.tell_session()
         await self.reach()
         await self.enter()
-        if not self.announce():
+        proceeding = self.announce()
+        self.tell_session()
+        self.tell_cube()
+        if not proceeding:
             return 1
 
         await self.connect_cube()
@@ -359,8 +379,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         """
         if self.options.free_play:
             self.screen.say(
-                '🔒 Mode Free Play is active, '
-                'solves will not be recorded !',
+                'Free play: solves will not be recorded.', 'caution',
             )
 
         return True
@@ -380,19 +399,70 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             raise LaunchError(msg) from error
         self.info = self.snapshot[INFO_TOPIC]
 
-    @staticmethod
-    def excuse(error: Exception) -> str:
-        """
-        Say why there is no session.
+    # The bottom of the screen
 
-        Args:
-            error: What went wrong.
+    @property
+    def title(self) -> str:
+        """What the session is called in the status bar."""
+        if self.options.free_play:
+            return ''
 
-        Returns:
-            The message.
+        return str(
+            self.info.get('name') or self.request.get('session') or 'default',
+        )
 
-        """
-        return f'😱 { error }'
+    @property
+    def progress(self) -> str:
+        """Where the session stands: the attempt out of those asked for."""
+        asked = self.request['solves']
+        if asked and not self.inherited:
+            # The last one is over, and nothing follows it
+            return f'{ min(self.attempts + 1, asked) }/{ asked }'
+
+        return f'#{ self.screen.counter }' if self.screen.counter else ''
+
+    def tell_session(self) -> None:
+        """Tell the status bar what is under way."""
+        self.footer.tell(name=self.title, count=self.progress)
+
+    def tell_cube(self) -> None:
+        """Tell the status bar what is known of the cube."""
+        there = (
+            self.cube.connected and self.options.cube == DEFAULT_CUBE_SIZE
+        )
+        self.footer.tell(
+            cube=self.cube.bluetooth_name if there else '',
+            cube_lost=self.waiting,
+            battery=self.cube.bluetooth_battery if there else None,
+            gyroscope=there and bool(self.cube.bluetooth_gyroscope),
+        )
+
+    def offer_keys(self) -> None:
+        """Offer the keys the session takes where it stands."""
+        if self.state in PASSING_STATES:
+            return
+
+        self.footer.offer(
+            lost_keys(MANUAL_KEY) if self.asking_cube
+            else session_keys(
+                self.accepts, self.ratings,
+                inspected=bool(self.options.countdown),
+                unrated=self.unrated,
+            ) if self.state
+            else (),
+            cubed=self.cube.send is not None,
+            asking=self.asking_cube or 'attempt.settle' in self.accepts,
+        )
+
+    @property
+    def unrated(self) -> bool:
+        """Tell whether the attempt waits for a rating, as no solve does."""
+        return False
+
+    @property
+    def asking_cube(self) -> bool:
+        """Tell whether the lost cube is waited for."""
+        return self.state == 'init' and self.waiting
 
     async def leave(self) -> None:
         """
@@ -402,6 +472,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         the very thing that is gone.
         """
         self.leaving = True
+        self.footer.offer(cubed=False)
 
         try:
             async with asyncio.timeout(LEAVE_DELAY):
@@ -442,11 +513,11 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         self.daemon = DaemonClient(NAME, home=self.launcher.home)
         await self.launcher.connect(self.daemon)
 
+        self.footer.tell(daemon='outdated' if self.daemon.outdated else '')
         if self.daemon.outdated:
             self.screen.say(
-                '😴 The daemon runs an older code: '
-                '[b]term-timer daemon restart[/b]',
-                'caution',
+                'The daemon runs an older code:', 'caution',
+                'term-timer daemon restart',
             )
 
     async def enter(self) -> None:
@@ -469,6 +540,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             self.sid = taken['sid']
             self.snapshot = taken['snapshot']
             self.taken_back = True
+            self.inherited = self.inherited or not former
             logger.info('Session %s taken back', self.sid)
             return
 
@@ -552,13 +624,13 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             if self.pending_saved:
                 self.count(solve)
                 self.screen.say(
-                    '💾 The last solve is saved as it was, '
+                    'The last solve is saved as it was, '
                     'before your decision.', 'caution',
                 )
             else:
-                self.screen.say('😱 The last solve could not be saved.')
+                self.screen.say('The last solve could not be saved.', 'bad')
         elif self.state == 'solving':
-            self.screen.say('The attempt under way is lost.')
+            self.screen.say('The attempt under way is lost.', 'bad')
 
         self.state = ''
 
@@ -630,7 +702,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         self.screen.counter = state['counter']
 
         if self.taken_back:
-            self.screen.say('🔁 Session taken back where it was.', 'success')
+            self.screen.say('Session taken back where it was.', 'good')
 
         if 'session.end' in snapshot:
             await self.on_end(snapshot['session.end'])
@@ -706,7 +778,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             logger.info('%s refused: %s %s', command, error.code, error)
             if error.code in {ErrorCode.STORAGE_FAILED, ErrorCode.INTERNAL}:
                 await self.screen.wipe()
-                self.screen.say(f'😱 { error }')
+                self.screen.say(str(error), 'bad')
                 await self.prompt()
 
     async def on_gone(self) -> None:
@@ -729,12 +801,14 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             return
 
         self.cube.send = None
+        self.footer.tell(daemon='gone')
+        self.footer.offer(cubed=False)
         await self.screen.wipe()
 
         if self.stopping and not self.restarting:
             self.close_books()
             self.screen.say(
-                '🛑 The daemon was stopped, the session ends with it.',
+                'The daemon was stopped, the session ends with it.', 'bad',
             )
             self.sid = ''
             self.reason = 'stopped'
@@ -742,8 +816,8 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             return
 
         self.screen.say(
-            '🔌 The daemon restarts...' if self.restarting
-            else '🔌 The daemon is gone, starting it again...', 'caution',
+            'The daemon restarts...' if self.restarting
+            else 'The daemon is gone, starting it again...', 'caution',
         )
 
         for _ in range(RETURNS):
@@ -782,6 +856,8 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             Whether it is there.
 
         """
+        # Nobody reads the keys meanwhile
+        self.footer.offer(cubed=False)
         await self.tell_link('scanning')
         found = await self.cube.connect(
             self.options.bluetooth,
@@ -789,6 +865,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             use_gyroscope=self.options.use_gyroscope,
             **options,
         )
+        self.tell_cube()
         if not found:
             await self.tell_link('failed')
 
@@ -834,16 +911,16 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             self.cube.send = None
             raise
 
+        self.tell_cube()
         await self.cube.describe()
 
     async def on_cube_lost(self) -> None:
         """Say that the cube is gone, the daemon being told already."""
         self.waiting = True
+        self.tell_cube()
         SOUND_PLAYER.cube_disconnected()
         await self.screen.wipe()
-        self.screen.say(
-            '[bluetooth]😱Bluetooth:[/bluetooth] The cube is gone.',
-        )
+        self.screen.say('The cube is gone.', 'bad')
         await self.prompt()
 
     async def replace_cube(self, char: str) -> None:
@@ -857,6 +934,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         await self.screen.wipe()
         if char == MANUAL_KEY:
             self.waiting = False
+            self.tell_cube()
             await self.ask('source.detach')
             return
 
@@ -901,7 +979,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             await self.ask('attempt.stop', clock=key.clock)
         elif quitting:
             await self.ask('session.close')
-        elif self.state == 'init' and self.waiting:
+        elif self.asking_cube:
             await self.replace_cube(key.char)
         elif self.state == 'scrambling':
             await self.end_scramble(key.clock)
@@ -983,15 +1061,12 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
 
     async def prompt(self) -> None:
         """Ask again what the session waits for."""
+        self.offer_keys()
         if self.state == 'saving' and self.shown:
             self.screen.settle_line(self.accepts['attempt.settle'])
-        elif self.state == 'init' and self.waiting:
-            self.screen.console.print(
-                'Press any key to look for the cube, '
-                f'[[key]{ MANUAL_KEY }[/key]] to go on by hand or '
-                '[[key]q[/key]] to quit.',
-                style='consign', end='',
-            )
+            self.screen.spell_keys()
+        elif self.asking_cube:
+            self.screen.spell_keys()
         self.asked = time.perf_counter_ns()
 
     # The events
@@ -1064,6 +1139,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         elif self.state == 'stop':
             await self.screen.stop_stopwatch(at)
 
+        self.tell_session()
         await self.prompt()
 
     @staticmethod
@@ -1164,7 +1240,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
 
         if self.lacking:
             self.screen.say(
-                '😱 This solve is not saved, deciding tries again.',
+                'This solve is not saved, deciding tries again.', 'bad',
             )
 
     @property
@@ -1254,7 +1330,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             self.screen.verdict_line(self.discarded_message)
             SOUND_PLAYER.save_discarded()
         elif reason in LOST_MESSAGES:
-            self.screen.say(LOST_MESSAGES[reason])
+            self.screen.say(LOST_MESSAGES[reason], 'bad')
 
     @property
     def retried_message(self) -> str:
@@ -1268,7 +1344,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
 
     def exhausted(self) -> None:
         """Say that the daemon has nothing left to draw."""
-        self.screen.say('All scrambles completed!', 'success')
+        self.screen.say('All scrambles completed!', 'good')
 
     async def on_end(self, data: dict[str, Any]) -> None:
         """
@@ -1280,6 +1356,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         """
         await self.screen.wipe()
         self.state = ''
+        self.footer.offer(cubed=False)
 
         if data['reason'] == 'stopped' and not self.leaving:
             # The connection closes next, and tells whether the daemon
@@ -1296,7 +1373,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         elif self.reason == 'crashed':
             self.code = 1
             self.screen.say(
-                '😱 The session crashed in the daemon, see its log.',
+                'The session crashed in the daemon, see its log.', 'bad',
             )
 
     async def on_stopping(self, data: dict[str, Any]) -> None:

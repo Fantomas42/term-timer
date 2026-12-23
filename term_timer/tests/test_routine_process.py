@@ -82,14 +82,12 @@ class RoutineTestCase(SolveTestCase):
 
     def solve_on_cube(self, terminal: PseudoTerminal, scramble: str) -> None:
         """Scramble the cube, solve it, and save."""
-        saved = terminal.text.count('Saving  #')
-        ready = terminal.text.count('ready to be solved')
         self.cube.turn(scramble)
-        terminal.wait('ready to be solved', count=ready + 1)
+        terminal.wait('ready to be solved')
         self.cube.turn(
             str(parse_moves(scramble).transform(invert_moves)), 20,
         )
-        terminal.wait('Saving  #', count=saved + 1)
+        terminal.wait('Save & next')
         time.sleep(0.05)
         terminal.press(' ')
 
@@ -116,10 +114,12 @@ class TestRoutine(RoutineTestCase):
         terminal.wait('Routine 4/4: Solve')
         terminal.wait('Scramble #1:', count=3)
         self.solve_on_cube(terminal, SCRAMBLE)
-        screen = terminal.wait('Routine complete')
+        terminal.wait('Routine complete')
         self.end(terminal)
 
-        self.assertEqual(screen.count('initialized successfully'), 1)
+        # The cube is let go after the last word of the routine
+        screen = terminal.text
+        self.assertEqual(screen.count('Fake v1 connected'), 1)
         self.assertEqual(screen.count('disconnecting'), 1)
         self.assertEqual(self.flags, ['', ''])
         self.assertEqual(len(self.daily()), 1)
@@ -128,7 +128,7 @@ class TestRoutine(RoutineTestCase):
     def test_quit_goes_on(self) -> None:
         """A step left gives way to the next one."""
         terminal = self.routine(SOLVE, DAILY)
-        terminal.wait('Press any key once scrambled')
+        terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press('q')
         terminal.wait('Routine 2/2: Daily')
@@ -159,11 +159,12 @@ class TestLosses(RoutineTestCase):
 
         second = self.routine(SOLVE, DAILY)
         second.wait('Session taken back')
-        second.wait('Saving  #1:')
+        second.wait('Duration #1:')
+        second.wait('Save & next')
         time.sleep(0.1)
         second.press('d')
         second.wait('Routine 2/2: Daily')
-        second.wait('Press any key once scrambled')
+        second.wait('any key Scrambled')
         time.sleep(0.1)
         second.press('q')
         self.end(second)
@@ -176,7 +177,7 @@ class TestLosses(RoutineTestCase):
         os.kill(self.address.pid, signal.SIGKILL)
         terminal.wait('The last solve is saved')
         terminal.wait('Routine 2/2: Daily')
-        terminal.wait('Press any key once scrambled')
+        terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press('q')
         terminal.wait('Routine complete')
@@ -202,13 +203,13 @@ class TestLosses(RoutineTestCase):
                 self.cube.turn(SCRAMBLE)
                 terminal.wait('ready to be solved')
                 self.cube.lose()
-                terminal.wait('to look for the cube')
+                terminal.wait('Look for the cube')
                 time.sleep(0.1)
                 terminal.press(key)
                 if key == 'm':
                     for step in ('1/2: Solve', '2/2: Daily'):
                         terminal.wait(f'Routine { step }')
-                        terminal.wait('Press any key once scrambled')
+                        terminal.wait('any key Scrambled')
                         time.sleep(0.1)
                         terminal.press('q')
                     terminal.wait('Routine complete')

@@ -127,11 +127,12 @@ class RaceScenarios(SolveTestCase):
 
         second = self.race()
         second.wait('Session taken back')
-        second.wait(f'Saving  #{ number }:')
+        second.wait(f'Duration #{ number }:')
+        second.wait('Save & next')
         time.sleep(0.1)
         second.press('d')
         second.wait(f'Scramble #{ number + 1 }:')
-        second.wait('Press any key once scrambled')
+        second.wait('any key Scrambled')
         time.sleep(0.1)
         second.press('q')
         self.end(second)
@@ -169,7 +170,7 @@ class RaceScenarios(SolveTestCase):
             program=('-c', LOSING_CUBE, 'solving'),
         )
         terminal.wait('The attempt is cancelled')
-        terminal.wait('to look for the cube')
+        terminal.wait('Look for the cube')
         self.assertEqual(self.solves(), [])
         time.sleep(0.1)
         terminal.press(' ')
@@ -218,7 +219,7 @@ class TestDaily(RaceScenarios):
         """Without a date, the day is the one the command is typed on."""
         before = date.today()  # ruff: ignore[call-date-today]
         terminal = self.open_terminal('daily')
-        terminal.wait('Press any key once scrambled')
+        terminal.wait('any key Scrambled')
         self.assertTrue(any(
             f'Daily Scramble - { day }' in terminal.text
             for day in (before, date.today())  # ruff: ignore[call-date-today]

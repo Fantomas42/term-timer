@@ -34,8 +34,20 @@ class Terminal:
 
     @staticmethod
     def clear_line(*, full: bool) -> None:
-        """Clear the current terminal line."""
-        SCREEN.restart_line(blank=LINE_WIDTH if full else 0)
+        """
+        Clear the line redrawn in place.
+
+        During a session it is the living block. Elsewhere it is the one
+        the cursor is on, if there is a terminal.
+
+        Args:
+            full: Whether to blank it, and not only to go back to its start.
+
+        """
+        if SCREEN.region or not SCREEN.drawing:
+            SCREEN.live(None)
+        else:
+            SCREEN.restart_line(blank=LINE_WIDTH if full else 0)
 
     @staticmethod
     def back(size: int) -> None:

@@ -2,7 +2,6 @@
 from typing import TYPE_CHECKING
 
 from term_timer.constants import COMMANDS
-from term_timer.constants import Command
 
 if TYPE_CHECKING:
     from rich.console import Console as RichConsole
@@ -27,36 +26,8 @@ class CommandPrompt:
         """Start without any prompt displayed."""
         super().__init__()
 
-        # Prompt on screen, asked again once the help is unfolded
+        # Prompt under way, asked again once the help is unfolded
         self.save_commands: tuple[str, str, list[str]] = ('', '', [])
-
-    @staticmethod
-    def group_commands(tokens: list[str]) -> list[list[Command]]:
-        """
-        Split the commands offered into the groups they belong to.
-
-        Only consecutive commands are gathered: the order the prompt
-        offers them in is never rearranged, a group interrupted is a
-        group closed.
-
-        Args:
-            tokens: Commands offered, as keys of `COMMANDS`.
-
-        Returns:
-            The commands, one list per group, in the order given.
-
-        """
-        groups: list[list[Command]] = []
-        current = ''
-
-        for token in tokens:
-            command = COMMANDS[token]
-            if command.group != current:
-                groups.append([])
-                current = command.group
-            groups[-1].append(command)
-
-        return groups
 
     def commands_line(
             self,
@@ -65,47 +36,18 @@ class CommandPrompt:
             tokens: list[str],
     ) -> None:
         """
-        Display the one line prompt of the commands answering a solve.
+        Note the commands answering a solve, for the help naming them.
 
-        The line is deliberately short: it stays on screen until a key
-        or a gesture answers it, and `clear_line` only wipes one
-        physical line, so an enrolled prompt would leave residues.
-        Naming every command is the job of `commands_help`, unfolded on
-        demand by the help key.
-
-        Groups are set apart, so the keys read as the few questions
-        they answer instead of one run of parentheses. A group whose
-        commands are all carried by the lead prints nothing.
+        Nothing is written: the keys are at the bottom of the screen. A
+        screen without them draws its own prompt there.
 
         Args:
-            title: Word introducing the prompt, before the counter.
-            lead: Default action of the prompt, empty when the keys
-                carry it themselves.
+            title: Word introducing the prompt.
+            lead: Default action of the prompt.
             tokens: Commands offered, as keys of `COMMANDS`.
 
         """
         self.save_commands = (title, lead, tokens)
-
-        parts: list[str] = []
-
-        for group in self.group_commands([*tokens, 'help']):
-            keys = '/'.join(
-                f'[key]{ command.short }[/key]'
-                for command in group
-                if command.short
-            )
-            if keys:
-                parts.append(keys)
-
-        line = ' '.join(f'[{ part }]' for part in parts)
-
-        self.console.print(
-            f'[actions]{ title.ljust(8) } #{ self.counter }:[/actions] '
-            f'{ lead } or '
-            f'{ line }.',
-            style='consign',
-            end='',
-        )
 
     @staticmethod
     def command_cap(text: str) -> str:

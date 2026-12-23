@@ -9,15 +9,11 @@ daemon. Run them with:
     pytest benchmarks --no-cov --benchmark-compare
 """
 import math
-import os
-from contextlib import redirect_stdout
 from functools import partial
-from pathlib import Path
 from typing import Any
 
 import pytest
 from pytest_benchmark.fixture import BenchmarkFixture
-from rich.console import Console as RichConsole
 
 from benchmarks.harness import METHOD
 from benchmarks.harness import SCRAMBLE
@@ -26,6 +22,7 @@ from benchmarks.harness import SOLUTION_TIME
 from benchmarks.harness import build_engine
 from benchmarks.harness import build_screen
 from benchmarks.harness import build_solve
+from benchmarks.harness import session_terminal
 from term_timer.bluetooth.annotations import QuaternionDict
 from term_timer.bluetooth.gyroscope import RotationDetector
 from term_timer.constants import MS_TO_NS_FACTOR
@@ -119,15 +116,11 @@ def test_raced_moves(benchmark: BenchmarkFixture) -> None:
 
 def test_scramble_moves(benchmark: BenchmarkFixture) -> None:
     """The 20 moves of the scramble, its progress redrawn at every move."""
-    with (
-        Path(os.devnull).open('w', encoding='utf-8') as null,
-        redirect_stdout(null),
-    ):
-        screen = build_screen(RichConsole(file=null, force_terminal=True))
+    with session_terminal() as console:
+        screen = build_screen(console)
 
         def scramble(engine: SessionEngine) -> None:
             screen.applied = ''
-            screen.reset_scramble_frame()
             for event in feed(engine, SCRAMBLE_MOVES):
                 if event.topic == PROGRESS_TOPIC:
                     screen.progress_line(event.data)

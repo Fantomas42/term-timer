@@ -33,7 +33,7 @@ from term_timer.tests.test_train_process import CASE
 from term_timer.tests.test_train_process import TRAIN
 from term_timer.tests.test_train_process import TrainTestCase
 
-READY: Final = 'to quit.'
+READY: Final = 'any key Start'
 
 
 class DrillTestCase(SolveTestCase):
@@ -61,7 +61,7 @@ class DrillTestCase(SolveTestCase):
         terminal = self.drill(
             *arguments, '-o', 'UF', '-b', program=self.cube.program,
         )
-        terminal.wait('Execute the algorithm on the cube')
+        terminal.wait(READY)
         time.sleep(0.1)
 
         return terminal
@@ -173,7 +173,7 @@ class TestDrillLosses(DrillTestCase):
         self.cube.turn('R U')
         terminal.wait('Go Go Go:')
         self.cube.lose()
-        terminal.wait('to look for the cube')
+        terminal.wait('Look for the cube')
         time.sleep(0.1)
         terminal.press('m')
         self.rep(terminal, 1)
@@ -204,7 +204,7 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         terminal = self.routine(
             DRILL, SOLVE, DAILY, ghost, TRAIN, DRILL, cubed=True,
         )
-        terminal.wait('Execute the algorithm on the cube')
+        terminal.wait(READY)
         time.sleep(0.1)
         self.cube.turn(SEXY)
         terminal.wait('Rep #001:')
@@ -214,7 +214,8 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         # The drill left the cube where the scramble leads
         terminal.wait('ready to be solved')
         self.cube.turn(UNDO, 20)
-        terminal.wait('Saving  #1:')
+        terminal.wait('Duration #1:')
+        terminal.wait('Save & next')
         time.sleep(0.05)
         terminal.press(' ')
 
@@ -228,24 +229,24 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
 
         terminal.wait('Routine 5/6: Train')
         terminal.wait('Training #1:')
-        terminal.wait('Apply the scramble')
+        terminal.wait('any key Skip')
         time.sleep(0.1)
-        ready = terminal.text.count('ready to be solved')
         self.cube.turn(self.shown(terminal, 'Training #1'))
-        terminal.wait('ready to be solved', count=ready + 1)
+        terminal.wait('ready to be solved')
         self.cube.turn(self.shown(terminal, 'Solution #1'), 60)
-        terminal.wait('Saving  #1:')
+        terminal.wait('Duration #1:')
+        terminal.wait('Save & next')
         time.sleep(0.1)
         terminal.press(' ')
 
         terminal.wait('Routine 6/6: Drill')
-        terminal.wait('Execute the algorithm on the cube')
+        terminal.wait(READY)
         time.sleep(0.1)
         self.cube.turn(SEXY)
         screen = terminal.wait('Routine complete')
         self.end(terminal)
 
-        self.assertEqual(screen.count('initialized successfully'), 1)
+        self.assertEqual(screen.count('Fake v1 connected'), 1)
         self.assertEqual(screen.count('disconnecting'), 1)
         self.assertEqual(self.flags, [''])
         self.assertEqual(len(self.daily()), 1)

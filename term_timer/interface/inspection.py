@@ -11,23 +11,19 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from contextlib import contextmanager
 
-    from rich.console import Console as RichConsole
-
 
 class Inspecter:
     """Mixin providing inspection countdown functionality for timed solves."""
 
     if TYPE_CHECKING:
-        # Attributes from Console mixin
-        console: RichConsole
+        # Methods from Console mixin
+        def live_line(self, line: str) -> None:
+            """Write a line in place of the one living there."""
+            ...
 
         # Methods from Terminal mixin
         def clear_line(self, *, full: bool) -> None:
             """Clear the current terminal line."""
-            ...
-
-        def back(self, size: int) -> None:
-            """Move the cursor back by the specified number of characters."""
             ...
 
         @contextmanager
@@ -64,7 +60,6 @@ class Inspecter:
         self.clear_line(full=True)
 
         state = 0
-        first = True
         display_width = len(str(int(self.countdown))) + 3  # digits + ".XX"
         inspection_start_time = time.perf_counter_ns()
 
@@ -88,19 +83,9 @@ class Inspecter:
                     klass = 'caution'
 
                 formatted = f'{remaining_time:0{display_width}.2f}'
-                if first:
-                    first = False
-                    self.clear_line(full=False)
-                    self.console.print(
-                        '[inspection]Inspection :[/inspection]',
-                        f'[{ klass }]{ formatted }[/{ klass }]',
-                        end='',
-                    )
-                else:
-                    self.back(display_width)
-                    self.console.print(
-                        f'[{ klass }]{ formatted }[/{ klass }]',
-                        end='',
-                    )
+                self.live_line(
+                    '[inspection]Inspection :[/inspection] '
+                    f'[{ klass }]{ formatted }[/{ klass }]',
+                )
 
                 await asyncio.sleep(REFRESH)

@@ -139,7 +139,6 @@ class Replay:
                 patch('term_timer.interface.stats.plt'),
                 patch.object(client.screen, 'clear_line'),
                 patch.object(client.screen, 'start_stopwatch'),
-                patch.object(client.screen, 'ready_line'),
                 patch.object(client, 'inspect'),
         ):
             client.announce()
@@ -227,7 +226,7 @@ class TestFormerDriller(unittest.TestCase):
         with self.assertRaises(BadRequestError) as refusal:
             Replay(scenario)
         self.assertEqual(
-            [DrillClient.excuse(refusal.exception)], scenario['screen'],
+            [f'😱 { refusal.exception }'], scenario['screen'],
         )
 
     def compare(self, scenario: dict[str, Any]) -> None:

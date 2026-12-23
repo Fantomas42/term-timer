@@ -331,6 +331,7 @@ class Region(io.TextIOBase):
             console: Console,
             footer: Drawing,
             listened: Callable[[], bool],
+            question: Drawing | None = None,
     ) -> None:
         """
         Prepare, the terminal being untouched yet.
@@ -341,12 +342,15 @@ class Region(io.TextIOBase):
             footer: What draws the keys and the status bar.
             listened: Tells whether someone reads the answers of the
                 terminal, which would be typed in the shell otherwise.
+            question: What draws the lines worth keeping when the footer
+                leaves, the terminal having become too low.
 
         """
         super().__init__()
         self.out = out
         self.lock = threading.RLock()
         self.footer = footer
+        self.question = question
         self.draw: Drawing | None = None
         self.painter = Painter(console)
         self.footer_painter = Painter(console)
@@ -627,9 +631,13 @@ class Region(io.TextIOBase):
                     else self.bottom
                 )
                 live = self.compose(size, len(bottom))
+                above = [*lines]
+                if self.question and self.bottom and not bottom:
+                    above.extend(self.footer_painter.paint(
+                        self.question(current_theme(), size.columns),
+                    ))
             finally:
                 self.drawing = False
-            above = [*lines]
             if settled:
                 above.extend(live)
                 if self.tail and self.tail not in {row.code for row in live}:
@@ -898,7 +906,9 @@ class Screen:
         return bool(self.region and self.region.bottom)
 
     @contextmanager
-    def session(self, footer: Drawing) -> Generator[None]:
+    def session(
+            self, footer: Drawing, question: Drawing | None = None,
+    ) -> Generator[None]:
         """
         Keep the keys and the status bar at the bottom for a while.
 
@@ -909,6 +919,8 @@ class Screen:
         Args:
             footer: What draws the keys and the status bar, called again at
                 each ``refresh`` and when the terminal changes its size.
+            question: What draws the lines to write once in the history when
+                the terminal becomes too low for the footer.
 
         Yields:
             None, for the duration of the session.
@@ -924,7 +936,7 @@ class Screen:
         with self.lock:
             self.erase()
         region = Region(
-            sys.stdout, self.console, footer, lambda: self.listened,
+            sys.stdout, self.console, footer, lambda: self.listened, question,
         )
         errors = (
             redirect_stderr(region) if watched(sys.stderr) else nullcontext()
@@ -950,9 +962,9 @@ class Screen:
         """
         Draw a block written over in place, until it is settled.
 
-        Outside a session, only what it ends up being is written. Neither
-        the block nor the footer may write to the terminal while they are
-        drawn.
+        Outside a session, only what it ends up being is written, but in a
+        dumb terminal: its last line is written over there. Neither the
+        block nor the footer may write to the terminal while they are drawn.
 
         Args:
             draw: What draws it, called again when the terminal changes its
@@ -963,6 +975,8 @@ class Screen:
             self.region.live(draw)
         else:
             self.block = draw
+            if draw and self.console.is_dumb_terminal and watched(sys.stdout):
+                self.write(over_line(draw, self.width - 1), flush=True)
 
     def settle(
             self, plain: Callable[[], Iterable[Content]] | None = None,
@@ -1171,6 +1185,25 @@ class Screen:
                     stream.write('\a')
                     stream.flush()
                     return
+
+
+def over_line(draw: Drawing, width: int) -> str:
+    """
+    Give the last line of a block, to be written over the current one.
+
+    Args:
+        draw: What draws it.
+        width: Columns to blank, one less than the terminal has: some fold
+            at the last one.
+
+    Returns:
+        The line without its colours, what is written next taking its place.
+
+    """
+    lines = [*draw(current_theme(), width)] or ['']
+    line = cut(lines[-1], width).plain
+
+    return f'\r{ line }{ " " * (width - cell_len(line)) }\r'
 
 
 @contextmanager

@@ -6,11 +6,11 @@ import unittest
 from unittest.mock import patch
 
 from rich.console import Console as RichConsole
-from rich.theme import Theme
 
 import term_timer.interface.stopwatch as stopwatch_mod
-from term_timer.formatter import format_time
-from term_timer.interface.console import theme
+from term_timer.interface.console import Console
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.design.theme import current_theme
 from term_timer.interface.stopwatch import StopWatch
 from term_timer.interface.terminal import Terminal
 
@@ -18,7 +18,7 @@ from term_timer.interface.terminal import Terminal
 SLOW_REFRESH = 0.5
 
 
-class MottoStopWatch(StopWatch, Terminal):
+class MottoStopWatch(StopWatch, Terminal, Console):
     """Minimal StopWatch harness with terminal helpers for rendering tests."""
 
 
@@ -47,6 +47,21 @@ class TestStopWatchMotto(unittest.TestCase):
         watch.step_width = 0
         return watch
 
+    def running(self, watch: MottoStopWatch) -> str:
+        """
+        Draw the running time.
+
+        Returns:
+            Its line.
+
+        """
+        self.addCleanup(SCREEN.live, None)
+        watch.print_timer(6_410_000_000, 'timer_base')
+        assert SCREEN.block is not None  # ruff: ignore[assert]
+        line, = SCREEN.block(current_theme(), 120)
+
+        return str(line)
+
     def test_step_renders_the_default_motto(self) -> None:
         """A completed step opens with the default motto."""
         watch = self.build()
@@ -57,11 +72,7 @@ class TestStopWatchMotto(unittest.TestCase):
 
     def test_timer_renders_the_default_motto(self) -> None:
         """The running line opens with the default motto."""
-        watch = self.build()
-        with patch('sys.stdout', io.StringIO()):
-            watch.print_timer(6_410_000_000, 'timer_base')
-
-        self.assertIn('Go Go Go:', watch.console.export_text())
+        self.assertEqual(self.running(self.build()), 'Go Go Go: 00:06.410')
 
     def test_step_uses_the_overridden_motto(self) -> None:
         """A completed step follows the stopwatch motto."""
@@ -78,12 +89,8 @@ class TestStopWatchMotto(unittest.TestCase):
         """The running line follows the stopwatch motto."""
         watch = self.build()
         watch.motto = 'Chrono  :'
-        with patch('sys.stdout', io.StringIO()):
-            watch.print_timer(6_410_000_000, 'timer_base')
 
-        output = watch.console.export_text()
-        self.assertIn('Chrono  :', output)
-        self.assertNotIn('Go Go Go:', output)
+        self.assertEqual(self.running(watch), 'Chrono  : 00:06.410')
 
     def test_motto_brackets_are_not_markup(self) -> None:
         """A motto containing brackets renders literally."""
@@ -91,10 +98,9 @@ class TestStopWatchMotto(unittest.TestCase):
         watch.motto = '[GO]:'
         with patch('sys.stdout', io.StringIO()):
             watch.print_step('timer_base', 6_410_000_000, 'Cross', htm=6)
-            watch.print_timer(6_410_000_000, 'timer_base')
 
-        output = watch.console.export_text()
-        self.assertEqual(output.count('[GO]:'), 2)
+        self.assertIn('[GO]:', watch.console.export_text())
+        self.assertIn('[GO]:', self.running(watch))
 
 
 class TestStopWatchStop(unittest.TestCase):
@@ -128,125 +134,3 @@ class TestStopWatchStop(unittest.TestCase):
             delay = asyncio.run(complete_between_frames())
 
         self.assertLess(delay, SLOW_REFRESH / 10)
-
-
-class TestStopWatchTimerFrame(unittest.TestCase):
-    """
-    Tests for the frames redrawing the running time.
-
-    The time is redrawn thirty times per second: once the line is drawn,
-    a frame only rewrites the time with codes Rich rendered once, instead
-    of going through the whole Rich pipeline at every REFRESH.
-    """
-
-    def setUp(self) -> None:
-        """Patch sound playback and capture the terminal for each test."""
-        sound_patcher = patch(
-            'term_timer.interface.sounds.SoundPlayer.post',
-        )
-        sound_patcher.start()
-        self.addCleanup(sound_patcher.stop)
-
-        self.output = io.StringIO()
-        stdout_patcher = patch('sys.stdout', self.output)
-        stdout_patcher.start()
-        self.addCleanup(stdout_patcher.stop)
-
-    def console(self, *, terminal: bool) -> RichConsole:
-        """
-        Build a console writing to the captured terminal.
-
-        Returns:
-            A console with the application theme.
-
-        """
-        return RichConsole(
-            file=self.output,
-            force_terminal=terminal,
-            color_system='truecolor' if terminal else None,
-            highlighter=None,
-            theme=Theme(theme),
-            width=120,
-        )
-
-    def build(self, *, terminal: bool = True) -> MottoStopWatch:
-        """
-        Build a stopwatch harness whose line is already drawn.
-
-        Returns:
-            The configured harness.
-
-        """
-        watch = MottoStopWatch()
-        watch.console = self.console(terminal=terminal)
-        watch.print_timer(6_410_000_000, 'timer_base')
-        return watch
-
-    def frame(self, watch: MottoStopWatch, elapsed: int, style: str) -> str:
-        """
-        Draw one more frame.
-
-        Returns:
-            What the frame wrote to the terminal.
-
-        """
-        start = len(self.output.getvalue())
-        watch.print_timer(elapsed, style)
-        return self.output.getvalue()[start:]
-
-    def rich_time(self, elapsed: int, *, terminal: bool) -> str:
-        """
-        Render the time the way Rich prints it.
-
-        Returns:
-            The time with its style codes.
-
-        """
-        reference = self.console(terminal=terminal)
-        reference.begin_capture()
-        reference.print(
-            f'[result]{ format_time(elapsed) }[/result]', end='',
-        )
-        return reference.end_capture()
-
-    def test_frame_matches_the_rich_rendering(self) -> None:
-        """A frame writes exactly what Rich would, after the rewind."""
-        watch = self.build()
-
-        self.assertEqual(
-            self.frame(watch, 6_420_000_000, 'timer_base'),
-            '\b' * 9 + self.rich_time(6_420_000_000, terminal=True),
-        )
-
-    def test_frame_skips_the_rich_pipeline(self) -> None:
-        """Once its codes are rendered, a frame no longer prints via Rich."""
-        watch = self.build()
-        self.frame(watch, 6_415_000_000, 'timer_base')
-
-        with patch.object(
-                watch.console, 'print', wraps=watch.console.print,
-        ) as rich_print:
-            self.frame(watch, 6_420_000_000, 'timer_base')
-            self.frame(watch, 6_430_000_000, 'timer_base')
-
-        rich_print.assert_not_called()
-
-    def test_style_change_redraws_through_rich(self) -> None:
-        """A new time threshold redraws the whole line, motto included."""
-        watch = self.build()
-
-        output = self.frame(watch, 10_010_000_000, 'timer_10')
-
-        self.assertIn('Go Go Go:', output)
-        self.assertIn('00:10.010', output)
-
-    def test_frame_without_colors_is_plain(self) -> None:
-        """A console without colors gets the bare time, no style code."""
-        watch = self.build(terminal=False)
-
-        output = self.frame(watch, 6_420_000_000, 'timer_base')
-
-        self.assertEqual(output, '\b' * 9 + '00:06.420')
-        self.assertEqual(
-            output, '\b' * 9 + self.rich_time(6_420_000_000, terminal=False),
-        )

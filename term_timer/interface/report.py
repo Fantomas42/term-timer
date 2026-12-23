@@ -17,7 +17,6 @@ if TYPE_CHECKING:
     from cubing_algs.vcube import VCube
     from rich.console import Console as RichConsole
 
-    from term_timer.bluetooth.interface import BluetoothInterface
     from term_timer.solve import Solve
 
 
@@ -41,12 +40,6 @@ class SolveReporter:
         scramble: Algorithm
         scramble_oriented: Algorithm
 
-        # Attributes from Inspecter mixin
-        countdown: int
-
-        # Attributes from Bluetooth mixin
-        bluetooth_interface: BluetoothInterface | None
-
         # Attributes of the classes using the mixin
         free_play: bool
         show_cube: bool
@@ -65,7 +58,7 @@ class SolveReporter:
             ...
 
     def start_line(self, cube: 'VCube') -> None:
-        """Display scramble information and instructions to start solve."""
+        """Display the scramble to apply."""
         if self.show_cube:
             print_cube_scrambled(cube, self.orientation_faces, self.scramble)
 
@@ -77,36 +70,6 @@ class SolveReporter:
         scramble_line += f'[moves]{ self.scramble_oriented }[/moves]'
 
         self.console.print(scramble_line)
-
-        if self.bluetooth_interface:
-            if self.countdown:
-                self.console.print(
-                    'Apply the scramble on the cube to start the inspection or',
-                    '[[key]q[/key]] to quit.',
-                    style='consign',
-                    end='',
-                )
-            else:
-                self.console.print(
-                    'Apply the scramble on the cube to init the timer or',
-                    '[[key]q[/key]] to quit.',
-                    style='consign',
-                    end='',
-                )
-        elif self.countdown:
-            self.console.print(
-                'Press any key once scrambled to start the inspection or',
-                '[[key]q[/key]] to quit.',
-                style='consign',
-                end='',
-            )
-        else:
-            self.console.print(
-                'Press any key once scrambled to start/stop the timer or',
-                '[[key]q[/key]] to quit.',
-                style='consign',
-                end='',
-            )
 
     def analysis_line(self, solve: 'Solve') -> None:
         """

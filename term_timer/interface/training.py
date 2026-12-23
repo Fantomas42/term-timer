@@ -689,8 +689,6 @@ class TrainingReporter:
             selected_case: Case,
             solution: Algorithm,
             attempt: int,
-            *,
-            cubed: bool,
     ) -> None:
         """Display a case, its scramble, and the solution given if any."""
         link = format_term_timer_case_url(selected_case)
@@ -741,62 +739,6 @@ class TrainingReporter:
             scramble_line,
             f'[comment]// [link={ link }]{ name }[/link] '
             f'#{ attempt }[/comment]',
-        )
-
-        if cubed:
-            self.console.print(
-                'Apply the scramble on the cube to init the timer or',
-                '[[key]q[/key]] to quit.',
-                style='consign',
-                end='',
-            )
-        else:
-            self.console.print(
-                'Press any key once scrambled to start/stop the timer or',
-                '[[key]q[/key]] to quit.',
-                style='consign',
-                end='',
-            )
-
-    def rating_line(
-            self,
-            *,
-            rated: bool,
-            manual: bool,
-            dnf: bool,
-    ) -> None:
-        """Display instructions for saving or canceling the solve."""
-        controls = ['retry', 'discard', 'quit', 'save_quit', 'save']
-
-        if dnf:
-            # A DNF always rates Again, the rating keys are inoperative.
-            self.commands_line(
-                'DNF',
-                'Press any key to save and continue',
-                controls,
-            )
-            return
-
-        if manual:
-            self.commands_line(
-                ' Rating ',
-                'Rate from 1 to 4 to save and continue',
-                ['rate', *controls],
-            )
-            return
-
-        if rated:
-            self.commands_line(
-                ' Saving ',
-                'Press any key to save and continue',
-                ['rate', *controls],
-            )
-            return
-
-        self.commands_line(
-            ' Saving ',
-            'Press any key to save and continue',
-            controls,
         )
 
     @staticmethod

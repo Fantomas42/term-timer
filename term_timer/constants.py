@@ -171,45 +171,40 @@ class Command(NamedTuple):
     label: str
     keyboard: str
     cube: str
-    group: str
 
 
-# Commands of the save prompt. `short` builds the one line kept on
-# screen, the other fields the block the help key unfolds. An empty
-# `short` means the command is already carried by the prompt lead, an
-# empty `cube` that no gesture triggers it. Cube gestures are two moves
-# of the same face undoing each other, see engine/gesture.py.
-# `group` gathers the commands answering the same question: consecutive
-# commands sharing it are rendered together, the groups apart. It is a
-# property of the command, not of the prompt, so a command keeps its
-# neighbours wherever it is offered.
+# Commands of the save prompt. `short` is the key offered at the bottom of
+# the screen, the other fields make the block the help key unfolds. An
+# empty `short` means that any key does it, an empty `cube` that no gesture
+# triggers it. Cube gestures are two moves of the same face undoing each
+# other, see engine/gesture.py.
 COMMANDS: Final[dict[str, Command]] = {
     'rate': Command(
-        '1-4', 'Rate', '1/2/3/4', '', 'rate',
+        '1-4', 'Rate', '1/2/3/4', '',
     ),
     'dnf': Command(
-        'd', 'Set DNF & continue', 'd', '', 'flag',
+        'd', 'Set DNF & continue', 'd', '',
     ),
     'plus_two': Command(
-        '2', 'Set +2 & continue', '2', '', 'flag',
+        '2', 'Set +2 & continue', '2', '',
     ),
     'retry': Command(
-        'r', 'Discard & retry', 'r', '', 'cancel',
+        'r', 'Discard & retry', 'r', '',
     ),
     'quit': Command(
-        'k', 'Discard & quit', 'k', 'E', 'cancel',
+        'k', 'Discard & quit', 'k', 'E',
     ),
     'discard': Command(
-        'z', 'Discard & continue', 'z', 'M S', 'cancel',
+        'z', 'Discard & continue', 'z', 'M S',
     ),
     'save_quit': Command(
-        'q', 'Save & quit', 'q/Esc', 'D', 'exit',
+        'q', 'Save & quit', 'q/Esc', 'D',
     ),
     'save': Command(
-        '', 'Save & continue', 'any key', 'U R F L B', 'save',
+        '', 'Save & continue', 'any key', 'U R F L B',
     ),
     'help': Command(
-        HELP_CHAR, 'Help', HELP_CHAR, '', 'help',
+        HELP_CHAR, 'Help', HELP_CHAR, '',
     ),
 }
 

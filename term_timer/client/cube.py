@@ -15,8 +15,6 @@ from term_timer.client.connection import DaemonGoneError
 from term_timer.config import CubeDevice
 from term_timer.engine.cube import FollowedCube
 from term_timer.interface.bluetooth import Bluetooth
-from term_timer.interface.console import Console
-from term_timer.interface.terminal import Terminal
 from term_timer.panic import beat
 from term_timer.protocol.frames import FACELETS_TOPIC
 from term_timer.protocol.frames import GYRO_TOPIC
@@ -62,7 +60,7 @@ def spell(event: EventDict) -> dict[str, Any]:
     }
 
 
-class CubeSource(Terminal, Console, Bluetooth):
+class CubeSource(Bluetooth):
     """
     A cube, real or replayed, whose moves go to the daemon.
 
@@ -84,6 +82,8 @@ class CubeSource(Terminal, Console, Bluetooth):
 
         # What to do when it is gone without being asked to
         self.lost: Callable[[], None] = lambda: None
+        # What to do when more is known of it
+        self.changed: Callable[[], None] = lambda: None
         # Whether it was looked for already, found or not
         self.sought = False
         self.free_play = False
@@ -243,14 +243,17 @@ class CubeSource(Terminal, Console, Bluetooth):
         elif name == 'hardware':
             self.described[topic] = data
             self.handle_hardware_event(event)
+            self.changed()
             await self.reconcile_gyroscope_state()
         elif name == 'gyro-config':
             self.described[topic] = data
             await self.handle_gyroscope_config_event(event)
+            self.changed()
         elif name == 'battery':
             self.described[topic] = data
             self.bluetooth_hardware['battery_level'] = data['level']
             self.bluetooth_hardware['battery_state'] = data['charging_state']
+            self.changed()
         elif name == 'facelets' and not self.facelets_received_event.is_set():
             self.meet(data['facelets'])
 

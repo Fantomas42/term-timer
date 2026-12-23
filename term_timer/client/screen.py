@@ -3,7 +3,9 @@ import logging
 import time
 from argparse import Namespace
 from collections import deque
+from contextlib import AbstractContextManager
 from contextlib import ExitStack
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -13,15 +15,20 @@ from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
 
+from term_timer.client.footer import Footer
 from term_timer.constants import DNF
 from term_timer.formatter import format_alg_moves
 from term_timer.formatter import format_time
 from term_timer.interface.commands import CommandPrompt
 from term_timer.interface.console import Console
 from term_timer.interface.cube import Orienter
+from term_timer.interface.design.bricks.message import MessageKind
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.design.theme import current_theme
 from term_timer.interface.inspection import Inspecter
 from term_timer.interface.report import SolveReporter
 from term_timer.interface.scrambler import Scrambler
+from term_timer.interface.screens.notice import notice
 from term_timer.interface.series import SeriesReporter
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.interface.stopwatch import StopWatch
@@ -32,8 +39,10 @@ from term_timer.stats import TARGET_ALWAYS
 
 if TYPE_CHECKING:
     import asyncio
+    from collections.abc import Iterable
 
     from term_timer.bluetooth.interface import BluetoothInterface
+    from term_timer.interface.design.bricks.text import Content
     from term_timer.solve import Solve
 
 logger = logging.getLogger(__name__)
@@ -67,15 +76,21 @@ class SolveScreen(
     the inspection and the stopwatch, are started and stopped from here.
     """
 
-    def __init__(self, options: Namespace) -> None:
+    def __init__(
+            self, options: Namespace, footer: Footer | None = None,
+    ) -> None:
         """
         Prepare the screen.
 
         Args:
             options: The command line, for what it shows.
+            footer: The keys and the status bar to pin at the bottom, None
+                for a screen showing them its own way.
 
         """
         super().__init__()
+
+        self.footer = footer
 
         self.free_play = options.free_play
         self.show_cube = options.show_cube
@@ -101,6 +116,26 @@ class SolveScreen(
         self.display: asyncio.Task[None] | None = None
         self.cursor = ExitStack()
         self.cursor_hidden = False
+
+    def pinned(self) -> AbstractContextManager[None]:
+        """
+        Pin the keys and the status bar at the bottom of the terminal.
+
+        Returns:
+            What gives the terminal back.
+
+        """
+        if self.footer is None:
+            return nullcontext()
+
+        return SCREEN.session(self.footer.draw, self.footer.draw_question)
+
+    def spell_keys(self) -> None:
+        """Write the keys of a question where they cannot be pinned."""
+        if self.footer and SCREEN.drawing and not SCREEN.pinned:
+            SCREEN.show(
+                self.footer.draw_question(current_theme(), SCREEN.width),
+            )
 
     # What runs by itself
 
@@ -164,7 +199,6 @@ class SolveScreen(
 
     def init_step_tracking(self) -> None:
         """Give the steps the width of the longest one."""
-        self.previous_style = ''
         self.step_width = 0
 
         if self.show_steps:
@@ -208,13 +242,12 @@ class SolveScreen(
                 last=final and not (step['ghost'] and self.steps),
                 ghost_split=step['ghost'],
             )
-            self.previous_style = ''
 
     # The scramble
 
     def scramble_line(self, data: dict[str, Any]) -> None:
         """
-        Show a scramble, and how to go on.
+        Show a scramble.
 
         Args:
             data: The scramble, as told by the daemon.
@@ -225,7 +258,6 @@ class SolveScreen(
         self.counter = data['index']
         self.applied = ''
         self.misoriented_signaled = False
-        self.reset_scramble_frame()
 
         self.start_line(
             VCube(data['facelets'], size=data['cube_size'], check=False),
@@ -383,7 +415,7 @@ class SolveScreen(
 
     def settle_line(self, verdicts: list[str]) -> None:
         """
-        Ask what to do of the attempt.
+        Note what can be done of the attempt, for the help naming it.
 
         Args:
             verdicts: What the daemon takes for an answer.
@@ -405,16 +437,31 @@ class SolveScreen(
         self.commands_help(tokens)
         self.commands_line(title, lead, tokens)
 
-    def say(self, message: str, style: str = 'warning') -> None:
+    def say(
+            self,
+            sentence: str,
+            kind: MessageKind | None = None,
+            command: str = '',
+    ) -> None:
         """
         Say something about the session.
 
         Args:
-            message: What happens.
-            style: Style of the message.
+            sentence: What happens.
+            kind: What its light tells, None for the sentence alone.
+            command: The command helping with it.
 
         """
-        self.console.print(message, style=style)
+        lines: Iterable[Content] = [sentence]
+        if kind is not None:
+            draw, plain = notice(kind, sentence, command)
+            lines = (
+                draw(current_theme(), self.console.width)
+                if self.console.is_terminal else plain()
+            )
+        # Not by the door: a screen may have a console of its own
+        for line in lines:
+            self.console.print(line, markup=False, soft_wrap=True)
 
     def verdict_line(self, message: str, style: str = 'warning') -> None:
         """

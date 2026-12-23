@@ -1,36 +1,35 @@
 """
 Benchmarks of the stopwatch display, redrawn thirty times per second.
 
-The frames are rendered in truecolor for a terminal, and written to
-/dev/null so that the terminal emulator never enters the measure. Run
-them with:
+The frames are rendered in truecolor for a terminal, above the keys and the
+status bar of a session, and written to /dev/null so that the terminal
+emulator never enters the measure. Run them with:
 
     pytest benchmarks --no-cov --benchmark-autosave
     pytest benchmarks --no-cov --benchmark-compare
 """
-import os
+import itertools
 from collections.abc import Iterator
-from contextlib import redirect_stdout
-from pathlib import Path
 
 import pytest
 from cubing_algs.vcube import VCube
 from pytest_benchmark.fixture import BenchmarkFixture
 from rich.console import Console as RichConsole
-from rich.theme import Theme
 
 from benchmarks.harness import METHOD
 from benchmarks.harness import ORIENTATION
 from benchmarks.harness import SCRAMBLE
 from benchmarks.harness import SOLUTION
 from benchmarks.harness import build_screen
+from benchmarks.harness import session_terminal
 from term_timer.client.screen import SolveScreen
 from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.engine.events import RecordedMove
 from term_timer.engine.steps import StepTracker
-from term_timer.interface.console import theme
 
 ELAPSED = 12_345_000_000
+
+MINUTE = 60_000_000_000
 
 
 @pytest.fixture
@@ -42,18 +41,8 @@ def terminal() -> Iterator[RichConsole]:
         A console rendering like the application one, in truecolor.
 
     """
-    with (
-        Path(os.devnull).open('w', encoding='utf-8') as null,
-        redirect_stdout(null),
-    ):
-        yield RichConsole(
-            file=null,
-            force_terminal=True,
-            color_system='truecolor',
-            highlighter=None,
-            theme=Theme(theme),
-            width=120,
-        )
+    with session_terminal() as console:
+        yield console
 
 
 def drawn_screen(console: RichConsole) -> SolveScreen:
@@ -73,23 +62,11 @@ def drawn_screen(console: RichConsole) -> SolveScreen:
 def test_timer_frame(
         benchmark: BenchmarkFixture, terminal: RichConsole,
 ) -> None:
-    """A frame of the running time, the cost paid every 10ms."""
+    """A frame of the running time, the cost paid at every refresh."""
     screen = drawn_screen(terminal)
+    clock = itertools.count(ELAPSED, 33_000_000)
 
-    benchmark(screen.print_timer, ELAPSED, 'timer_10')
-
-
-def test_timer_line(
-        benchmark: BenchmarkFixture, terminal: RichConsole,
-) -> None:
-    """The whole line, redrawn through Rich when a threshold is crossed."""
-    screen = drawn_screen(terminal)
-
-    def redraw() -> None:
-        screen.previous_style = ''
-        screen.print_timer(ELAPSED, 'timer_10')
-
-    benchmark(redraw)
+    benchmark(lambda: screen.print_timer(next(clock) % MINUTE, 'timer_10'))
 
 
 def test_step_line(

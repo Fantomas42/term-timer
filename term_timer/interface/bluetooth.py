@@ -1,6 +1,7 @@
 """Connection of a Bluetooth cube, and what it says of itself."""
 import asyncio
 import logging
+from functools import partial
 from typing import TYPE_CHECKING
 from typing import cast
 
@@ -20,11 +21,13 @@ from term_timer.bluetooth.replay import build_replay_interface
 from term_timer.config import CubeDevice
 from term_timer.constants import BLUETOOTH_CONSUMER_STOP_TIMEOUT
 from term_timer.exceptions import CubeNotFoundError
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.cube import CubeReport
+from term_timer.interface.screens.cube import draw_connected
+from term_timer.interface.screens.cube import plain_connected
+from term_timer.interface.screens.notice import notice
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.logger import spawn
-
-if TYPE_CHECKING:
-    from rich.console import Console as RichConsole
 
 logger = logging.getLogger(__name__)
 
@@ -33,17 +36,10 @@ class Bluetooth:
     """Mixin connecting a Bluetooth cube, its events being read elsewhere."""
 
     if TYPE_CHECKING:
-        # Attributes from Console mixin
-        console: RichConsole
         # Attributes from the class holding the cube
         state: str
         state_event: asyncio.Event
         free_play: bool
-
-        # Methods from Terminal mixin
-        def clear_line(self, *, full: bool) -> None:
-            """Clear current terminal line."""
-            ...
 
     def __init__(self) -> None:
         """Start without any cube."""
@@ -98,12 +94,11 @@ class Bluetooth:
             )
         except CubeNotFoundError:
             SOUND_PLAYER.cube_not_connected()
-            self.clear_line(full=True)
-            self.console.print(
-                '[bluetooth]😥Bluetooth:[/bluetooth] '
-                '[warning]No Bluetooth cube could be found. '
-                f'{ self.bluetooth_fallback }[/warning]',
-            )
+            SCREEN.present(*notice(
+                'bad',
+                'No Bluetooth cube could be found. '
+                f'{ self.bluetooth_fallback }'.strip(),
+            ))
             return False
 
     async def bluetooth_open(
@@ -127,49 +122,42 @@ class Bluetooth:
         if use_gyroscope is None:
             use_gyroscope = self.bluetooth_device.use_gyroscope
 
-        await interface.__aenter__(
-            address, use_gyroscope=use_gyroscope,
-        )
-
-        self.clear_line(full=True)
-        self.console.print(
-            '[bluetooth]🔗Bluetooth:[/bluetooth] '
-            f'{ self.bluetooth_device_label } '
-            'connected successfully !',
-            end='',
-        )
-
-        self.bluetooth_consumer_ref = spawn(
-            self.bluetooth_consumer(),
-            'bluetooth-consumer',
-        )
-
-        await interface.send_init_commands()
-
-        try:
-            await asyncio.wait_for(
-                asyncio.gather(
-                    self.facelets_received_event.wait(),
-                    self.hardware_received_event.wait(),
-                ),
-                timeout=10.0,
+        with SCREEN.waiting(
+                'Replaying a recorded solve...' if self.bluetooth_replay
+                else f'Connecting to { self.bluetooth_device.display_name }...',
+        ):
+            await interface.__aenter__(
+                address, use_gyroscope=use_gyroscope,
             )
-        except TimeoutError:
-            SOUND_PLAYER.cube_not_connected()
-            self.clear_line(full=True)
-            self.console.print(
-                '[bluetooth]😱Bluetooth:[/bluetooth] '
-                '[warning]Cube could not be initialized properly. '
-                f'{ self.bluetooth_fallback }[/warning]',
+
+            self.bluetooth_consumer_ref = spawn(
+                self.bluetooth_consumer(),
+                'bluetooth-consumer',
             )
-            return False
+
+            await interface.send_init_commands()
+
+            try:
+                await asyncio.wait_for(
+                    asyncio.gather(
+                        self.facelets_received_event.wait(),
+                        self.hardware_received_event.wait(),
+                    ),
+                    timeout=10.0,
+                )
+            except TimeoutError:
+                SOUND_PLAYER.cube_not_connected()
+                SCREEN.present(*notice(
+                    'bad',
+                    'The cube could not be initialized properly. '
+                    f'{ self.bluetooth_fallback }'.strip(),
+                ))
+                return False
 
         SOUND_PLAYER.cube_connected()
-        self.clear_line(full=True)
-        self.console.print(
-            '[bluetooth]🤓Bluetooth:[/bluetooth] '
-            f'[result]{ self.bluetooth_device_label } '
-            'initialized successfully ![/result]',
+        report = self.bluetooth_report
+        SCREEN.present(
+            partial(draw_connected, report), partial(plain_connected, report),
         )
 
         return True
@@ -195,40 +183,25 @@ class Bluetooth:
                 queue, self.bluetooth_replay, self,
             )
             self.bluetooth_interface = interface
-            self.console.print(
-                '[bluetooth]📼Bluetooth:[/bluetooth] '
-                'Replaying a recorded solve...',
-                end='',
-            )
             return interface, address
 
         interface = BluetoothInterface(queue)
         self.bluetooth_interface = interface
 
         if not address:
-            self.console.print(
-                '[bluetooth]📡Bluetooth:[/bluetooth] '
-                'Scanning for Bluetooth cube for '
-                f'{ interface.scan_timeout }s...',
-                end='',
-            )
-
-            found = await interface.scan(
-                None,
-                self.bluetooth_device.scan_addresses,
-            )
+            with SCREEN.waiting(
+                    'Scanning for a Bluetooth cube for '
+                    f'{ interface.scan_timeout }s...',
+            ):
+                found = await interface.scan(
+                    None,
+                    self.bluetooth_device.scan_addresses,
+                )
             if found:
                 address = found.address
                 self.bluetooth_device = (
                     CubeDevice.adopt(address) or self.bluetooth_device
                 )
-        else:
-            self.console.print(
-                '[bluetooth]📡Bluetooth:[/bluetooth] '
-                'Connecting to '
-                f'[b]{ self.bluetooth_device.display_name }[/b]...',
-                end='',
-            )
 
         return interface, address
 
@@ -258,10 +231,9 @@ class Bluetooth:
                 and self.bluetooth_interface.client.is_connected
         ):
             SOUND_PLAYER.cube_disconnected()
-            self.console.print(
-                '[bluetooth]🔗Bluetooth:[/bluetooth] '
-                f'{ self.bluetooth_device_label } disconnecting...',
-            )
+            SCREEN.present(*notice(
+                'none', f'{ self.bluetooth_label } disconnecting...',
+            ))
             await self.bluetooth_interface.__aexit__(None, None, None)
 
         await self.stop_bluetooth_consumer()
@@ -297,45 +269,61 @@ class Bluetooth:
             )
 
     @property
-    def bluetooth_device_label(self) -> str:
-        """Formatted label with device name, version, and battery."""
+    def bluetooth_name(self) -> str:
+        """Name the user gave to the cube, or the one it was made with."""
         if not self.bluetooth_interface or not self.bluetooth_interface.client:
             return ''
 
-        device_label = self.bluetooth_device.name
-        if not device_label:
-            device_label = self.bluetooth_interface.client.name
-
-            if 'hardware_version' in self.bluetooth_hardware:
-                device_label += (
-                    f' v{ self.bluetooth_hardware["hardware_version"] }'
-                )
-
-        battery_level = self.bluetooth_hardware.get('battery_level')
-        if isinstance(battery_level, int):
-            if battery_level <= 15:
-                device_label += f' ([warning]{ battery_level }%[/warning])'
-            elif battery_level <= 30:
-                device_label += f' ([caution]{ battery_level }%[/caution])'
-            else:
-                device_label += f' ({ battery_level }%)'
-
-        battery_state = self.bluetooth_hardware.get('battery_state')
-        if isinstance(battery_state, int) and battery_state:
-            device_label += ' (charging)'
-
-        return device_label
-
-    def unsolved_line(self) -> None:
-        """Warn that the cube just met is not solved."""
-        self.clear_line(full=True)
-        self.console.print(
-            '[bluetooth]🫤Bluetooth:[/bluetooth] '
-            '[warning]'
-            'Cube is not in solved state. '
-            'Run "term-timer reset" if needed.'
-            '[/warning]',
+        return (
+            self.bluetooth_device.name
+            or self.bluetooth_interface.client.name or 'Cube'
         )
+
+    @property
+    def bluetooth_label(self) -> str:
+        """The name of the cube, with its version when it is its own."""
+        version = self.bluetooth_hardware.get('hardware_version')
+        if version is None or self.bluetooth_device.name:
+            return self.bluetooth_name
+
+        return f'{ self.bluetooth_name } v{ version }'
+
+    @property
+    def bluetooth_battery(self) -> int | None:
+        """Level of the battery, None until the cube tells it."""
+        level = self.bluetooth_hardware.get('battery_level')
+
+        return level if isinstance(level, int) else None
+
+    @property
+    def bluetooth_gyroscope(self) -> bool | None:
+        """Whether the gyroscope is followed, None for a cube without one."""
+        driver = self.bluetooth_interface and self.bluetooth_interface.driver
+        enabled = self.bluetooth_hardware.get('gyroscope_enabled')
+        if not driver or not (
+                enabled or self.bluetooth_hardware.get('gyroscope_ready')
+        ):
+            return None
+
+        return driver.use_gyroscope and bool(enabled)
+
+    @property
+    def bluetooth_report(self) -> CubeReport:
+        """What is known of the cube, for the message welcoming it."""
+        return CubeReport(
+            self.bluetooth_label,
+            self.bluetooth_battery,
+            charging=bool(self.bluetooth_hardware.get('battery_state')),
+            gyroscope=self.bluetooth_gyroscope,
+        )
+
+    @staticmethod
+    def unsolved_line() -> None:
+        """Warn that the cube just met is not solved."""
+        SCREEN.present(*notice(
+            'caution', 'Cube is not in solved state. If needed, run',
+            'term-timer reset',
+        ))
 
     def handle_hardware_event(self, event: EventDict) -> None:
         """
