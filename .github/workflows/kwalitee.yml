@@ -38,12 +38,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # No Windows: the daemon hosting every session relies on
-        # loop.add_signal_handler, which asyncio does not have there
         os: ["ubuntu-latest"]
         python-version: ["3.12", "3.13", "3.14", "3.15"]
         include:
           - os: "macos-latest"
+            python-version: "3.12"
+          # Red on purpose, as a reminder: the daemon hosting every session
+          # does not run on Windows yet (loop.add_signal_handler, flock),
+          # and the tests import pty and termios
+          - os: "windows-latest"
             python-version: "3.12"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
