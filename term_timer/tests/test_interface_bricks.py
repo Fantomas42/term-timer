@@ -584,20 +584,29 @@ class TestCatalogue(BrickTestCase):
                 yield theme, width
 
     def test_widths(self) -> None:
-        """Every brick holds in every width, and paints no background."""
+        """Every brick holds in every width."""
         for theme, width in self.pages():
             with self.subTest(theme=theme.name, width=width):
-                lines = catalogue_page(theme, width)
-                self.assert_fits(lines, width)
-                for line in lines:
+                self.assert_fits(catalogue_page(theme, width), width)
+
+    def test_backgrounds(self) -> None:
+        """Only the cube and the status bar paint a background."""
+        painting = set()
+        for name in ('nuit', 'dracula', 'papier'):
+            theme = TerminalTheme(name, {'session': 'black on #ffd23f'})
+            for specimen in SPECIMENS:
+                for line in specimen.draw(theme, 100):
                     for span in line.spans:
                         assert isinstance(span.style, Style)  # ruff: ignore[assert]
-                        self.assertIsNone(span.style.bgcolor)
+                        if span.style.bgcolor is not None:
+                            painting.add(specimen.title)
+
+        self.assertEqual(painting, {'Cube', 'Status bar'})
 
     def test_nothing_is_cut(self) -> None:
-        """No brick cuts anything, the one showing it apart."""
+        """No brick cuts anything, but a name in the status bar."""
         for theme, width in self.pages():
-            for specimen in SPECIMENS[1:]:
+            for specimen in SPECIMENS[1:-1]:
                 text = ''.join(plain(specimen.draw(theme, width)))
                 self.assertNotIn('…', text.replace('FB22…', ''))
 

@@ -4,19 +4,39 @@ Catalogue of the terminal: every brick, at the width asked.
 The page shows made up data: no file of the user is read.
 """
 from collections.abc import Callable
+from dataclasses import replace
+from datetime import date
+from datetime import timedelta
+from math import sin
 from typing import Final
 from typing import NamedTuple
 
+from cubing_algs.vcube import VCube
 from rich.text import Text
 
+from term_timer.interface.design.bricks.bar import Split
+from term_timer.interface.design.bricks.bar import progress
+from term_timer.interface.design.bricks.bar import step_bar
+from term_timer.interface.design.bricks.cube import CUBE_LOOK
+from term_timer.interface.design.bricks.cube import cube
+from term_timer.interface.design.bricks.curve import Series
+from term_timer.interface.design.bricks.finding import finding
+from term_timer.interface.design.bricks.finding import finding_place
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.frame import section
+from term_timer.interface.design.bricks.gap import gap
+from term_timer.interface.design.bricks.gap import gap_bar
+from term_timer.interface.design.bricks.grid import grid
 from term_timer.interface.design.bricks.keys import Key
 from term_timer.interface.design.bricks.keys import keys
 from term_timer.interface.design.bricks.message import message
 from term_timer.interface.design.bricks.row import row
 from term_timer.interface.design.bricks.sheet import sheet
+from term_timer.interface.design.bricks.solve_graph import Stretch
+from term_timer.interface.design.bricks.solve_graph import solve_graph
+from term_timer.interface.design.bricks.status import Status
+from term_timer.interface.design.bricks.status import status
 from term_timer.interface.design.bricks.table import Column
 from term_timer.interface.design.bricks.table import Under
 from term_timer.interface.design.bricks.table import table
@@ -24,11 +44,70 @@ from term_timer.interface.design.bricks.text import cut
 from term_timer.interface.design.bricks.text import markup
 from term_timer.interface.design.bricks.text import paint
 from term_timer.interface.design.bricks.text import wrap
+from term_timer.interface.design.bricks.trend_graph import trend_graph
 from term_timer.interface.design.theme import TerminalTheme
 
 LONG_NAME: Final = 'reprise-phase-2-second-bloc-pll-et-f2l-lents'
 
 SCRAMBLE: Final = "R2 U' F2 D L2 B2 U R2 F2 D' B2 L' D2 F U' B R' D F2 U2"
+
+MILLISECOND: Final = 1_000_000
+
+SPLITS: Final = tuple(
+    Split(
+        name, colour, recognition * MILLISECOND, execution * MILLISECOND,
+        group,
+    )
+    for name, colour, recognition, execution, group in (
+        ('Cross', 'step-cross', 0, 4170, ''),
+        ('F2L 1', 'step-f2l', 1860, 3060, 'F2L'),
+        ('F2L 2', 'step-f2l-even', 1290, 1500, 'F2L'),
+        ('F2L 3', 'step-f2l', 1170, 2490, 'F2L'),
+        ('F2L 4', 'step-f2l-even', 1050, 4170, 'F2L'),
+        ('OLL', 'step-oll', 960, 2190, ''),
+        ('PLL', 'step-pll', 1180, 1880, ''),
+    )
+)
+
+CONNECTED: Final = Status(
+    kind='solve', name='reprise-lent', count='7/10',
+    cube='GANi4_FB22', battery=87, gyroscope=True,
+)
+
+# Every state of the status bar worth a look
+BARS: Final = (
+    ('at rest', CONNECTED),
+    ('long name, routine, metronome', replace(
+        CONNECTED, name=LONG_NAME, routine='3/4', count='12/50',
+        metronome=0.5,
+    )),
+    ('free play', replace(CONNECTED, free_play=True)),
+    ('battery low', replace(CONNECTED, battery=24)),
+    ('battery critical, older code', replace(
+        CONNECTED, battery=12, daemon='outdated',
+    )),
+    ('cube lost', replace(CONNECTED, cube_lost=True)),
+    ('cube lost in free play', replace(
+        CONNECTED, cube_lost=True, free_play=True,
+    )),
+    ('daemon lost', replace(CONNECTED, daemon='gone')),
+    ('by hand, 7x7x7', Status(
+        kind='solve', name='default', size='7x7x7', count='#12',
+        inspection=15,
+    )),
+    ('daily', replace(
+        CONNECTED, kind='daily', name='2026-12-23', count='#1',
+    )),
+    ('ghost', replace(CONNECTED, kind='ghost', name='#500', count='#4')),
+    ('train', replace(
+        CONNECTED, kind='train', name='CFOP/PLL', count='#1',
+        gyroscope=False,
+    )),
+    ('drill, in a routine', replace(
+        CONNECTED, kind='drill', name="R U R' U'", count='18/50',
+        routine='2/4',
+    )),
+)
 
 
 class Specimen(NamedTuple):
@@ -305,6 +384,202 @@ def draw_message(theme: TerminalTheme, width: int) -> list[Text]:
     ]
 
 
+def draw_bar(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show the steps of a solve, and a progress.
+
+    Returns:
+        The lines.
+
+    """
+    return [
+        *step_bar(theme, SPLITS, width),
+        Text(),
+        *progress(theme, 7, 19, width, 'applied'),
+    ]
+
+
+def draw_gap(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show the gaps of a race against a ghost, step by step.
+
+    Returns:
+        The lines.
+
+    """
+    gaps = (
+        ('Cross', 'step-cross', -412), ('F2L 1', 'step-f2l', -1230),
+        ('F2L 2', 'step-f2l-even', 0), ('OLL', 'step-oll', 640),
+        ('PLL', 'step-pll', 95),
+    )
+    largest = max(abs(delta) for _, _, delta in gaps) * MILLISECOND
+
+    return table(
+        theme,
+        [Column('Step'), Column('Gap', right=True), Column('')],
+        [
+            [
+                paint(theme, (name, colour)),
+                gap(theme, delta * MILLISECOND),
+                gap_bar(theme, delta * MILLISECOND, largest, 29),
+            ]
+            for name, colour, delta in gaps
+        ],
+        width,
+    )
+
+
+def draw_finding(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show the findings of a step, one of each severity.
+
+    Returns:
+        The lines.
+
+    """
+    return [
+        *finding_place(
+            theme, 'PLL', '1.18s', width, 'term-timer train -s pll -c "T"',
+        ),
+        *finding(
+            theme, 'critical', '2 missed moves in PLL.', '0.71s',
+            ['Drill the case slowly until it goes without a mistake.'], width,
+        ),
+        *finding(
+            theme, 'high',
+            'PLL recognition is 38.4% of step time (norm 10%).', '0.31s',
+            [
+                'Read the PLL during OLL execution, to start it at once.',
+                'Practice 2-side recognition: headlights, blocks, bars.',
+            ],
+            width,
+        ),
+        *finding(
+            theme, 'medium', 'PLL took 14.2% of solve time (norm 12%).',
+            '0.14s', [], width,
+        ),
+        *finding(theme, 'low', 'One AUF too many.', '0.02s', [], width),
+    ]
+
+
+def draw_grid(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show an attendance across a change of year, today still to be played.
+
+    Returns:
+        The lines.
+
+    """
+    today = date(2027, 1, 14)
+    days = {
+        today - timedelta(days=back): 1 + back * back % 7
+        for back in range(1, 222)
+        if back % 9
+    }
+
+    return grid(theme, days, today, width)
+
+
+def draw_cube(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show a scrambled cube in both layouts, a case, and a large cube.
+
+    Returns:
+        The lines.
+
+    """
+    small = VCube()
+    small.rotate(SCRAMBLE)
+    large = VCube(size=7)
+    large.rotate(SCRAMBLE)
+    note = paint(theme, ('93.75%', 'bold scrambled'))
+
+    return [
+        *cube(small, width, note=note, look=CUBE_LOOK._replace(linear=True)),
+        Text(),
+        *cube(small, width, note=note, look=CUBE_LOOK._replace(linear=False)),
+        Text(),
+        *cube(small, width, mode='pll'),
+        Text(),
+        *cube(large, width, look=CUBE_LOOK._replace(linear=True)),
+    ]
+
+
+def draw_solve_graph(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show the turns per second along a solve, with a made up curve.
+
+    Returns:
+        The lines.
+
+    """
+    return solve_graph(
+        theme, 'Turns per second',
+        [3.2 + 2 * sin(index * 0.7) for index in range(40)],
+        width, unit='TPS', mean=2.86,
+        steps=[
+            Stretch(
+                split.name, split.colour, split.recognition + split.execution,
+            )
+            for split in SPLITS
+        ],
+    )
+
+
+def draw_trend_graph(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show many solves with two averages, and a few with a DNF and a mean.
+
+    Returns:
+        The lines.
+
+    """
+    times = [
+        34 - index / 90 + 5 * sin(index * 1.7) + 2 * sin(index * 0.05)
+        for index in range(600)
+    ]
+
+    def average(size: int) -> list[float | None]:
+        return [
+            sum(times[index - size:index]) / size if index >= size else None
+            for index in range(1, len(times) + 1)
+        ]
+
+    series = [
+        Series('Time', 'dim', times, f'{ times[-1]:.2f}', extent=True),
+        *(
+            Series(f'Ao{ size }', f'ao{ size }', values, f'{ values[-1]:.2f}')
+            for size in (5, 12) for values in [average(size)]
+        ),
+    ]
+    few = [0.92, 0.84, None, 0.99, 0.81, 0.72, 0.79]
+
+    return [
+        *trend_graph(theme, series, width, rows=14),
+        Text(),
+        *trend_graph(
+            theme, [Series('Rep times', 'accent', few)], width,
+            rows=5, digits=2, mean=0.845, unit='s',
+        ),
+    ]
+
+
+def draw_status(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show the status bar in each state worth a look.
+
+    Returns:
+        The lines.
+
+    """
+    lines = []
+    for title, state in BARS:
+        lines.append(paint(theme, (title, 'dim')))
+        lines.extend(status(theme, state, width))
+
+    return lines
+
+
 SPECIMENS: Final = (
     Specimen(
         'Text',
@@ -345,6 +620,55 @@ SPECIMENS: Final = (
         'Message',
         'A light and a sentence. The light can be told without its colour.',
         draw_message,
+    ),
+    Specimen(
+        'Bar',
+        'The steps of a solve, dashed while looking and full while turning.'
+        ' The same bar tells a share or a progress.',
+        draw_bar,
+    ),
+    Specimen(
+        'Gap',
+        'A race against a ghost: ahead on the left, behind on the right. The'
+        ' sign tells it without the colour.',
+        draw_gap,
+    ),
+    Specimen(
+        'Finding',
+        'Severity, cost, advice, and what to run. The squares tell the'
+        ' severity without the colour.',
+        draw_finding,
+    ),
+    Specimen(
+        'Grid',
+        'The attendance, a column a week. The day in progress is not missed'
+        ' yet.',
+        draw_grid,
+    ),
+    Specimen(
+        'Cube',
+        'Drawn by cubing_algs with the palette of [cube], in a line or'
+        ' unfolded. Its faces are stacked when there is no room.',
+        draw_cube,
+    ),
+    Specimen(
+        'Solve graph',
+        'A value along a solve, over its steps. Their names leave their'
+        ' places when one does not fit.',
+        draw_solve_graph,
+    ),
+    Specimen(
+        'Trend graph',
+        'Solves in their order. A column holding several of them shows the'
+        ' extent of the times, and the mean of an average. A DNF is a gap.',
+        draw_trend_graph,
+    ),
+    Specimen(
+        'Status bar',
+        'Tags for the kind of session and the alerts, a single one at rest.'
+        ' Texts are shortened first, then the least useful leaves. A cube or'
+        ' a daemon lost and a battery running out always stay.',
+        draw_status,
     ),
 )
 

@@ -322,3 +322,33 @@ def flow(
             lines.append(Text.assemble(blank, piece))
 
     return lines
+
+
+def spread(
+        left: Content,
+        right: Content,
+        width: int,
+        hang: int = 0,
+) -> list[Text]:
+    """
+    Write a text, and another one at the end of its first line.
+
+    Args:
+        left: The text, folded next to the other one.
+        right: The text pushed to the right, on its own line when it would
+            take more than half of the room.
+        width: Columns available.
+        hang: Columns left empty at the start of the lines that follow.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    end = as_text(right)
+    room = width - end.cell_len - 2
+    if not end or '\n' in end.plain or room < width // 2:
+        return [*wrap(left, width, hang), *(wrap(end, width) if end else ())]
+
+    first, *others = wrap(left, room, hang)
+
+    return [Text.assemble(align(first, room + 2), release(end)), *others]
