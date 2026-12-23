@@ -1,0 +1,131 @@
+{"count":
+{"options":{"algorithm":"R U R' U'","times":5,"duration":0,"orientation":"DF","countdown":0},"cubed":true,
+"inputs":["L@1000700","D@1000800","L'@1000900","D'@1001000","L@1001700","D@1001760","L'@1001820","D'@1001880","L@1002580","D@1002820","L'@1003060","D'@1003300","L@1004000","D@1004090","L'@1004900","D'@1005000","L@1005700","D@1005790","L'@1005880","D'@1005970"],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop","init","scrambled","solving","stop","init","scrambled","solving","stop","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"R U R' U'","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":1},{"algorithm":"R U R' U'","htm":4,"time":180000000,"tps":22.22222222222222,"fluency":100,"counter":2},{"algorithm":"R U R' U'","htm":4,"time":720000000,"tps":5.555555555555555,"fluency":100,"counter":3},{"algorithm":"R U R' U'","htm":4,"time":1000000000,"tps":4.0,"fluency":68,"counter":4},{"algorithm":"R U R' U'","htm":4,"time":270000000,"tps":14.814814814814813,"fluency":100,"counter":5}],"sounds":["solve_step","solve_step","solve_step","solve_step","solve_step"],
+"screen":["Drilling: R U R' U' (4 HTM) x5","Rep #001: 00:00.300 13.33 TPS 100% Fluency","Rep #002: 00:00.180 22.22 TPS 100% Fluency -0.12","Rep #003: 00:00.720 05.56 TPS 100% Fluency +0.54","Rep #004: 00:01.000 04.00 TPS 68% Fluency +0.28","Rep #005: 00:00.270 14.81 TPS 100% Fluency -0.73","Drill summary","Reps  : 5","Moves : 20","Time  : 00:02.470","Mean  : 00:00.494 11.99 TPS 93% Fluency","Best  : 00:00.180 22.22 TPS 100% Fluency","Worst : 00:01.000 04.00 TPS 68% Fluency"]},"halves":
+{"options":{"algorithm":"R2 U2 R' D2","times":4,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["R@1000700","R@1000800","U@1000900","U@1001000","R'@1001100","D@1001200","D@1001300","R'@1002000","R'@1002100","U@1002200","U@1002300","R'@1002400","D'@1002500","D'@1002600","R2@1003300","U2@1003400","R'@1003500","D2@1003600","R@1004300","R@1004340","U2@1004380","R'@1004420","D@1004460","D@1004500"],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop","init","scrambled","solving","stop","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"R2 U2 R' D2","htm":4,"time":600000000,"tps":6.666666666666667,"fluency":100,"counter":1},{"algorithm":"R2 U2 R' D2","htm":4,"time":600000000,"tps":6.666666666666667,"fluency":100,"counter":2},{"algorithm":"R2 U2 R' D2","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":3},{"algorithm":"R2 U2 R' D2","htm":4,"time":200000000,"tps":20.0,"fluency":100,"counter":4}],"sounds":["solve_step","solve_step","solve_step","solve_step"],
+"screen":["Drilling: R2 U2 R' D2 (4 HTM) x4","Rep #001: 00:00.600 06.67 TPS 100% Fluency","Rep #002: 00:00.600 06.67 TPS 100% Fluency","Rep #003: 00:00.300 13.33 TPS 100% Fluency -0.30","Rep #004: 00:00.200 20.00 TPS 100% Fluency -0.10","Drill summary","Reps  : 4","Moves : 28","Time  : 00:01.700","Mean  : 00:00.425 11.67 TPS 100% Fluency","Best  : 00:00.200 20.00 TPS 100% Fluency","Worst : 00:00.600 06.67 TPS 100% Fluency"]},"long":
+{"options":{"algorithm":"F R U R' U' R U R' U' F'","times":2,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["F@1000700","R@1000830","U@1000960","R'@1001090","U'@1001220","R@1001350","U@1001480","R'@1001610","U'@1001740","F'@1001870","F@1002570","R@1002695","U@1002820","R'@1002945","U'@1003070","R@1003195","U@1003320","R'@1003445","U'@1003570","F'@1003695"],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"F R U R' U' R U R' U' F'","htm":10,"time":1170000000,"tps":8.547008547008547,"fluency":100,"counter":1},{"algorithm":"F R U R' U' R U R' U' F'","htm":10,"time":1125000000,"tps":8.88888888888889,"fluency":100,"counter":2}],"sounds":["solve_step","solve_step"],
+"screen":["Drilling: F R U R' U' R U R' U' F' (10 HTM) x2","Rep #001: 00:01.170 08.55 TPS 100% Fluency","Rep #002: 00:01.125 08.89 TPS 100% Fluency -0.04","Drill summary","Reps  : 2","Moves : 20","Time  : 00:02.295","Mean  : 00:01.147 08.72 TPS 100% Fluency","Best  : 00:01.125 08.89 TPS 100% Fluency","Worst : 00:01.170 08.55 TPS 100% Fluency"]},"quit":
+{"options":{"algorithm":"R U R' U R U2 R'","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["R@1000700","U@1000800","R'@1000900","U@1001000","R@1001100","U@1001200","U@1001300","R'@1001400","R@1002100","U@1002180","R'@1002260","U@1002340","R@1002420","U'@1002500","U'@1002580","R'@1002660",{"key":"q","at":1003260}],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop","init","scrambled"],
+"drills":[{"algorithm":"R U R' U R U2 R'","htm":7,"time":700000000,"tps":10.0,"fluency":100,"counter":1},{"algorithm":"R U R' U R U2 R'","htm":7,"time":560000000,"tps":12.499999999999998,"fluency":100,"counter":2}],"sounds":["solve_step","solve_step"],
+"screen":["Drilling: R U R' U R U2 R' (7 HTM)","Rep #001: 00:00.700 10.00 TPS 100% Fluency","Rep #002: 00:00.560 12.50 TPS 100% Fluency -0.14","Drill summary","Reps  : 2","Moves : 16","Time  : 00:01.260","Mean  : 00:00.630 11.25 TPS 100% Fluency","Best  : 00:00.560 12.50 TPS 100% Fluency","Worst : 00:00.700 10.00 TPS 100% Fluency"]},"escape":
+{"options":{"algorithm":"R U R' U R U2 R'","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":[{"key":"\u001b","at":1000600}],"code":0,
+"states":["configure","init","scrambled"],
+"drills":[],"sounds":[],
+"screen":["Drilling: R U R' U R U2 R' (7 HTM)"]},"bad-face":
+{"options":{"algorithm":"R U R' U'","times":0,"duration":0,"orientation":"DF","countdown":0},"cubed":true,
+"inputs":["L@1000700","D@1000800","L'@1000900","D'@1001000","L@1001700","D@1001800","L'@1001900","D'@1002000","L@1002700","D@1002800","F@1002900"],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"R U R' U'","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":1},{"algorithm":"R U R' U'","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":2}],"sounds":["solve_step","solve_step"],
+"screen":["Drilling: R U R' U' (4 HTM)","Rep #001: 00:00.300 13.33 TPS 100% Fluency","Rep #002: 00:00.300 13.33 TPS 100% Fluency","\ud83d\ude35 Bad move: F - expected R'","Drill summary","Reps  : 2","Moves : 8","Time  : 00:00.600","Mean  : 00:00.300 13.33 TPS 100% Fluency","Best  : 00:00.300 13.33 TPS 100% Fluency","Worst : 00:00.300 13.33 TPS 100% Fluency"]},"bad-first":
+{"options":{"algorithm":"R U R' U'","times":0,"duration":0,"orientation":"DF","countdown":0},"cubed":true,
+"inputs":["L@1000700","D@1000800","L'@1000900","D'@1001000","D@1001700"],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"R U R' U'","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":1}],"sounds":["solve_step"],
+"screen":["Drilling: R U R' U' (4 HTM)","Rep #001: 00:00.300 13.33 TPS 100% Fluency","\ud83d\ude35 Bad move: U - expected R"]},"bad-direction":
+{"options":{"algorithm":"R U R' U'","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["R@1000700","U@1000800","R@1000900"],"code":0,
+"states":["configure","init","scrambled","solving","stop"],
+"drills":[],"sounds":[],
+"screen":["Drilling: R U R' U' (4 HTM)","\ud83d\ude35 Bad move: R - expected R'"]},"bad-half":
+{"options":{"algorithm":"R U2 R'","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["R@1000700","U@1000800","U'@1000900"],"code":0,
+"states":["configure","init","scrambled","solving","stop"],
+"drills":[],"sounds":[],
+"screen":["Drilling: R U2 R' (3 HTM)","\ud83d\ude35 Bad move: U' - expected U2"]},"bad-in-half":
+{"options":{"algorithm":"R U2 R'","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["R@1000700","U@1000800","R'@1000900"],"code":0,
+"states":["configure","init","scrambled","solving","stop"],
+"drills":[],"sounds":[],
+"screen":["Drilling: R U2 R' (3 HTM)","\ud83d\ude35 Bad move: R' - expected U2"]},"bad-rotation":
+{"options":{"algorithm":"R U R' U'","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["R@1000700","U@1000800","R'@1000900","U'@1001000","R@1001700","U@1001800","y@1001900"],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"R U R' U'","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":1}],"sounds":["solve_step"],
+"screen":["Drilling: R U R' U' (4 HTM)","Rep #001: 00:00.300 13.33 TPS 100% Fluency","\ud83d\ude35 Bad move: y - expected R'"]},"rotation":
+{"options":{"algorithm":"R U R' U' y","times":2,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["R@1000700","U@1000800","R'@1000900","U'@1001000","y@1001100","R@1001800","U@1001900","R'@1002000","U'@1002100","y@1002200"],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"R U R' U' y","htm":4,"time":400000000,"tps":12.5,"fluency":100,"counter":1},{"algorithm":"R U R' U' y","htm":4,"time":400000000,"tps":12.5,"fluency":100,"counter":2}],"sounds":["solve_step","solve_step"],
+"screen":["Drilling: R U R' U' y (4 HTM) x2","Rep #001: 00:00.400 12.50 TPS 100% Fluency","Rep #002: 00:00.400 12.50 TPS 100% Fluency","Drill summary","Reps  : 2","Moves : 8","Time  : 00:00.800","Mean  : 00:00.400 12.50 TPS 100% Fluency","Best  : 00:00.400 12.50 TPS 100% Fluency","Worst : 00:00.400 12.50 TPS 100% Fluency"]},"key-start":
+{"options":{"algorithm":"R U R' U'","times":2,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":[{"key":" ","at":1000600},"R@1001300","U@1001400","R'@1001500","U'@1001600","R@1002300","U@1002400","R'@1002500","U'@1002600"],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"R U R' U'","htm":4,"time":1000000000,"tps":4.0,"fluency":100,"counter":1},{"algorithm":"R U R' U'","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":2}],"sounds":["solve_step","solve_step"],
+"screen":["Drilling: R U R' U' (4 HTM) x2","Rep #001: 00:01.000 04.00 TPS 100% Fluency","Rep #002: 00:00.300 13.33 TPS 100% Fluency -0.70","Drill summary","Reps  : 2","Moves : 8","Time  : 00:01.300","Mean  : 00:00.650 08.67 TPS 100% Fluency","Best  : 00:00.300 13.33 TPS 100% Fluency","Worst : 00:01.000 04.00 TPS 100% Fluency"]},"key-stop":
+{"options":{"algorithm":"R U R' U'","times":2,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["R@1000700","U@1000800",{"key":" ","at":1001400},"R@1002100","U@1002200","R'@1002300","U'@1002400"],"code":0,
+"states":["configure","init","scrambled","solving","stop","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"R U R' U'","htm":4,"time":700000000,"tps":5.714285714285714,"fluency":0,"counter":1},{"algorithm":"R U R' U'","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":2}],"sounds":["solve_step","solve_step"],
+"screen":["Drilling: R U R' U' (4 HTM) x2","Rep #001: 00:00.700 05.71 TPS","Rep #002: 00:00.300 13.33 TPS 100% Fluency -0.40","Drill summary","Reps  : 2","Moves : 8","Time  : 00:01.000","Mean  : 00:00.500 09.52 TPS 100% Fluency","Best  : 00:00.300 13.33 TPS 100% Fluency","Worst : 00:00.700 05.71 TPS 100% Fluency"]},"cube-countdown":
+{"options":{"algorithm":"R U R' U'","times":3,"duration":0,"orientation":"UF","countdown":3},"cubed":true,
+"inputs":["R@1000700","U@1000800","R'@1000900","U'@1001000",{"key":" ","at":1001600},{"key":" ","at":1002200},"R@1002900","U@1003000","R'@1003100","U'@1003200",{"key":" ","at":1003800},{"key":"","at":1006800,"timeout":true},"R@1007500","U@1007600","R'@1007700","U'@1007800"],"code":0,
+"states":["configure","init","scrambled","inspecting","inspected","solving","stop","init","scrambled","inspecting","inspected","solving","stop","init","scrambled","inspecting","inspected","solving","stop"],
+"drills":[{"algorithm":"R U R' U'","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":1},{"algorithm":"R U R' U'","htm":4,"time":1000000000,"tps":4.0,"fluency":100,"counter":2},{"algorithm":"R U R' U'","htm":4,"time":1000000000,"tps":4.0,"fluency":100,"counter":3}],"sounds":["solve_step","solve_step","la_4","solve_step"],
+"screen":["Drilling: R U R' U' (4 HTM) x3","Rep #001: 00:00.300 13.33 TPS 100% Fluency","Rep #002: 00:01.000 04.00 TPS 100% Fluency +0.70","Rep #003: 00:01.000 04.00 TPS 100% Fluency","Drill summary","Reps  : 3","Moves : 12","Time  : 00:02.300","Mean  : 00:00.766 07.11 TPS 100% Fluency","Best  : 00:00.300 13.33 TPS 100% Fluency","Worst : 00:01.000 04.00 TPS 100% Fluency"]},"cube-countdown-quit":
+{"options":{"algorithm":"R U R' U'","times":0,"duration":0,"orientation":"UF","countdown":3},"cubed":true,
+"inputs":["R@1000700","U@1000800","R'@1000900","U'@1001000",{"key":" ","at":1001600},{"key":"q","at":1002200}],"code":0,
+"states":["configure","init","scrambled","inspecting","inspected","solving","stop","init","scrambled","inspecting","inspected"],
+"drills":[{"algorithm":"R U R' U'","htm":4,"time":300000000,"tps":13.333333333333334,"fluency":100,"counter":1}],"sounds":["solve_step"],
+"screen":["Drilling: R U R' U' (4 HTM)","Rep #001: 00:00.300 13.33 TPS 100% Fluency"]},"hand":
+{"options":{"algorithm":"R U R' U R U2 R'","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":false,
+"inputs":[{"key":" ","at":1000600},{"key":" ","at":1002100},{"key":" ","at":1002700},{"key":"q","at":1004000},{"key":"x","at":1004600},{"key":" ","at":1006000},{"key":"q","at":1006600}],"code":0,
+"states":["configure","init","solving","stop","init","solving","stop","init","solving","stop","init"],
+"drills":[{"algorithm":"R U R' U R U2 R'","htm":7,"time":1500000000,"tps":4.666666666666667,"fluency":0,"counter":1},{"algorithm":"R U R' U R U2 R'","htm":7,"time":1300000000,"tps":5.384615384615384,"fluency":0,"counter":2},{"algorithm":"R U R' U R U2 R'","htm":7,"time":1400000000,"tps":5.0,"fluency":0,"counter":3}],"sounds":["solve_step","solve_step","solve_step"],
+"screen":["Drilling: R U R' U R U2 R' (7 HTM)","Rep #001: 00:01.500 04.67 TPS","Rep #002: 00:01.300 05.38 TPS -0.20","Rep #003: 00:01.400 05.00 TPS +0.10","Drill summary","Reps  : 3","Moves : 24","Time  : 00:04.200","Mean  : 00:01.400 05.02 TPS","Best  : 00:01.300 05.38 TPS","Worst : 00:01.500 04.67 TPS"]},"hand-count":
+{"options":{"algorithm":"M2 U Rw' x","times":2,"duration":0,"orientation":"UF","countdown":0},"cubed":false,
+"inputs":[{"key":" ","at":1000600},{"key":" ","at":1002100},{"key":" ","at":1002700},{"key":" ","at":1004200}],"code":0,
+"states":["configure","init","solving","stop","init","solving","stop"],
+"drills":[{"algorithm":"M2 U Rw' x","htm":4,"time":1500000000,"tps":2.6666666666666665,"fluency":0,"counter":1},{"algorithm":"M2 U Rw' x","htm":4,"time":1500000000,"tps":2.6666666666666665,"fluency":0,"counter":2}],"sounds":["solve_step","solve_step"],
+"screen":["Drilling: M2 U Rw' x (4 HTM) x2","Rep #001: 00:01.500 02.67 TPS","Rep #002: 00:01.500 02.67 TPS","Drill summary","Reps  : 2","Moves : 12","Time  : 00:03.000","Mean  : 00:01.500 02.67 TPS","Best  : 00:01.500 02.67 TPS","Worst : 00:01.500 02.67 TPS"]},"hand-countdown":
+{"options":{"algorithm":"R U R' U R U2 R'","times":2,"duration":0,"orientation":"UF","countdown":3},"cubed":false,
+"inputs":[{"key":" ","at":1000600},{"key":" ","at":1001600},{"key":" ","at":1003100},{"key":" ","at":1003700},{"key":"","at":1006700,"timeout":true},{"key":" ","at":1008400}],"code":0,
+"states":["configure","init","inspecting","inspected","solving","stop","init","inspecting","inspected","solving","stop"],
+"drills":[{"algorithm":"R U R' U R U2 R'","htm":7,"time":1500000000,"tps":4.666666666666667,"fluency":0,"counter":1},{"algorithm":"R U R' U R U2 R'","htm":7,"time":1700000000,"tps":4.11764705882353,"fluency":0,"counter":2}],"sounds":["solve_step","la_4","solve_step"],
+"screen":["Drilling: R U R' U R U2 R' (7 HTM) x2","Rep #001: 00:01.500 04.67 TPS","Rep #002: 00:01.700 04.12 TPS +0.20","Drill summary","Reps  : 2","Moves : 16","Time  : 00:03.200","Mean  : 00:01.600 04.39 TPS","Best  : 00:01.500 04.67 TPS","Worst : 00:01.700 04.12 TPS"]},"hand-countdown-quit":
+{"options":{"algorithm":"R U R' U R U2 R'","times":0,"duration":0,"orientation":"UF","countdown":3},"cubed":false,
+"inputs":[{"key":" ","at":1000600},{"key":"q","at":1001200}],"code":0,
+"states":["configure","init","inspecting","inspected"],
+"drills":[],"sounds":[],
+"screen":["Drilling: R U R' U R U2 R' (7 HTM)"]},"hand-one":
+{"options":{"algorithm":"R U R' U R U2 R'","times":1,"duration":90,"orientation":"UF","countdown":0},"cubed":false,
+"inputs":[{"key":" ","at":1000600},{"key":" ","at":1062100}],"code":0,
+"states":["configure","init","solving","stop"],
+"drills":[{"algorithm":"R U R' U R U2 R'","htm":7,"time":61500000000,"tps":0.11382113821138211,"fluency":0,"counter":1}],"sounds":["solve_step"],
+"screen":["Drilling: R U R' U R U2 R' (7 HTM) x1 | 1:30","Rep #001: 01:01.500 00.11 TPS"]},"too-short":
+{"options":{"algorithm":"R","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":false,
+"inputs":[],"code":1,
+"states":["configure"],
+"drills":[],"sounds":[],
+"screen":["\ud83d\ude31 Invalid algorithm, \"R\" is too short."]},"one-half":
+{"options":{"algorithm":"R2","times":1,"duration":0,"orientation":"UF","countdown":0},"cubed":true,
+"inputs":["R@1000700","R@1000800"],"code":0,
+"states":["configure","init","scrambled","solving","stop"],
+"drills":[{"algorithm":"R2","htm":1,"time":100000000,"tps":10.0,"fluency":0,"counter":1}],"sounds":["solve_step"],
+"screen":["Drilling: R2 (1 HTM) x1","Rep #001: 00:00.100 10.00 TPS"]},"invalid":
+{"options":{"algorithm":"R Q U","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":false,
+"inputs":[],"code":1,
+"states":["configure"],
+"drills":[],"sounds":[],
+"screen":["\ud83d\ude31 'R Q U' contains invalid move"]},"empty":
+{"options":{"algorithm":"","times":0,"duration":0,"orientation":"UF","countdown":0},"cubed":false,
+"inputs":[],"code":1,
+"states":["configure"],
+"drills":[],"sounds":[],
+"screen":["\ud83d\ude31 Invalid algorithm, \"\" is too short."]},"length":
+{"options":{"algorithm":"R U R' U'","times":12,"duration":150,"orientation":"UF","countdown":0},"cubed":false,
+"inputs":[{"key":" ","at":1000600},{"key":"q","at":1001500},{"key":"q","at":1002100}],"code":0,
+"states":["configure","init","solving","stop","init"],
+"drills":[{"algorithm":"R U R' U'","htm":4,"time":900000000,"tps":4.444444444444445,"fluency":0,"counter":1}],"sounds":["solve_step"],
+"screen":["Drilling: R U R' U' (4 HTM) x12 | 2:30","Rep #001: 00:00.900 04.44 TPS"]}}

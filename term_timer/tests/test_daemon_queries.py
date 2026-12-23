@@ -1,0 +1,410 @@
+"""Tests for the questions computed out of the way of the solves."""
+import asyncio
+import json
+import os
+import signal
+import time
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+from term_timer.annotations import ListingFilters
+from term_timer.client.connection import DaemonGoneError
+from term_timer.daemon import calculator
+from term_timer.daemon.calculator import spell_answer
+from term_timer.daemon.queries import read_query
+from term_timer.daemon.server import Daemon
+from term_timer.protocol.frames import BadRequestError
+from term_timer.protocol.frames import Fields
+from term_timer.protocol.frames import ProtocolError
+from term_timer.tests import test_solve_short
+from term_timer.tests.test_daemon_server import MS
+from term_timer.tests.test_daemon_server import SETTINGS
+from term_timer.tests.test_daemon_server import ServerTestCase
+from term_timer.tests.test_daemon_server import cubed
+
+SECOND = 1000 * MS
+
+
+class QueriesTestCase(ServerTestCase):
+    """A daemon with sessions, one of them never read to its end."""
+
+    def setUp(self) -> None:
+        """Write the sessions."""
+        super().setUp()
+        self.write('3x3x3', 5)
+        self.write('3x3x3-soir', 2)
+
+    def write(self, name: str, count: int) -> None:
+        """Write a session of solves, a second longer each time."""
+        (self.solves_directory / f'{ name }.json').write_text(json.dumps([
+            {
+                'date': rank + len(name) * 100,
+                'time': rank * SECOND,
+                'scramble': 'R U',
+            }
+            for rank in range(1, count + 1)
+        ]), 'utf-8')
+
+    def block(self) -> dict[str, list[str]]:
+        """
+        Make a session whose reading never ends.
+
+        Returns:
+            The arguments asking for it.
+
+        """
+        os.mkfifo(self.solves_directory / '3x3x3-stuck.json')
+
+        return {'sessions': ['stuck']}
+
+    @staticmethod
+    async def computing(daemon: Daemon, count: int = 1) -> list[int]:
+        """
+        Wait for computations to be under way.
+
+        Returns:
+            Their processes.
+
+        """
+        while True:
+            pids = [
+                calculation.process.pid
+                for calculation in daemon.calculator.calculations
+                if calculation.process is not None
+                and calculation.process.pid is not None
+            ]
+            if len(pids) >= count:
+                return pids
+            await asyncio.sleep(0.001)
+
+    @staticmethod
+    async def gone(pid: int) -> None:
+        """Wait for a process to be over."""
+        while Path(f'/proc/{ pid }').exists():  # noqa: ASYNC110, ASYNC240
+            await asyncio.sleep(0.001)
+
+
+class TestAnswers(QueriesTestCase):
+    """What the answers say."""
+
+    def test_selection(self) -> None:
+        """The solves asked for are the ones counted."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                for args, total in (
+                        ({}, 7),
+                        ({'sessions': ['default']}, 5),
+                        ({'sessions': ['soir', 'default']}, 7),
+                        ({'excluded': ['default']}, 2),
+                        ({'sessions': ['nope']}, 0),
+                        ({'devices': ['GAN']}, 0),
+                        ({'cube_size': 2}, 0),
+                ):
+                    for command in (
+                            'stats.get', 'graph.get', 'solves.find',
+                            'cfop.get',
+                    ):
+                        with self.subTest(command, args=args):
+                            answer = await term.request(command, **args)
+                            self.assertEqual(answer['total'], total)
+
+        self.serve(scenario)
+
+    def test_figures(self) -> None:
+        """Times are nanoseconds, the averages the ones asked for."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                stats = await term.request(
+                    'stats.get', sessions=['default'], series=['mo3'],
+                )
+                self.assertEqual(stats['best'], SECOND)
+                self.assertEqual(
+                    [(serie['kind'], serie['size'])
+                     for serie in stats['series']],
+                    [('mo', 3)],
+                )
+
+                graph = await term.request(
+                    'graph.get', sessions=['default'], series=[],
+                )
+                self.assertEqual(
+                    graph['times'], [rank * SECOND for rank in range(1, 6)],
+                )
+                self.assertEqual(graph['series'], [])
+
+                found = await term.request(
+                    'solves.find', sort='time', limit=1,
+                    filters={'min_time': 3 * SECOND},
+                )
+                self.assertEqual(
+                    (found['total'], found['matched']), (7, 3),
+                )
+
+        self.serve(scenario)
+
+    def test_solve(self) -> None:
+        """A solve comes with its analysis, when it has its moves."""
+        short = test_solve_short.TestSolveShort()
+        short.setUp()
+        (self.solves_directory / '3x3x3-cube.json').write_text(
+            json.dumps([short.solve.as_save]), 'utf-8',
+        )
+
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                answer = await term.request(
+                    'solves.get', sessions=['cube'], id=1,
+                )
+                self.assertEqual(answer['solve'], short.solve.as_save)
+                self.assertEqual(
+                    (answer['session'], answer['id']), ('cube', 1),
+                )
+                self.assertEqual(answer['analysis']['method'], 'cf4op')
+
+                answer = await term.request('solves.get', id=2)
+                self.assertIsNone(answer['analysis'])
+
+                answer = await term.request('solves.get', id=99)
+                self.assertEqual(answer, {'total': 8, 'solve': None})
+
+                answer = await term.request('doctor.get', trend=True)
+                self.assertEqual(answer['analysable'], 1)
+                self.assertEqual(answer['report']['total'], 1)
+                self.assertIsNone(answer['previous'])
+
+        self.serve(scenario)
+
+    def test_sessions(self) -> None:
+        """Every session tells what it holds, whatever the cube."""
+        self.write('2x2x2-petit', 3)
+
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                answer = await term.request('sessions.list')
+                self.assertEqual(
+                    [(session['cube_size'], session['name'],
+                      session['total'], session['best'])
+                     for session in answer['sessions']],
+                    [(2, 'petit', 3, SECOND), (3, 'default', 5, SECOND),
+                     (3, 'soir', 2, SECOND)],
+                )
+                answer = await term.request('sessions.list', cube_size=2)
+                self.assertEqual(len(answer['sessions']), 1)
+
+        self.serve(scenario)
+
+    def test_file_changed(self) -> None:
+        """An answer is about the files as they are, never as they were."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                for count in (5, 6, 3):
+                    self.write('3x3x3', count)
+                    answer = await term.request(
+                        'stats.get', sessions=['default'],
+                    )
+                    self.assertEqual(answer['total'], count)
+
+        self.serve(scenario)
+
+    def test_file_broken(self) -> None:
+        """A file nobody can read is named, and only stops its readers."""
+        broken = self.solves_directory / '3x3x3-broken.json'
+
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                for content in ('{', '[1]', '[{"date": 1}]', '\xff'):
+                    broken.write_text(content, 'latin-1')
+                    with self.subTest(content), self.assertRaises(
+                            ProtocolError,
+                    ) as refusal:
+                        await term.request('stats.get')
+                    self.assertEqual(
+                        refusal.exception.code, 'storage_failed',
+                    )
+                    self.assertIn(broken.name, str(refusal.exception))
+
+                await term.request('stats.get', sessions=['soir'])
+
+        self.serve(scenario)
+
+
+class TestReading(ServerTestCase):
+    """What is refused before anything is computed."""
+
+    def test_refusals(self) -> None:
+        """An argument that means nothing is a bad request."""
+        for command, args in (
+                ('stats.get', {'cube_size': 9}),
+                ('stats.get', {'sessions': 'soir'}),
+                ('stats.get', {'sessions': ['../secret']}),
+                ('stats.get', {'trim': 'p5x'}),
+                ('stats.get', {'series': ['mb3']}),
+                ('stats.get', {'series': ['ao5', 'ao5']}),
+                ('stats.get', {'distribution': -1}),
+                ('solves.find', {'sort': 'name'}),
+                ('solves.find', {'filters': []}),
+                ('solves.find', {'filters': {'min_time': '3'}}),
+                ('solves.get', {}),
+                ('solves.get', {'id': 1, 'method': 'magic'}),
+                ('doctor.get', {'orientation': 'UD'}),
+                ('doctor.get', {'window': 'all'}),
+        ):
+            with (
+                    self.subTest(command, args=args),
+                    self.assertRaises(BadRequestError),
+            ):
+                read_query(command, Fields(args), SETTINGS)
+
+    def test_defaults(self) -> None:
+        """What is not said is what the daemon is set to."""
+        query = read_query('doctor.get', Fields({'method': ''}), SETTINGS)
+
+        self.assertEqual(query.args['method'], SETTINGS.method)
+        self.assertEqual(query.args['orientation'], SETTINGS.orientation)
+        self.assertEqual(query.constants, {})
+
+        query = read_query('solves.find', Fields({}), SETTINGS)
+        self.assertEqual(query.args['filters'], ListingFilters())
+
+    def test_too_large(self) -> None:
+        """An answer no frame can hold is refused, not sent."""
+        query = read_query('sessions.list', Fields({}), SETTINGS)
+
+        with patch.object(calculator, 'MAX_FRAME', calculator.ENVELOPE):
+            code, message = spell_answer(query, self.solves_directory)
+
+        self.assertEqual(code, 'too_large')
+        self.assertIn('bytes', message)
+
+
+class TestComputations(QueriesTestCase):
+    """What becomes of the computations, and of everything else."""
+
+    def test_out_of_the_way(self) -> None:
+        """A long question holds neither the others nor a solve."""
+        stuck = self.block()
+
+        async def scenario(daemon: Daemon) -> None:
+            async with self.client('term', 'session.') as term:
+                asked = asyncio.create_task(
+                    term.request('stats.get', **stuck),
+                )
+                await self.computing(daemon)
+
+                await cubed(term)
+                await term.wait_for('session.state', state='scrambled')
+                await term.request('stats.get')
+                self.assertFalse(asked.done())
+
+                # Someone writes, at last
+                (self.solves_directory / '3x3x3-stuck.json').write_text(
+                    '[]', 'utf-8',
+                )
+                self.assertEqual((await asked)['total'], 0)
+
+        self.serve(scenario)
+
+    def test_client_gone(self) -> None:
+        """Nobody computes for a client that left."""
+        stuck = self.block()
+
+        async def scenario(daemon: Daemon) -> None:
+            hurried = self.client('hurried')
+            await hurried.open()
+            waiting = [
+                asyncio.create_task(hurried.request('stats.get', **stuck))
+                for _ in range(calculator.SIMULTANEOUS + 2)
+            ]
+            pids = await self.computing(daemon, calculator.SIMULTANEOUS)
+            await hurried.close()
+            for request in waiting:
+                with self.assertRaises(DaemonGoneError):
+                    await request
+            for pid in pids:
+                await self.gone(pid)
+
+            async with self.client() as term:
+                await term.request('stats.get')
+            self.assertEqual(daemon.calculator.calculations, set())
+
+        self.serve(scenario)
+
+    def test_computation_killed(self) -> None:
+        """A computation that dies is an error, not a silence."""
+        stuck = self.block()
+
+        async def scenario(daemon: Daemon) -> None:
+            async with self.client() as term:
+                asked = asyncio.create_task(
+                    term.request('stats.get', **stuck),
+                )
+                os.kill((await self.computing(daemon))[0], signal.SIGKILL)
+                self.assertEqual(await self.refusal(asked), 'internal')
+                await term.request('stats.get')
+
+        with self.assertLogs('term_timer.daemon', 'ERROR'):
+            self.serve(scenario)
+
+    def test_computation_never_started(self) -> None:
+        """No process left for a question is an error, not a silence."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                with patch.object(
+                        calculator.Calculation, 'run',
+                        side_effect=OSError(24, 'Too many open files'),
+                ):
+                    asked = asyncio.create_task(term.request('stats.get'))
+                    async with asyncio.timeout(5):
+                        self.assertEqual(
+                            await self.refusal(asked), 'internal',
+                        )
+                await term.request('stats.get')
+
+        with self.assertLogs('term_timer.daemon', 'ERROR'):
+            self.serve(scenario)
+
+    def test_daemon_stopped(self) -> None:
+        """A daemon asked to stop does not wait for its computations."""
+        stuck = self.block()
+        pids: list[int] = []
+        asked: list[asyncio.Task[Any]] = []
+        started = time.monotonic()
+
+        async def scenario(daemon: Daemon) -> None:
+            term = self.client()
+            await term.open()
+            asked.extend(
+                asyncio.create_task(term.request('stats.get', **stuck))
+                for _ in range(calculator.SIMULTANEOUS + 1)
+            )
+            pids.extend(
+                await self.computing(daemon, calculator.SIMULTANEOUS),
+            )
+            daemon.ask_to_stop()
+            for request in asked:
+                with self.assertRaises((DaemonGoneError, ProtocolError)):
+                    await request
+
+        self.serve(scenario)
+        self.assertLess(time.monotonic() - started, 5)
+        for pid in pids:
+            self.assertFalse(Path(f'/proc/{ pid }').exists())
+
+    def test_order(self) -> None:
+        """Each answer goes with its question, whichever comes first."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as one, self.client() as other:
+                answers = await asyncio.gather(*(
+                    term.request(
+                        'stats.get', sessions=[name],
+                    )
+                    for name in ('default', 'soir') * 5
+                    for term in (one, other)
+                ))
+                self.assertEqual(
+                    [answer['total'] for answer in answers],
+                    [5, 5, 2, 2] * 5,
+                )
+
+        self.serve(scenario)

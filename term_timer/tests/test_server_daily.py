@@ -2,7 +2,6 @@
 import json
 import tempfile
 import unittest
-from argparse import Namespace
 from datetime import date
 from http import HTTPStatus
 from io import BytesIO
@@ -17,7 +16,7 @@ from bottle import TEMPLATE_PATH
 from bottle import Bottle
 
 from term_timer.constants import TEMPLATES_DIRECTORY
-from term_timer.scripts.commands import daily as daily_mod
+from term_timer.daemon.options import daily_scramble
 from term_timer.server.activity import DailyActivityCalendar
 from term_timer.server.app import Server
 from term_timer.server.views import ScrambleDetailView
@@ -25,6 +24,7 @@ from term_timer.server.views.base import View
 from term_timer.server.views.daily import DailyListView
 from term_timer.server.views.daily import DailyLocation
 from term_timer.server.views.solves import SolveLocation
+from term_timer.tests.writing import write_in_process
 
 if TYPE_CHECKING:
     from term_timer.server.annotations import ActivityCell
@@ -145,6 +145,7 @@ class DailyServerTestCase(unittest.TestCase):
         for patcher in patchers:
             patcher.start()
             self.addCleanup(patcher.stop)
+        write_in_process(self, self.solves_directory)
 
         self.write_day(DAY, [
             {'date': 1790330000, 'time': 31 * SECOND, 'scramble': SCRAMBLE},
@@ -280,7 +281,8 @@ class TestDailyAttempt(DailyServerTestCase):
     def test_comment_saved_in_daily_file(self) -> None:
         """A comment lands in the daily file, never in a regular one."""
         status, headers, _body = self.client.post(
-            f'/daily/3/{ DAY }/1/comment/', {'comment': ' cold start '},
+            f'/daily/3/{ DAY }/1/comment/',
+            {'date': '1790330000', 'comment': ' cold start '},
         )
 
         self.assertEqual(status, HTTPStatus.SEE_OTHER)
@@ -295,7 +297,8 @@ class TestDailyAttempt(DailyServerTestCase):
     def test_flag_saved_in_daily_file(self) -> None:
         """A flag lands in the daily file."""
         status, headers, _body = self.client.post(
-            f'/daily/3/{ DAY }/3/flag/', {'flag': 'DNF'},
+            f'/daily/3/{ DAY }/3/flag/',
+            {'date': '1790330200', 'flag': 'DNF'},
         )
 
         self.assertEqual(status, HTTPStatus.SEE_OTHER)
@@ -307,7 +310,7 @@ class TestDailyAttempt(DailyServerTestCase):
     def test_delete_from_daily_file(self) -> None:
         """A deletion removes the attempt and returns to its day."""
         status, headers, _body = self.client.post(
-            f'/daily/3/{ DAY }/1/delete/',
+            f'/daily/3/{ DAY }/1/delete/', {'date': '1790330000'},
         )
 
         self.assertEqual(status, HTTPStatus.SEE_OTHER)
@@ -689,24 +692,11 @@ class TestDailyScrambleParity(unittest.TestCase):
 
     def test_parity_with_daily_command(self) -> None:
         """/scramble/3/<date>/1/ regenerates the scramble daily races."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-
         for day in ('2026-09-25', '2026-01-01', '2024-02-29'):
-            with (
-                    self.subTest(day=day),
-                    patch.object(
-                        daily_mod, 'DAILY_DIRECTORY', Path(tmp.name),
-                    ),
-                    patch.object(
-                        daily_mod, 'build_race_timer', return_value=None,
-                    ) as build,
-            ):
-                daily_mod.build_daily_timer(Namespace(cube=3), day)
-
+            with self.subTest(day=day):
                 self.assertEqual(
                     str(ScrambleDetailView(3, day, 1).get_scramble()),
-                    build.call_args.kwargs['scramble'],
+                    daily_scramble(3, day),
                 )
 
 

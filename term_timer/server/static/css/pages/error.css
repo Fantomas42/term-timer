@@ -1,7 +1,8 @@
 /* The error pages: a giant status whose digits are scrambled and solve
    themselves on hover, the message and the ways out; the 404 shows the
    lost address as a scrambled cube, the 500 its traceback in debug
-   mode, the frames of term-timer put forward. */
+   mode, the frames of term-timer put forward, a refused change what was
+   not written. */
 
 @layer pages {
   .error {
@@ -113,6 +114,13 @@
   .error-ways {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: var(--space-2);
+    margin: var(--space-5) 0;
+  }
+
+  .error-back {
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
     margin: var(--space-5) 0;
   }

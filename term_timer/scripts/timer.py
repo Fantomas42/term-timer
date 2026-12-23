@@ -9,14 +9,11 @@ from term_timer.banner import show_banner
 from term_timer.config import ASYNCIO_DEBUG
 from term_timer.config import DEBUG
 from term_timer.config import DISPLAY_BANNER
-from term_timer.importers import Importer
 from term_timer.interface.terminal import Terminal
 from term_timer.logger import LOGGING_PATH
 from term_timer.logger import configure_logging
 from term_timer.panic import install_panic
-from term_timer.publisher import PUBLISHER
 from term_timer.scripts.commands.daily import daily
-from term_timer.scripts.commands.doctor import doctor
 from term_timer.scripts.commands.driller import driller
 from term_timer.scripts.commands.ghost import ghost
 from term_timer.scripts.commands.manage import manage
@@ -47,15 +44,6 @@ BANNER_MODES = {
     'scramble': 'Scrambles',
 }
 
-# Commands running a session, hence the only ones publishing anything.
-# The stream is bound for the whole life of the process, as the session
-# identifier of the protocol says it is: it starts before the first
-# state transition and outlives the cube, a session solved without one
-# publishing its states just the same.
-PUBLISHED_COMMANDS = frozenset(
-    {'solve', 'ghost', 'daily', 'train', 'drill', 'routine'},
-)
-
 
 def main() -> int:
     """
@@ -81,23 +69,13 @@ def main() -> int:
     ):
         show_banner(BANNER_MODES[command])
 
-    if command in PUBLISHED_COMMANDS:
-        PUBLISHER.start(f'term-timer { command }')
-
-    reason = 'closed'
     try:
         return run_command(command, options)
     except KeyboardInterrupt:
-        reason = 'interrupted'
         return 0
-    except Exception:
-        reason = 'crashed'
-        raise
-    finally:
-        PUBLISHER.stop(reason)
 
 
-def run_command(  # noqa: C901, PLR0911, PLR0912
+def run_command(  # noqa: C901, PLR0911
         command: str, options: Namespace,
 ) -> int:
     """
@@ -137,15 +115,15 @@ def run_command(  # noqa: C901, PLR0911, PLR0912
 
         asyncio.run(run_config_edit(), debug=ASYNCIO_DEBUG)
         return 0
-    if command == 'import':
-        return Importer().import_file(options.source)
+    if command == 'daemon':
+        from term_timer.scripts.commands.daemon import daemon  # noqa: PLC0415
+
+        return daemon(options)
     if command == 'serve':
         from term_timer.server.app import Server  # noqa: PLC0415
 
         Server().run_server(options.host, options.port, debug=DEBUG)
         return 0
-    if command == 'doctor':
-        return doctor(options)
-    if command in {'edit', 'delete', 'index', 'merge', 'scramble'}:
+    if command in {'edit', 'delete', 'import', 'merge', 'scramble'}:
         return manage(command, options)
-    return tools(command, options)
+    return asyncio.run(tools(command, options), debug=ASYNCIO_DEBUG)

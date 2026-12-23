@@ -1,0 +1,431 @@
+"""The screen of a solving session: it draws, and decides of nothing."""
+import logging
+import time
+from argparse import Namespace
+from collections import deque
+from contextlib import ExitStack
+from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
+
+from cubing_algs.algorithm import Algorithm
+from cubing_algs.move import Move
+from cubing_algs.parsing import parse_moves
+from cubing_algs.vcube import VCube
+
+from term_timer.constants import DNF
+from term_timer.formatter import format_alg_moves
+from term_timer.formatter import format_time
+from term_timer.interface.commands import CommandPrompt
+from term_timer.interface.console import Console
+from term_timer.interface.cube import Orienter
+from term_timer.interface.inspection import Inspecter
+from term_timer.interface.report import SolveReporter
+from term_timer.interface.scrambler import Scrambler
+from term_timer.interface.series import SeriesReporter
+from term_timer.interface.sounds import SOUND_PLAYER
+from term_timer.interface.stopwatch import StopWatch
+from term_timer.interface.terminal import Terminal
+from term_timer.logger import spawn
+from term_timer.methods import get_method_analyser
+from term_timer.stats import TARGET_ALWAYS
+
+if TYPE_CHECKING:
+    import asyncio
+
+    from term_timer.bluetooth.interface import BluetoothInterface
+    from term_timer.solve import Solve
+
+logger = logging.getLogger(__name__)
+
+# Commands of the prompt, by the verdict the daemon takes. The ones
+# ending the session go with the verdict they add an end to.
+PROMPTED: Final = (
+    ('dnf', ('dnf',)),
+    ('plus_two', ('plus_two',)),
+    ('retry', ('retry',)),
+    ('discard', ('discard', 'quit')),
+    ('save', ('save_quit', 'save')),
+)
+
+
+class SolveScreen(
+        Terminal,
+        Console,
+        Orienter,
+        StopWatch,
+        Inspecter,
+        Scrambler,
+        SeriesReporter,
+        CommandPrompt,
+        SolveReporter,
+):
+    """
+    What a solver sees and hears of a session.
+
+    The states come from the daemon: the displays running by themselves,
+    the inspection and the stopwatch, are started and stopped from here.
+    """
+
+    def __init__(self, options: Namespace) -> None:
+        """
+        Prepare the screen.
+
+        Args:
+            options: The command line, for what it shows.
+
+        """
+        super().__init__()
+
+        self.free_play = options.free_play
+        self.show_cube = options.show_cube
+        self.show_reconstruction = options.show_reconstruction
+        self.show_highlights = options.show_highlights
+        self.show_doctor = options.show_doctor
+        self.show_time_graph = options.show_time_graph
+        self.show_tps_graph = options.show_tps_graph
+        self.show_fluency_graph = options.show_fluency_graph
+        self.show_recognition_graph = options.show_recognition_graph
+        self.show_steps = options.show_steps
+        self.method = options.method
+        self.orientation_faces = options.orientation
+        self.metronome = options.metronome
+        self.countdown = options.countdown
+
+        # Set for the attempts made on a cube, for the prompts to name
+        # the gestures
+        self.bluetooth_interface: BluetoothInterface | None = None
+        # Steps done, waiting for the next frame
+        self.steps: deque[dict[str, Any]] = deque()
+        self.applied = ''
+        self.display: asyncio.Task[None] | None = None
+        self.cursor = ExitStack()
+        self.cursor_hidden = False
+
+    # What runs by itself
+
+    def hide_cursor(self) -> None:
+        """Hide the cursor until the display changes."""
+        if not self.cursor_hidden:
+            self.cursor_hidden = True
+            self.cursor.enter_context(self.hidden_cursor())
+
+    async def still(self) -> None:
+        """Stop what runs by itself, and wait for its last words."""
+        self.cursor_hidden = False
+        self.cursor.close()
+
+        display, self.display = self.display, None
+        if display is not None:
+            self.inspection_completed_event.set()
+            self.solve_completed_event.set()
+            await display
+
+    async def wipe(self) -> None:
+        """Stop what runs by itself, and clear the current line."""
+        await self.still()
+        self.clear_line(full=True)
+
+    def start_inspection(self, seconds: float) -> None:
+        """
+        Run the countdown.
+
+        Args:
+            seconds: What is left of it.
+
+        """
+        self.countdown = seconds  # type: ignore[assignment]
+        self.inspection_completed_event.clear()
+        self.display = spawn(self.inspection(), 'inspection')
+
+    def start_stopwatch(self, clock: int) -> None:
+        """
+        Run the stopwatch.
+
+        Args:
+            clock: Date of the start.
+
+        """
+        self.steps.clear()
+        self.start_time = self.end_time = clock
+        self.solve_completed_event.clear()
+        self.display = spawn(self.stopwatch(), 'stopwatch')
+
+    async def stop_stopwatch(self, clock: int) -> None:
+        """
+        Stop the stopwatch, its last steps being printed.
+
+        Args:
+            clock: Date of the stop.
+
+        """
+        self.end_time = clock
+        await self.still()
+
+    def init_step_tracking(self) -> None:
+        """Give the steps the width of the longest one."""
+        self.previous_style = ''
+        self.step_width = 0
+
+        if self.show_steps:
+            analyser = get_method_analyser(self.method)
+            self.step_width = max(
+                (
+                    len(label or name)
+                    for group in analyser.step_groups
+                    for name, label in group
+                ),
+                default=max(map(len, analyser.step_list), default=0),
+            )
+
+    def check_and_print_steps(
+            self,
+            elapsed_time: int,  # noqa: ARG002
+            style: str,
+            *,
+            final: bool = False,
+    ) -> None:
+        """
+        Print the steps the daemon saw done since the last frame.
+
+        Args:
+            elapsed_time: Time of the frame.
+            style: Style of that time.
+            final: Whether the time is stopped.
+
+        """
+        while self.steps:
+            step = self.steps.popleft()
+            self.print_step(
+                style,
+                step['time'],
+                step['name'],
+                delta_time=(
+                    step['delta'] if final or step['index'] else None
+                ),
+                htm=step['htm'],
+                # Several steps may be left: one verdict is enough
+                last=final and not (step['ghost'] and self.steps),
+                ghost_split=step['ghost'],
+            )
+            self.previous_style = ''
+
+    # The scramble
+
+    def scramble_line(self, data: dict[str, Any]) -> None:
+        """
+        Show a scramble, and how to go on.
+
+        Args:
+            data: The scramble, as told by the daemon.
+
+        """
+        self.scramble = parse_moves(data['scramble'])
+        self.scramble_oriented = parse_moves(data['oriented'])
+        self.counter = data['index']
+        self.applied = ''
+        self.misoriented_signaled = False
+        self.reset_scramble_frame()
+
+        self.start_line(
+            VCube(data['facelets'], size=data['cube_size'], check=False),
+        )
+
+        if self.bluetooth_interface is not None:
+            # The line is drawn again at every move
+            self.hide_cursor()
+
+    def progress_line(self, data: dict[str, Any]) -> None:
+        """
+        Show the scramble being applied.
+
+        Args:
+            data: The progress, as told by the daemon.
+
+        """
+        status = data['status']
+        complete = status == 'complete'
+        correcting = len(data['applied']) < len(self.applied)
+        self.applied = data['applied']
+
+        if complete:
+            SOUND_PLAYER.solve_scrambled()
+            out = (
+                '[result]Cube scrambled and ready to be solved ![/result] '
+                '[consign]Start solving to launch the timer.[/consign]'
+            )
+        else:
+            out = self.color_applied(parse_moves(self.applied))
+
+        if status == 'on_track':
+            self.misoriented_signaled = False
+        elif status == 'wrong_face' and not correcting:
+            SOUND_PLAYER.cube_move_missed()
+        elif status == 'wrong_direction' and not self.misoriented_signaled:
+            self.misoriented_signaled = True
+            SOUND_PLAYER.cube_move_misoriented()
+
+        self.print_scramble_frame(out, is_complete=complete)
+
+    def color_applied(self, applied: Algorithm) -> str:
+        """
+        Color the moves applied, from what the scramble expects.
+
+        Args:
+            applied: The moves, in the frame of the solver.
+
+        Returns:
+            The moves with their markup, after the orientation.
+
+        """
+        parts = []
+        if self.cube_orientation_moves:
+            parts.append(format_alg_moves(str(self.cube_orientation_moves)))
+
+        matching = True
+        for index, move in enumerate(applied):
+            expected = (
+                self.scramble_oriented[index]
+                if index < len(self.scramble_oriented) else Move('.')
+            )
+            style = 'moves' if index + 1 == len(applied) else 'move'
+            if not matching:
+                style = 'warning'
+            elif move != expected:
+                matching = False
+                style = 'caution' if expected[0] == move[0] else 'warning'
+            parts.append(f'[{ style }]{ move }[/{ style }]')
+
+        return ' '.join(parts)
+
+    # The result
+
+    def result_line(
+            self,
+            solve: 'Solve',
+            stats: dict[str, Any],
+            records: list[dict[str, Any]],
+    ) -> None:
+        """
+        Show what an attempt is worth.
+
+        Args:
+            solve: The attempt.
+            stats: The averages, this attempt included.
+            records: The records it broke.
+
+        """
+        failed = solve.flag == DNF
+        if failed:
+            SOUND_PLAYER.solve_failed()
+        else:
+            SOUND_PLAYER.solve_success()
+
+        duration = (
+            f'[duration]Duration #{ self.counter }:[/duration] '
+            f'[time]{ format_time(solve.time) }[/time] '
+        )
+        if solve.advanced and failed:
+            self.console.print(f'{ duration }[dnf]DNF[/dnf]')
+            return
+
+        if solve.advanced:
+            self.show_analysis(solve)
+
+        delta = stats['delta']
+        self.console.print(
+            duration + (
+                '' if delta is None else self.series_line(delta, [
+                    (row['kind'], row['size'], row['value'])
+                    for row in stats['series']
+                ])
+            ),
+        )
+        for record in records:
+            self.print_record(
+                record['kind'], record['value'], record['previous'],
+            )
+
+        rows = [
+            (
+                row['size'],
+                -1 if row['best'] is None else row['best'],
+                -1 if row['worst'] is None else row['worst'],
+                TARGET_ALWAYS if row['target'] == 'any'
+                else -1 if row['target'] is None
+                else row['target'],
+            )
+            for row in stats['projections']
+        ]
+        if rows:
+            self.print_projections(rows)
+
+    def show_analysis(self, solve: 'Solve') -> None:
+        """
+        Show the analysis, a failure of it costing nothing else.
+
+        Args:
+            solve: The attempt.
+
+        """
+        started = time.monotonic()
+        try:
+            self.analysis_line(solve)
+        except Exception:
+            # The time is saved, and its decision is waited for: this is
+            # no reason to leave
+            logger.exception('The solve %s cannot be analysed', solve.date)
+            self.console.print(
+                'This solve cannot be analysed, see the log.',
+                style='warning',
+            )
+        logger.debug('Analysed in %.3fs', time.monotonic() - started)
+
+    def settle_line(self, verdicts: list[str]) -> None:
+        """
+        Ask what to do of the attempt.
+
+        Args:
+            verdicts: What the daemon takes for an answer.
+
+        """
+        self.commands_line(
+            ' Saving ',
+            'Press any key to save and continue',
+            [
+                command for verdict, commands in PROMPTED
+                if verdict in verdicts
+                for command in commands
+            ],
+        )
+
+    def help_lines(self) -> None:
+        """Unfold the commands of the prompt, and ask again."""
+        title, lead, tokens = self.save_commands
+        self.commands_help(tokens)
+        self.commands_line(title, lead, tokens)
+
+    def say(self, message: str, style: str = 'warning') -> None:
+        """
+        Say something about the session.
+
+        Args:
+            message: What happens.
+            style: Style of the message.
+
+        """
+        self.console.print(message, style=style)
+
+    def verdict_line(self, message: str, style: str = 'warning') -> None:
+        """
+        Say what became of the attempt.
+
+        Args:
+            message: What was decided.
+            style: Style of the message.
+
+        """
+        self.console.print(
+            f'[duration]Duration #{ self.counter }:[/duration] '
+            f'[{ style }]{ message }[/{ style }]',
+        )

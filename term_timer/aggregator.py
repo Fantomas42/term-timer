@@ -11,6 +11,7 @@ from cubing_algs.cases import get_case
 
 from term_timer.annotations import CaseStats
 from term_timer.annotations import CaseStatsAccumulator
+from term_timer.annotations import CfopReport
 from term_timer.annotations import DoctorAnalysis
 from term_timer.annotations import DoctorReport
 from term_timer.annotations import MethodAnalysis
@@ -21,6 +22,7 @@ from term_timer.doctor import aggregate_solve_diagnostics
 from term_timer.doctor import generate_solve_diagnostics
 from term_timer.methods import get_method_analyser
 from term_timer.solve import Solve
+from term_timer.stats import SolveStatistics
 from term_timer.stats import StatisticsTools
 
 if TYPE_CHECKING:
@@ -28,6 +30,9 @@ if TYPE_CHECKING:
     from term_timer.methods.base import Analyser
 
 logger = logging.getLogger(__name__)
+
+# Processes sharing an analysis: the daemon takes less of them
+PROCESSES = max(1, cpu_count() - 1)
 
 
 def analyse_solve_worker(solve: Solve, method_name: str) -> SolveAnalysis:
@@ -126,8 +131,7 @@ class SolvesMethodAggregator:
         if len(self.stack) < MULTIPROCESSING_MIN_SOLVES:
             analyses = [worker_func(solve) for solve in self.stack]
         else:
-            num_processes = max(1, cpu_count() - 1)
-            with Pool(processes=num_processes) as pool:
+            with Pool(processes=PROCESSES) as pool:
                 analyses = pool.map(worker_func, self.stack)
 
         if self.full:
@@ -217,6 +221,40 @@ class SolvesMethodAggregator:
             'stack': stack,
         }
 
+    def report(self) -> CfopReport:
+        """
+        Spell the statistics of the cases, for whoever draws them.
+
+        Returns:
+            One row per case of each step, an average the case was not
+            met enough for being None.
+
+        """
+        return {
+            'analysed': self.results['total'],
+            'mean': self.results['mean'],
+            'cases': {
+                step: [
+                    {
+                        'case': name,
+                        'count': stats['count'],
+                        'frequency': stats['frequency'],
+                        'probability': stats['case'].probability,
+                        'recognition': stats['recognition'],
+                        'execution': stats['execution'],
+                        'time': stats['time'],
+                        'ao5': SolveStatistics.known(stats['ao5']),
+                        'ao12': SolveStatistics.known(stats['ao12']),
+                        'qtm': stats['qtm'],
+                        'tps': stats['tps'],
+                        'etps': stats['etps'],
+                    }
+                    for name, stats in cases.items()
+                ]
+                for step, cases in self.results['cases'].items()
+            },
+        }
+
 
 class SolvesDoctorAggregator:
     """Aggregates doctor diagnostics across solves using multiprocessing."""
@@ -244,8 +282,7 @@ class SolvesDoctorAggregator:
         if len(self.stack) < MULTIPROCESSING_MIN_SOLVES:
             return [worker_func(solve) for solve in self.stack]
 
-        num_processes = max(1, cpu_count() - 1)
-        with Pool(processes=num_processes) as pool:
+        with Pool(processes=PROCESSES) as pool:
             return pool.map(worker_func, self.stack)
 
     def aggregate(self) -> DoctorReport:

@@ -1,15 +1,18 @@
 """Trainer command."""
 from argparse import Namespace
-from random import Random
 
 from term_timer.bluetooth.replay import load_trainer_replay
-from term_timer.exceptions import SESSION_ERRORS
-from term_timer.exceptions import EmptyCasePoolError
+from term_timer.client.consultation import Consultation
+from term_timer.client.consultation import ConsultationError
+from term_timer.client.request import cases_request
+from term_timer.client.request import training_request
+from term_timer.client.train import TrainClient
+from term_timer.engine.training import METHOD
 from term_timer.exceptions import ReplayError
+from term_timer.in_out import trainings_from_data
 from term_timer.interface.console import console
-from term_timer.scripts.commands.session import solve_session
-from term_timer.stats import TrainerStatistics
-from term_timer.trainer import Trainer
+from term_timer.interface.training import CaseListing
+from term_timer.protocol.frames import ErrorCode
 
 # The replay derives its execution from the reference solution of the
 # case, and those steps are scrambled without one: nothing to play.
@@ -36,9 +39,38 @@ def incompatible_options(options: Namespace) -> str:
     return ''
 
 
-async def trainer(options: Namespace) -> int:  # noqa: PLR0911
+async def list_cases(options: Namespace) -> int:
     """
-    Generate training case.
+    List the cases a session would go through, with how they stand.
+
+    Returns:
+        Exit code (0 for success, even when no case matches).
+
+    """
+    try:
+        async with Consultation('term-timer train') as daemon:
+            found = await daemon.ask(
+                'trainings.list', **cases_request(options),
+            )
+    except ConsultationError as error:
+        if error.code == ErrorCode.NOT_FOUND:
+            console.print(str(error), style='warning')
+            return 0
+        console.print('😱', str(error), style='warning')
+        return 1
+
+    CaseListing(
+        options.step,
+        found['cases'],
+        trainings_from_data(METHOD, options.step, found['trainings']),
+    ).print_cases()
+
+    return 0
+
+
+async def trainer(options: Namespace) -> int:
+    """
+    Train the cases of a step.
 
     Returns:
         Exit code (0 for success).
@@ -49,81 +81,15 @@ async def trainer(options: Namespace) -> int:  # noqa: PLR0911
         console.print('😱', incompatible, style='warning')
         return 1
 
-    rng = Random(options.seed) if options.seed else Random()  # noqa: S311
-
     try:
         replay = load_trainer_replay(options.replay)
     except ReplayError as error:
         console.print('😱', str(error), style='warning')
         return 1
 
-    try:
-        instance = Trainer(
-            step=options.step,
-            case_codes=options.case_codes,
-            oldest=options.oldest,
-            slowest=options.slowest,
-            random=options.random,
-            filters=options.filters,
-            states=options.states,
-            new_cases_limit=options.new_cases,
-            free_play=options.free_play,
-            orientation=options.orientation,
-            show_solution=options.show_solution,
-            show_breakdown=options.show_breakdown,
-            show_cube=options.show_cube,
-            metronome=options.metronome,
-            rng=rng,
-        )
-    except EmptyCasePoolError as error:
-        if options.list_cases:
-            console.print(str(error), style='warning')
-            return 0
-        console.print('😱', str(error), style='warning')
-        return 1
-    except SESSION_ERRORS as error:
-        console.print('😱', str(error), style='warning')
-        return 1
-
     if options.list_cases:
-        instance.list_cases()
-        return 0
+        return await list_cases(options)
 
-    if replay is not None:
-        instance.bluetooth_replay = replay
-
-    instance.trainer_line()
-
-    return await run_trainings(instance, options)
-
-
-async def run_trainings(instance: Trainer, options: Namespace) -> int:
-    """
-    Run the training loop, then report on the session.
-
-    Args:
-        instance: The trainer to run.
-        options: The parsed command options.
-
-    Returns:
-        Exit code (0 for success).
-
-    """
-    async with solve_session(instance, options) as outcome:
-        while 42:
-            done = await instance.start()
-
-            if done:
-                outcome.attempts += 1
-
-                if options.trainings and outcome.attempts >= options.trainings:
-                    break
-            else:
-                break
-        if len(instance.session_data) >= 2:
-            TrainerStatistics(
-                instance.session_data,
-                instance.trainings.cases,
-            ).print_summary()
-
-    return outcome.code
+    return await TrainClient(
+        options, training_request(options), replay,
+    ).run()

@@ -1,96 +1,369 @@
-"""Tools command."""
+"""Commands showing what the daemon knows of the solves."""
+import asyncio
 from argparse import Namespace
+from collections.abc import Awaitable
+from collections.abc import Callable
+from typing import Any
+from typing import Final
+from typing import cast
 
-from term_timer.aggregator import SolvesMethodAggregator
-from term_timer.annotations import ListingFilters
-from term_timer.in_out import load_all_solves
+from term_timer.analysis import learn_analysis
+from term_timer.annotations import CfopReport
+from term_timer.annotations import DoctorReport
+from term_timer.annotations import GraphReport
+from term_timer.annotations import ListingReport
+from term_timer.annotations import SummaryReport
+from term_timer.client.consultation import Consultation
+from term_timer.client.consultation import ConsultationError
+from term_timer.config import CUBE_ORIENTATION
+from term_timer.config import STATS_DISTRIBUTION
+from term_timer.config import STATS_GRAPH_SERIES
+from term_timer.config import STATS_SESSION_SERIES
+from term_timer.config import STATS_TRIM
+from term_timer.constants import GRAPH_CONSOLE_LIMIT
+from term_timer.constants import SECOND
 from term_timer.interface.console import console
+from term_timer.interface.doctor import DoctorReporter
+from term_timer.interface.stats import StatisticsPrinter
+from term_timer.interface.stats import cube_name
 from term_timer.interface.terminal import Terminal
-from term_timer.stats import SolveStatisticsReporter
+from term_timer.solve import Solve
+from term_timer.stats import StatisticsTools
 
 
-def tools(command: str, options: Namespace) -> int:
+def nanoseconds(seconds: float | None) -> int | None:
     """
-    Execute tool commands.
+    Convert a time of the command line.
 
     Returns:
-        Exit code (0 for success, 1 if no saved solves).
+        The time in nanoseconds, None when it is not given.
 
     """
-    cube = options.cube
+    return None if seconds is None else int(seconds * SECOND)
 
-    stack = load_all_solves(
-        cube,
-        options.include_sessions,
-        options.exclude_sessions,
-        options.devices,
+
+def selection(options: Namespace) -> dict[str, Any]:
+    """
+    Tell which solves the command is about.
+
+    Returns:
+        The arguments every question has in common.
+
+    """
+    return {
+        'cube_size': options.cube,
+        'sessions': options.include_sessions,
+        'excluded': options.exclude_sessions,
+        'devices': options.devices,
+    }
+
+
+def spell_series(series: list[tuple[str, int]]) -> list[str]:
+    """
+    Name averages.
+
+    Returns:
+        Their names, such as ``ao5``.
+
+    """
+    return [f'{ kind }{ size }' for kind, size in series]
+
+
+def nothing_saved(cube: int) -> int:
+    """
+    Say that no solve is concerned.
+
+    Returns:
+        The exit code.
+
+    """
+    console.print(
+        f'🤔 No saved solves yet for { cube_name(cube) }'
+        ' matching requirements.',
+        style='warning',
     )
 
-    session_stats = SolveStatisticsReporter(
-        cube,
-        stack,
+    return 1
+
+
+async def show_list(daemon: Consultation, options: Namespace) -> int:
+    """
+    List solves.
+
+    Returns:
+        The exit code.
+
+    """
+    report = await daemon.ask(
+        'solves.find',
+        **selection(options),
+        limit=options.count,
+        sort=options.sort,
+        filters={
+            'with_comments': options.with_comments,
+            'without_comments': options.without_comments,
+            'connected': options.connected,
+            'unconnected': options.unconnected,
+            'dnf': options.dnf,
+            'plus_two': options.plus_two,
+            'no_penalty': options.no_penalty,
+            'search_comment': options.search_comment or '',
+            'search_scramble': options.search_scramble or '',
+            'min_time': nanoseconds(options.min_time),
+            'max_time': nanoseconds(options.max_time),
+        },
+    )
+    if not report['total']:
+        return nothing_saved(options.cube)
+
+    StatisticsPrinter.listing(cast('ListingReport', report))
+
+    return 0
+
+
+async def show_stats(daemon: Consultation, options: Namespace) -> int:
+    """
+    Show the statistics of solves.
+
+    Returns:
+        The exit code.
+
+    """
+    report = await daemon.ask(
+        'stats.get',
+        **selection(options),
+        trim=StatisticsTools.normalize_trim(STATS_TRIM),
+        distribution=STATS_DISTRIBUTION,
+        series=spell_series(STATS_SESSION_SERIES),
+    )
+    if not report['total']:
+        return nothing_saved(options.cube)
+
+    StatisticsPrinter.summary(
+        cast('SummaryReport', report), 'Global ', show_title=True,
     )
 
-    if not session_stats.stack:
+    return 0
+
+
+async def show_graph(daemon: Consultation, options: Namespace) -> int:
+    """
+    Draw the trends of solves.
+
+    Returns:
+        The exit code.
+
+    """
+    report = await daemon.ask(
+        'graph.get',
+        **selection(options),
+        trim=StatisticsTools.normalize_trim(STATS_TRIM),
+        series=spell_series(STATS_GRAPH_SERIES[:GRAPH_CONSOLE_LIMIT]),
+    )
+    if not report['total']:
+        return nothing_saved(options.cube)
+
+    StatisticsPrinter.graph(cast('GraphReport', report))
+
+    return 0
+
+
+async def show_cfop(daemon: Consultation, options: Namespace) -> int:
+    """
+    Show the last layer cases met.
+
+    Returns:
+        The exit code.
+
+    """
+    console.print('Aggregating cases...', end='')
+    try:
+        report = await daemon.ask(
+            'cfop.get',
+            **selection(options),
+            orientation=CUBE_ORIENTATION,
+            trim=StatisticsTools.normalize_trim(STATS_TRIM),
+        )
+    finally:
+        Terminal.clear_line(full=False)
+
+    if not report['total']:
+        return nothing_saved(options.cube)
+
+    StatisticsPrinter.cfop(
+        cast('CfopReport', report),
+        oll_only=options.oll,
+        pll_only=options.pll,
+        sorting=options.sort,
+        ordering=options.order,
+    )
+
+    return 0
+
+
+async def show_detail(daemon: Consultation, options: Namespace) -> int:
+    """
+    Show solves, analysed.
+
+    Returns:
+        The exit code.
+
+    """
+    answers = await asyncio.gather(*(
+        daemon.ask(
+            'solves.get',
+            **selection(options),
+            id=solve_id,
+            method=options.method,
+            orientation=options.orientation,
+            disable_rotations=options.disable_rotations,
+        )
+        for solve_id in options.solves
+    ))
+
+    for solve_id, answer in zip(options.solves, answers, strict=True):
+        if not answer['total']:
+            return nothing_saved(options.cube)
+
+        if answer['solve'] is None:
+            console.print(f'Invalid solve #{ solve_id }', style='warning')
+            continue
+
+        solve = Solve(
+            **answer['solve'],
+            session=answer['session'],
+            cube_size=options.cube,
+            solve_id=answer['id'],
+        )
+        if answer['analysis'] is not None:
+            learn_analysis(solve, answer['analysis'])
+
+        StatisticsPrinter.detail(
+            solve,
+            show_highlights=options.show_highlights,
+            show_doctor=options.show_doctor,
+            show_cube=options.show_cube,
+            show_reconstruction=options.show_reconstruction,
+            show_tps_graph=options.show_tps_graph,
+            show_time_graph=options.show_time_graph,
+            show_fluency_graph=options.show_fluency_graph,
+            show_recognition_graph=options.show_recognition_graph,
+        )
+
+    return 0
+
+
+def learn_report(report: dict[str, Any]) -> DoctorReport:
+    """
+    Read a doctor report, whose ranges travelled as lists.
+
+    Returns:
+        The report, as the doctor makes it.
+
+    """
+    for finding in report['findings']:
+        if isinstance(finding['expected_value'], list):
+            finding['expected_value'] = tuple(finding['expected_value'])
+
+    return cast('DoctorReport', report)
+
+
+async def show_doctor(daemon: Consultation, options: Namespace) -> int:
+    """
+    Diagnose the last solves, compared to the ones before if asked to.
+
+    Returns:
+        The exit code.
+
+    """
+    console.print('Diagnosing solves...', end='')
+    try:
+        answer = await daemon.ask(
+            'doctor.get',
+            **selection(options),
+            method=options.method,
+            orientation=CUBE_ORIENTATION,
+            window=options.count,
+            trend=options.trend,
+        )
+    finally:
+        Terminal.clear_line(full=False)
+
+    if answer['report'] is None:
         console.print(
-            f'🤔 No saved solves yet for { session_stats.cube_name }'
+            '🤔 No connected solves to diagnose'
             ' matching requirements.',
             style='warning',
         )
         return 1
 
-    if command == 'list':
-        filters = ListingFilters(
-            with_comments=options.with_comments,
-            without_comments=options.without_comments,
-            connected=options.connected,
-            unconnected=options.unconnected,
-            dnf=options.dnf,
-            plus_two=options.plus_two,
-            no_penalty=options.no_penalty,
-            search_comment=options.search_comment,
-            search_scramble=options.search_scramble,
-            min_time=options.min_time,
-            max_time=options.max_time,
-        )
-        session_stats.listing(options.count, options.sort, filters)
+    former = answer['previous']
+    previous = None if former is None else learn_report(former)
 
-    if command == 'stats':
-        session_stats.print_summary('Global ', show_title=True)
+    console.print(
+        DoctorReporter(learn_report(answer['report'])).report(previous),
+    )
 
-    if command == 'graph':
-        session_stats.graph()
-
-    if command == 'cfop':
-        console.print('Aggregating cases...', end='')
-
-        analyses = SolvesMethodAggregator('cfop', stack, full=False).results
-
-        Terminal.clear_line(full=False)
-
-        session_stats.cfop(
-            analyses,
-            oll_only=options.oll,
-            pll_only=options.pll,
-            sorting=options.sort,
-            ordering=options.order,
-        )
-
-    if command == 'detail':
-        for solve_id in options.solves:
-            session_stats.detail(
-                solve_id,
-                options.method,
-                options.orientation,
-                disable_rotations=options.disable_rotations,
-                show_highlights=options.show_highlights,
-                show_doctor=options.show_doctor,
-                show_cube=options.show_cube,
-                show_reconstruction=options.show_reconstruction,
-                show_tps_graph=options.show_tps_graph,
-                show_time_graph=options.show_time_graph,
-                show_fluency_graph=options.show_fluency_graph,
-                show_recognition_graph=options.show_recognition_graph,
+    if options.trend:
+        if previous is None:
+            console.print(
+                'No previous window to compare with.',
+                style='warning',
+            )
+        elif previous['total'] < options.count:
+            console.print(
+                f'Trend compared against { previous["total"] } '
+                'solves only.',
+                style='caution',
             )
 
     return 0
+
+
+async def show_index(
+        daemon: Consultation, options: Namespace,  # noqa: ARG001
+) -> int:
+    """
+    Show every session.
+
+    Returns:
+        The exit code.
+
+    """
+    answer = await daemon.ask('sessions.list')
+    StatisticsPrinter.index(answer['sessions'])
+
+    return 0
+
+
+CONSULTATIONS: Final[dict[
+    str, Callable[[Consultation, Namespace], Awaitable[int]],
+]] = {
+    'list': show_list,
+    'stats': show_stats,
+    'graph': show_graph,
+    'cfop': show_cfop,
+    'detail': show_detail,
+    'doctor': show_doctor,
+    'index': show_index,
+}
+
+
+async def tools(command: str, options: Namespace) -> int:
+    """
+    Ask the daemon what a command shows, and draw it.
+
+    Args:
+        command: Name of the command.
+        options: Its options.
+
+    Returns:
+        Exit code (0 for success, 1 if there is nothing to show).
+
+    """
+    try:
+        async with Consultation(f'term-timer { command }') as daemon:
+            return await CONSULTATIONS[command](daemon, options)
+    except ConsultationError as error:
+        console.print(f'😱 { error }', style='warning', markup=False)
+        return 1

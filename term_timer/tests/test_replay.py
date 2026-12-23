@@ -4,7 +4,7 @@ Tests for the Bluetooth replay interfaces.
 Covers the file loaders/validators, the move-timing helpers, the schedule
 event sequence, a full Timer.start() run driven end to end by a
 ReplayInterface, and the trainer flavour deriving its moves from the
-Trainer itself (no hardware anywhere).
+case trained (no hardware anywhere).
 """
 import asyncio
 import json
@@ -12,27 +12,21 @@ import os
 import sys
 import tempfile
 import unittest
-from collections.abc import AsyncIterator
-from collections.abc import Awaitable
-from collections.abc import Callable
-from contextlib import asynccontextmanager
+from argparse import Namespace
 from copy import deepcopy
-from itertools import pairwise
 from pathlib import Path
 from random import Random
 from typing import Any
 from typing import cast
-from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.parsing import parse_moves
-from cubing_algs.vcube import VCube
+from cubing_algs.transform.translate import translate_moves
 
 from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.replay import HUMAN_SCRAMBLE_PACE_MS
 from term_timer.bluetooth.replay import ReplayFileDict
 from term_timer.bluetooth.replay import ReplayInterface
-from term_timer.bluetooth.replay import ReplaySolveDict
 from term_timer.bluetooth.replay import TrainerReplayDict
 from term_timer.bluetooth.replay import TrainerReplayFileDict
 from term_timer.bluetooth.replay import TrainerReplayInterface
@@ -44,15 +38,15 @@ from term_timer.bluetooth.replay import parse_timed_moves
 from term_timer.bluetooth.replay import scramble_moves_reach_state
 from term_timer.bluetooth.replay import validate_replay
 from term_timer.bluetooth.replay import validate_trainer_replay
-from term_timer.constants import MS_TO_NS_FACTOR
+from term_timer.client.train import ReplayedCube
+from term_timer.daemon.cases import open_pool
+from term_timer.daemon.options import TrainingOptions
+from term_timer.engine.session import SessionOptions
+from term_timer.engine.training import TrainingEngine
 from term_timer.exceptions import ReplayError
+from term_timer.fsrs.storage import Trainings
 from term_timer.scrambler import trainer as trainer_scramble
-from term_timer.tests.test_bluetooth_interface import RecordingPublisher
-from term_timer.tests.test_trainer_bluetooth import SaveTrainingsPatchedTestCase
-from term_timer.tests.test_trainer_bluetooth import build_trainer
-from term_timer.tests.test_trainer_bluetooth import wait_until
-from term_timer.timer import Timer
-from term_timer.trainer import Trainer
+from term_timer.tests.doubles import wait_until
 
 EventQueue = asyncio.Queue[list[EventDict] | None]
 
@@ -316,109 +310,6 @@ class TestReplayMoveTiming(unittest.TestCase):
         )
 
 
-def build_replay_timer(replay: ReplayFileDict) -> Timer:
-    """
-    Build a Timer wired with a ReplayInterface and a solved BT cube.
-
-    Mirrors what bluetooth_connect() sets up, but without running the
-    schedule so the solve can be driven deterministically from the test.
-
-    Args:
-        replay: A validated replay payload.
-
-    Returns:
-        A Timer ready for a replay-driven start() run.
-
-    """
-    instance = Timer(
-        cube_size=3,
-        iterations=0,
-        easy_cross=False,
-        x_cross=False,
-        edges_oriented=False,
-        scramble='',
-        scrambles=[
-            parse_moves(solve['scramble'])
-            for solve in replay['solves']
-        ],
-        session='replay-test',
-        free_play=False,
-        show_cube=False,
-        show_highlights=False,
-        show_doctor=False,
-        show_reconstruction=False,
-        show_time_graph=False,
-        show_tps_graph=False,
-        show_fluency_graph=False,
-        show_recognition_graph=False,
-        show_steps=False,
-        countdown=0,
-        metronome=0,
-        orientation='UF',
-        method='raw',
-        stack=[],
-        rng=Random(42),  # noqa: S311
-    )
-
-    queue: EventQueue = asyncio.Queue()
-    instance.bluetooth_queue = queue
-    instance.bluetooth_replay = replay
-    instance.bluetooth_interface = ReplayInterface(queue, replay, instance)
-    instance.bluetooth_cube = VCube(size=3)
-    instance.facelets_received_event.set()
-    instance.hardware_received_event.set()
-
-    return instance
-
-
-async def getch_blocked(*_: object) -> str:
-    """
-    Getch stub that never answers, so gestures drive every transition.
-
-    Returns:
-        Never returns; blocks until the surrounding task is cancelled.
-
-    """
-    await asyncio.sleep(3600)
-    return ''
-
-
-def make_getch_save(char: str = '') -> Callable[..., Awaitable[str]]:
-    """
-    Build a getch stub that only answers the save prompt.
-
-    Every other prompt blocks so the replay events drive the transitions.
-
-    Args:
-        char: The key the save prompt answers with.
-
-    Returns:
-        A getch stub returning char at the save prompt, never otherwise.
-
-    """
-    async def getch(mode: str, *_: object) -> str:
-        if mode == 'save':
-            return char
-        await asyncio.sleep(3600)
-        return ''
-
-    return getch
-
-
-@asynccontextmanager
-async def replay_consumer_running(timer: Timer) -> AsyncIterator[None]:
-    """Run the BT event consumer for the duration of the block."""
-    queue = cast('EventQueue', timer.bluetooth_queue)
-    consumer = asyncio.create_task(timer.bluetooth_consumer())
-    timer.bluetooth_consumer_ref = consumer
-
-    try:
-        yield
-    finally:
-        await queue.put(None)
-        await consumer
-
-
 class StateStub:
     """Minimal timer state surface, driven by hand instead of a real Timer."""
 
@@ -591,314 +482,6 @@ class TestReplayScheduleEvents(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(names.count('move'), 18)
 
 
-class TestReplayPublication(unittest.IsolatedAsyncioTestCase):
-    """A replay feeds the stream exactly as a cube does."""
-
-    drain = staticmethod(TestReplayScheduleEvents.drain)
-    advance = staticmethod(TestReplayScheduleEvents.advance)
-
-    async def test_every_replayed_event_is_published(self) -> None:
-        """
-        What the replay queues, it broadcast first, in the same order.
-
-        The replay interface inherits the emission path of the real
-        one, which is what makes a subscriber — a viewer, a recorder —
-        testable without a cube anywhere.
-        """
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-
-        stub = StateStub()
-        queue: EventQueue = asyncio.Queue()
-        interface = ReplayInterface(queue, replay, stub)
-        publisher = RecordingPublisher(queue)
-
-        with patch(
-                'term_timer.bluetooth.interface.PUBLISHER', publisher,
-        ):
-            await interface.send_init_commands()
-
-            await self.advance(stub, queue, 'scrambling', 7)
-            await self.advance(stub, queue, 'scrambled', 11)
-
-            await asyncio.wait_for(
-                cast('asyncio.Task[None]', interface.schedule_task),
-                timeout=TASK_TIMEOUT,
-            )
-
-        published = [event['event'] for event in publisher.events]
-
-        self.assertEqual(published, self.drain(queue))
-        self.assertEqual(published[:3], ['hardware', 'battery', 'facelets'])
-
-    async def test_the_replayed_link_opens_and_closes(self) -> None:
-        """
-        A replay announces its link like a cube would.
-
-        Nothing here is connected, but a subscriber waiting for the cube
-        to show up must not be able to tell a replay from hardware: it
-        would work against a cube and hang against a recording.
-        """
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-
-        stub = StateStub()
-        queue: EventQueue = asyncio.Queue()
-        interface = ReplayInterface(queue, replay, stub)
-        publisher = RecordingPublisher(queue)
-
-        with patch(
-                'term_timer.bluetooth.replay.PUBLISHER', publisher,
-        ):
-            await interface.__aenter__(use_gyroscope=False)
-            await interface.__aexit__(None, None, None)
-
-        self.assertEqual(
-            publisher.links,
-            [(True, 'opened'), (False, 'closed')],
-        )
-
-
-class TestReplayInterfaceFlow(unittest.IsolatedAsyncioTestCase):
-    """Full Timer.start() run driven deterministically by a ReplayInterface."""
-
-    def setUp(self) -> None:
-        """Patch solve persistence, sound playback and pacing."""
-        save_patcher = patch('term_timer.interface.save_solves')
-        self.save_solves_mock = save_patcher.start()
-        self.addCleanup(save_patcher.stop)
-
-        # The pause before the save gesture is cosmetic pacing, and the
-        # phases are state-gated: waiting for it only costs wall-clock.
-        delay_patcher = patch(
-            'term_timer.bluetooth.replay.DEFAULT_SAVE_DELAY', 0.0,
-        )
-        delay_patcher.start()
-        self.addCleanup(delay_patcher.stop)
-
-        sound_patcher = patch(
-            'term_timer.interface.sounds.SoundPlayer.post',
-        )
-        sound_patcher.start()
-        self.addCleanup(sound_patcher.stop)
-
-    @staticmethod
-    async def drive_solve(timer: Timer, solve: ReplaySolveDict) -> bool:
-        """
-        Drive one full solve end to end through the real replay schedule.
-
-        The schedule now gates every phase on the timer's own state
-        transitions (see ReplayInterface.wait_for_state), so this only
-        starts the consumer, the timer, and the schedule, and waits for
-        them to finish; no manual phase-by-phase gating is needed.
-
-        Args:
-            timer: A Timer wired with a ReplayInterface.
-            solve: The replay solve; only used to pick the getch stub,
-                since a solve without finish_moves needs the save prompt
-                answered from the keyboard (no gesture will do it).
-
-        Returns:
-            The bool returned by Timer.start().
-
-        """
-        interface = cast('ReplayInterface', timer.bluetooth_interface)
-
-        getch_stub = (
-            getch_blocked if solve.get('finish_moves') else make_getch_save()
-        )
-
-        async with replay_consumer_running(timer):
-            with patch.object(timer, 'getch', side_effect=getch_stub):
-                run_task = asyncio.create_task(timer.start())
-                await interface.send_init_commands()
-
-                return await asyncio.wait_for(run_task, timeout=TASK_TIMEOUT)
-
-    @staticmethod
-    async def drive_attempt(
-            timer: Timer, save_char: str,
-    ) -> tuple[bool, Algorithm | None]:
-        """
-        Drive a single run_attempt(), without the retry loop of start().
-
-        A retry asks start() for a second attempt, but the replay schedule
-        only holds the events of one solve, so the loop would wait
-        forever: the retry is observed on run_attempt() instead.
-
-        Args:
-            timer:     A Timer wired with a ReplayInterface.
-            save_char: The key answering the save prompt.
-
-        Returns:
-            The (keep going, scramble to replay) pair run_attempt()
-            returned.
-
-        """
-        interface = cast('ReplayInterface', timer.bluetooth_interface)
-
-        async with replay_consumer_running(timer):
-            with patch.object(
-                    timer, 'getch', side_effect=make_getch_save(save_char),
-            ):
-                run_task = asyncio.create_task(timer.run_attempt())
-                await interface.send_init_commands()
-
-                return await asyncio.wait_for(run_task, timeout=TASK_TIMEOUT)
-
-    async def test_full_replay_records_solve(self) -> None:
-        """A replay drives scramble, solve and save without hardware."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertTrue(result)
-        self.assertEqual(len(timer.moves), 4)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-        self.assertTrue(timer.bluetooth_scramble_is_completed)
-        self.save_solves_mock.assert_called()
-
-    async def test_retry_replays_the_same_scramble(self) -> None:
-        """Pressing 'r' at the save prompt asks to replay the scramble."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        timer = build_replay_timer(replay)
-        counter = timer.counter
-
-        keep_going, pending = await self.drive_attempt(timer, 'r')
-
-        self.assertTrue(keep_going)
-        self.assertIsNotNone(pending)
-        self.assertEqual(str(pending), str(timer.scramble))
-
-        # The attempt is forgotten: nothing recorded, nothing counted
-        self.assertEqual(timer.stack, [])
-        self.assertEqual(timer.stack_done, [])
-        self.assertEqual(timer.counter, counter)
-
-    async def test_save_closes_the_attempt(self) -> None:
-        """Without a retry, run_attempt() asks for no replay at all."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        timer = build_replay_timer(replay)
-        counter = timer.counter
-
-        keep_going, pending = await self.drive_attempt(timer, '')
-
-        self.assertTrue(keep_going)
-        self.assertIsNone(pending)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.counter, counter + 1)
-        self.save_solves_mock.assert_called()
-
-    async def test_full_replay_synthesized_scramble(self) -> None:
-        """A replay without scramble_moves synthesizes them and still runs."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        del replay['solves'][0]['scramble_moves']
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertTrue(result)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-
-    async def test_save_gesture_saves_and_quits(self) -> None:
-        """A D D' finish gesture answers the save prompt with save & quit."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        replay['solves'][0]['finish_moves'] = "D@0 D'@250"
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertFalse(result)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-        self.save_solves_mock.assert_called()
-
-    async def test_save_gesture_saves_and_continues(self) -> None:
-        """A U U' finish gesture saves and moves on to the next solve."""
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        replay['solves'][0]['finish_moves'] = "U@0 U'@250"
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertTrue(result)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-        self.save_solves_mock.assert_called()
-
-    async def test_zero_delay_no_leaked_moves(self) -> None:
-        """
-        Explicit 0.0 delays don't leak moves once phases are state-gated.
-
-        In v1 this raced: the first scramble or solution move could be
-        consumed before the timer reached the expected state. v2 gates
-        each phase on the real state transition instead, so 0 is safe.
-        """
-        replay = validate_replay(deepcopy(VALID_REPLAY))
-        replay['solves'][0]['finish_moves'] = "U@0 U'@10"
-        replay['solves'][0]['save_delay'] = 0.0
-        timer = build_replay_timer(replay)
-
-        result = await self.drive_solve(timer, replay['solves'][0])
-
-        self.assertTrue(result)
-        self.assertEqual(len(timer.moves), 4)
-        self.assertEqual(len(timer.stack_done), 1)
-        self.assertEqual(timer.stack_done[0].flag, '')
-
-    async def test_multi_solve_end_to_end(self) -> None:
-        """
-        Two solves chained by finish_moves both complete via the schedule.
-
-        Deterministic in v2 only: the schedule waits for the timer to be
-        back in 'scrambling' for the second solve instead of racing it.
-        """
-        data: dict[str, Any] = deepcopy(VALID_REPLAY)
-        data['solves'].append(deepcopy(data['solves'][0]))
-        data['solves'][0]['finish_moves'] = "U@0 U'@250"
-        replay = validate_replay(data)
-        timer = build_replay_timer(replay)
-
-        interface = cast('ReplayInterface', timer.bluetooth_interface)
-        queue = cast('EventQueue', timer.bluetooth_queue)
-
-        consumer = asyncio.create_task(timer.bluetooth_consumer())
-        timer.bluetooth_consumer_ref = consumer
-
-        async def getch_stub(mode: str, *_: object) -> str:
-            # Only the last solve's save prompt has no gesture to answer
-            # it; every other prompt blocks and lets the schedule drive.
-            # 'q' mirrors the D D' gesture used elsewhere: save & quit.
-            if mode == 'save' and timer.scramble_index >= len(
-                    timer.scrambles,
-            ):
-                return 'q'
-            await asyncio.sleep(3600)
-            return ''
-
-        try:
-            with patch.object(timer, 'getch', side_effect=getch_stub):
-                await interface.send_init_commands()
-
-                first_result = await asyncio.wait_for(
-                    timer.start(), timeout=TASK_TIMEOUT,
-                )
-                second_result = await asyncio.wait_for(
-                    timer.start(), timeout=TASK_TIMEOUT,
-                )
-        finally:
-            await queue.put(None)
-            await consumer
-
-        self.assertTrue(first_result)
-        self.assertFalse(second_result)
-        self.assertEqual(len(timer.stack_done), 2)
-        self.assertEqual(timer.stack_done[0].flag, '')
-        self.assertEqual(timer.stack_done[1].flag, '')
-        self.save_solves_mock.assert_called()
-
-
 VALID_TRAINER_REPLAY: dict[str, Any] = {
     'device': {
         'name': 'GAN12 ui Replay',
@@ -1045,12 +628,12 @@ class TestTrainerReplayDerivation(unittest.TestCase):
     """The moves are derived from the trainer, in the cube frame."""
 
     @staticmethod
-    def build_interface(trainer: Trainer) -> TrainerReplayInterface:
+    def build_interface(cube: ReplayedCube) -> TrainerReplayInterface:
         """
-        Wire a TrainerReplayInterface onto a trainer, schedule idle.
+        Wire a TrainerReplayInterface onto a cube, schedule idle.
 
         Args:
-            trainer: The trainer the moves are derived from.
+            cube: The cube the moves are derived from.
 
         Returns:
             The interface, ready to be questioned.
@@ -1058,7 +641,24 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         """
         replay = validate_trainer_replay(deepcopy(VALID_TRAINER_REPLAY))
         queue: EventQueue = asyncio.Queue()
-        return TrainerReplayInterface(queue, replay, trainer)
+        return TrainerReplayInterface(queue, replay, cube)
+
+    @staticmethod
+    def build_cube(step: str, orientation: str) -> ReplayedCube:
+        """
+        Prepare a cube nothing was told of yet.
+
+        Args:
+            step: The training step.
+            orientation: The orientation of the session.
+
+        Returns:
+            The cube.
+
+        """
+        return ReplayedCube(
+            Namespace(step=step, orientation=orientation), lambda: None,
+        )
 
     @classmethod
     def build_attempt(
@@ -1068,9 +668,9 @@ class TestTrainerReplayDerivation(unittest.TestCase):
             *,
             seed: int = 42,
             orientation: str = 'UF',
-    ) -> tuple[Trainer, TrainerReplayInterface]:
+    ) -> tuple[ReplayedCube, TrainerReplayInterface]:
         """
-        Set an attempt up the way Trainer.run_attempt does.
+        Set an attempt up the way the daemon tells it.
 
         Args:
             step: The training step.
@@ -1079,29 +679,29 @@ class TestTrainerReplayDerivation(unittest.TestCase):
             orientation: The orientation of the session.
 
         Returns:
-            The trainer and the replay interface derived from it.
+            The cube and the replay interface derived from it.
 
         """
-        trainer = build_trainer(
-            step=step, case_codes=[code],
-            seed=seed, orientation=orientation,
+        pool = open_pool(
+            TrainingOptions(step, cases=(code,)),
+            Trainings(method='CFOP', step=step, cases={}),
         )
-        _case, scramble, solution = trainer_scramble(
-            step, trainer.cases, Random(seed),  # noqa: S311
-            trainer.cube_orientation_moves,
+        engine = TrainingEngine(
+            SessionOptions(orientation=orientation), step, rated=True,
         )
-
-        cube = VCube(size=3)
-        cube.rotate(scramble)
-
-        trainer.scramble = scramble
-        trainer.facelets_scrambled = cube.state
-        trainer.scramble_oriented = trainer.reorient(scramble)
-        trainer.fsrs_reference_solution = trainer.build_reference_solution(
-            solution,
+        engine.open()
+        _case, scramble, engine.solution = trainer_scramble(
+            step, pool.cases, Random(seed),  # noqa: S311
+            engine.orientation_moves,
         )
+        told = {
+            event.topic: event.data for event in engine.prepare(scramble)
+        }
 
-        return trainer, cls.build_interface(trainer)
+        cube = cls.build_cube(step, orientation)
+        cube.show(told['session.scramble'])
+
+        return cube, cls.build_interface(cube)
 
     @classmethod
     def uncompleted(
@@ -1120,7 +720,10 @@ class TestTrainerReplayDerivation(unittest.TestCase):
             The codes of the cases whose execution misses its outcome.
 
         """
-        pool = build_trainer(step=step, case_codes=[], seed=seed)
+        pool = open_pool(
+            TrainingOptions(step),
+            Trainings(method='CFOP', step=step, cases={}),
+        )
         training: TrainerReplayDict = {'outcome': 'dnf'} if dnf else {}
 
         missed = []
@@ -1139,13 +742,11 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         """The setup played is the one the trainer prints, unoriented."""
         for orientation in ('UF', 'DF', 'RF'):
             with self.subTest(orientation=orientation):
-                trainer = build_trainer(
-                    case_codes=['01'], orientation=orientation,
-                )
-                trainer.scramble_oriented = trainer.reorient(
-                    parse_moves("R U R' U'"),
-                )
-                interface = self.build_interface(trainer)
+                cube = self.build_cube('oll', orientation)
+                cube.scramble_oriented = translate_moves(
+                    cube.cube_orientation_moves,
+                )(parse_moves("R U R' U'"))
+                interface = self.build_interface(cube)
 
                 self.assertEqual(
                     str(interface.scramble_algorithm()),
@@ -1156,16 +757,18 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         """A solved attempt executes the reference solution of the case."""
         for orientation in ('UF', 'DF', 'RF'):
             with self.subTest(orientation=orientation):
-                trainer, interface = self.build_attempt(
+                cube, interface = self.build_attempt(
                     'oll', '01', orientation=orientation,
                 )
 
                 # Emitted in the cube frame, so what the solver reads
-                # back through the trainer's own reorientation opens on
-                # the reference solution, AUFs aside.
+                # back in the frame of the solver opens on the reference
+                # solution, AUFs aside.
                 self.assertIn(
-                    str(trainer.fsrs_reference_solution),
-                    str(trainer.reorient(interface.solution_algorithm({}))),
+                    str(cube.fsrs_reference_solution),
+                    str(translate_moves(cube.cube_orientation_moves)(
+                        interface.solution_algorithm({}),
+                    )),
                 )
 
     def test_solution_completes_the_step(self) -> None:
@@ -1193,6 +796,16 @@ class TestTrainerReplayDerivation(unittest.TestCase):
         self.assertEqual(str(solved)[:len(str(dnf))], str(dnf))
         self.assertFalse(interface.completes_step(dnf))
 
+    def test_only_faces_are_turned(self) -> None:
+        """A cube senses neither a wide move nor a slice."""
+        for step, code in (('oll', '57'), ('pll', 'Ua'), ('pll', 'Ga')):
+            with self.subTest(step=step, code=code):
+                _cube, interface = self.build_attempt(step, code)
+                self.assertTrue(all(
+                    move.is_face_move
+                    for move in interface.solution_algorithm({})
+                ))
+
     def test_dnf_moves_override(self) -> None:
         """A DNF naming its moves executes them instead."""
         _trainer, interface = self.build_attempt('oll', '01')
@@ -1214,167 +827,3 @@ class TestTrainerReplayDerivation(unittest.TestCase):
             interface.gesture_moves("U@0 U'@250"),
             [('D', 0), ("D'", 250)],
         )
-
-
-class TestTrainerReplayFlow(SaveTrainingsPatchedTestCase):
-    """Full Trainer.start() runs driven by a TrainerReplayInterface."""
-
-    @staticmethod
-    def wire_replay(
-            trainer: Trainer, data: dict[str, Any],
-    ) -> TrainerReplayInterface:
-        """
-        Replace the trainer's fake interface with a replay one.
-
-        Args:
-            trainer: A trainer built by build_trainer().
-            data: The replay payload to drive it with.
-
-        Returns:
-            The wired interface, its schedule not started yet.
-
-        """
-        replay = validate_trainer_replay(deepcopy(data))
-        queue = cast('EventQueue', trainer.bluetooth_queue)
-
-        trainer.bluetooth_replay = replay
-        interface = TrainerReplayInterface(queue, replay, trainer)
-        trainer.bluetooth_interface = interface
-
-        return interface
-
-    @staticmethod
-    async def drive(
-            trainer: Trainer,
-            interface: TrainerReplayInterface,
-            runs: int = 1,
-    ) -> list[bool]:
-        """
-        Run Trainer.start() end to end through the replay schedule.
-
-        Every run stays under the same getch patch: the keyboard is never
-        an answer here, the save gestures of the file chain the attempts.
-
-        Args:
-            trainer: The trainer to run.
-            interface: The replay interface driving it.
-            runs: How many start() calls to chain.
-
-        Returns:
-            What each start() returned, in order.
-
-        """
-        queue = cast('EventQueue', trainer.bluetooth_queue)
-        consumer = asyncio.create_task(trainer.bluetooth_consumer())
-        trainer.bluetooth_consumer_ref = consumer
-
-        try:
-            with patch.object(
-                    trainer, 'getch', side_effect=getch_blocked,
-            ):
-                await interface.send_init_commands()
-
-                return [
-                    await asyncio.wait_for(trainer.start(), timeout=10.0)
-                    for _ in range(runs)
-                ]
-        finally:
-            await queue.put(None)
-            await consumer
-
-    @staticmethod
-    def make_payload(*trainings: dict[str, Any]) -> dict[str, Any]:
-        """
-        Build a payload out of attempts, paced as fast as possible.
-
-        The execution keeps a plausible gap between its moves: an
-        instantaneous solve has no speed to analyse, and both the
-        reconstruction and the pause detection divide by it.
-
-        Args:
-            trainings: The attempts, each merged over the fast defaults.
-
-        Returns:
-            The payload to validate and replay.
-
-        """
-        data = deepcopy(VALID_TRAINER_REPLAY)
-        data['trainings'] = [
-            {
-                'start_delay': 0.0,
-                'scramble_pace': 0,
-                'recognition': 0.0,
-                'solve_pace': 20,
-                'save_delay': 0.0,
-                'dnf_delay': 0.0,
-                'finish_moves': "U@0 U'@10",
-                **training,
-            }
-            for training in trainings
-        ]
-        return data
-
-    async def test_solved_attempt(self) -> None:
-        """A clean attempt is timed, recorded and saved by its gesture."""
-        trainer = build_trainer(case_codes=['01'])
-        interface = self.wire_replay(trainer, self.make_payload({}))
-
-        results = await self.drive(trainer, interface)
-
-        self.assertEqual(results, [True])
-        self.assertEqual(len(trainer.session_data), 1)
-        self.assertGreater(trainer.elapsed_time, 0)
-        self.assertTrue(trainer.moves)
-
-    async def test_dnf_attempt(self) -> None:
-        """An attempt short of a move stops on a DNF, timing dropped."""
-        trainer = build_trainer(case_codes=['01'])
-        interface = self.wire_replay(
-            trainer, self.make_payload({'outcome': 'dnf'}),
-        )
-
-        results = await self.drive(trainer, interface)
-
-        self.assertEqual(results, [True])
-        self.assertFalse(trainer.bluetooth_scramble_is_completed)
-        self.assertEqual(trainer.session_data, [])
-
-    async def test_pauses_are_replayed(self) -> None:
-        """A pause lands in the recorded move timings."""
-        trainer = build_trainer(case_codes=['01'])
-        interface = self.wire_replay(
-            trainer, self.make_payload({'pauses': [[1, 0.3]]}),
-        )
-
-        await self.drive(trainer, interface)
-
-        timings = [move['time'] for move in trainer.moves]
-        gaps = [
-            (second - first) / MS_TO_NS_FACTOR
-            for first, second in pairwise(timings)
-        ]
-        self.assertGreaterEqual(max(gaps), 300)
-
-    async def test_attempts_are_chained(self) -> None:
-        """The save gesture chains to the next attempt, keyboard free."""
-        trainer = build_trainer(case_codes=['01'])
-        interface = self.wire_replay(
-            trainer, self.make_payload({}, {}),
-        )
-
-        results = await self.drive(trainer, interface, runs=2)
-
-        self.assertEqual(results, [True, True])
-        self.assertEqual(len(trainer.session_data), 2)
-
-    async def test_attempts_are_chained_in_free_play(self) -> None:
-        """Free play chains too, its attempts stopping at no save prompt."""
-        trainer = build_trainer(case_codes=['01'], free_play=True)
-        interface = self.wire_replay(
-            trainer, self.make_payload({}, {}),
-        )
-
-        results = await self.drive(trainer, interface, runs=2)
-
-        self.assertEqual(results, [True, True])
-        self.assertEqual(trainer.counter, 3)

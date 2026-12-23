@@ -15,6 +15,7 @@ from term_timer.server.views.solves import SolveDetailView
 from term_timer.server.views.solves import SolveLocation
 from term_timer.server.views.solves import SolveUpdateCommentView
 from term_timer.server.views.solves import SolveUpdateFlagView
+from term_timer.tests.writing import write_in_process
 
 
 class TestSolveWriteFromAllSessions(unittest.TestCase):
@@ -37,6 +38,7 @@ class TestSolveWriteFromAllSessions(unittest.TestCase):
         directory = patch.object(SolveLocation, 'directory', self.directory)
         directory.start()
         self.addCleanup(directory.stop)
+        write_in_process(self, self.directory)
         redirect = patch('term_timer.server.views.solves.redirect')
         self.redirect = redirect.start()
         self.addCleanup(redirect.stop)
@@ -61,7 +63,7 @@ class TestSolveWriteFromAllSessions(unittest.TestCase):
 
     def test_comment(self) -> None:
         """The comment is saved in the file of the solve's session."""
-        SolveUpdateCommentView(3, 'all', 1, ' hello ')
+        SolveUpdateCommentView(3, 'all', 1, '1000', ' hello ')
 
         self.assertFalse(self.parasite.exists())
         self.assertEqual(self.read(self.default)[0]['comment'], 'hello')
@@ -70,7 +72,7 @@ class TestSolveWriteFromAllSessions(unittest.TestCase):
 
     def test_flag(self) -> None:
         """The flag is saved in the file of the solve's session."""
-        SolveUpdateFlagView(3, 'all', 3, 'DNF')
+        SolveUpdateFlagView(3, 'all', 3, '3000', 'DNF')
 
         self.assertFalse(self.parasite.exists())
         foo = self.read(self.foo)
@@ -81,7 +83,7 @@ class TestSolveWriteFromAllSessions(unittest.TestCase):
 
     def test_delete(self) -> None:
         """The solve is deleted from the file of its own session."""
-        SolveDeleteView(3, 'all', 2)
+        SolveDeleteView(3, 'all', 2, '2000')
 
         self.assertFalse(self.parasite.exists())
         self.assertEqual(
@@ -93,14 +95,14 @@ class TestSolveWriteFromAllSessions(unittest.TestCase):
     def test_invalid_id(self) -> None:
         """An unknown solve of 'all' is a 404 and writes nothing."""
         with self.assertRaises(HTTPError) as error:
-            SolveDeleteView(3, 'all', 4)
+            SolveDeleteView(3, 'all', 4, '4000')
 
         self.assertEqual(error.exception.status_code, 404)
         self.assertFalse(self.parasite.exists())
 
     def test_session_unchanged(self) -> None:
         """A write on a named session still saves that session."""
-        SolveUpdateCommentView(3, 'foo', 2, 'x')
+        SolveUpdateCommentView(3, 'foo', 2, '3000', 'x')
 
         self.assertEqual(self.read(self.foo)[1]['comment'], 'x')
         self.assertFalse(self.parasite.exists())
@@ -114,7 +116,7 @@ class TestSolveDeleteLast(unittest.TestCase):
         """Write a session and a daily day of one solve each."""
         self.temp = tempfile.TemporaryDirectory()
         self.solves = Path(self.temp.name) / 'solves'
-        self.daily = Path(self.temp.name) / 'daily'
+        self.daily = self.solves / 'daily'
         self.solves.mkdir()
         self.daily.mkdir()
         solve = [{'date': 1000, 'time': 10000000000, 'scramble': 'R U'}]
@@ -127,6 +129,7 @@ class TestSolveDeleteLast(unittest.TestCase):
             directory = patch.object(location, 'directory', folder)
             directory.start()
             self.addCleanup(directory.stop)
+        write_in_process(self, self.solves)
         redirect = patch('term_timer.server.views.solves.redirect')
         self.redirect = redirect.start()
         self.addCleanup(redirect.stop)
@@ -137,7 +140,7 @@ class TestSolveDeleteLast(unittest.TestCase):
 
     def test_session(self) -> None:
         """The last solve of a session lands on the home page."""
-        SolveDeleteView(3, 'foo', 1)
+        SolveDeleteView(3, 'foo', 1, '1000')
 
         self.redirect.assert_called_once_with('/')
 
@@ -147,19 +150,19 @@ class TestSolveDeleteLast(unittest.TestCase):
             {'date': 2000, 'time': 20000000000, 'scramble': 'F D'},
         ]))
 
-        SolveDeleteView(3, 'all', 1)
+        SolveDeleteView(3, 'all', 1, '1000')
 
         self.redirect.assert_called_once_with('/3/all/')
 
     def test_all_sessions_last(self) -> None:
         """On 'all', the very last solve of the cube lands on home."""
-        SolveDeleteView(3, 'all', 1)
+        SolveDeleteView(3, 'all', 1, '1000')
 
         self.redirect.assert_called_once_with('/')
 
     def test_daily(self) -> None:
         """The last attempt of a day lands on the daily hub of the cube."""
-        DailySolveDeleteView(3, '2026-11-20', 1)
+        DailySolveDeleteView(3, '2026-11-20', 1, '1000')
 
         self.redirect.assert_called_once_with('/daily/3/')
 
@@ -170,7 +173,7 @@ class TestSolveDeleteLast(unittest.TestCase):
             {'date': 2000, 'time': 20000000000, 'scramble': 'F D'},
         ]))
 
-        DailySolveDeleteView(3, '2026-11-20', 1)
+        DailySolveDeleteView(3, '2026-11-20', 1, '1000')
 
         self.redirect.assert_called_once_with('/daily/3/2026-11-20/')
 
@@ -182,7 +185,7 @@ class TestSolveIdBounds(unittest.TestCase):
         """Write a session and a daily day of three solves each."""
         self.temp = tempfile.TemporaryDirectory()
         self.solves = Path(self.temp.name) / 'solves'
-        self.daily = Path(self.temp.name) / 'daily'
+        self.daily = self.solves / 'daily'
         self.solves.mkdir()
         self.daily.mkdir()
         self.content = json.dumps([
@@ -200,6 +203,7 @@ class TestSolveIdBounds(unittest.TestCase):
             directory = patch.object(location, 'directory', folder)
             directory.start()
             self.addCleanup(directory.stop)
+        write_in_process(self, self.solves)
         redirect = patch('term_timer.server.views.solves.redirect')
         self.redirect = redirect.start()
         self.addCleanup(redirect.stop)
@@ -221,7 +225,7 @@ class TestSolveIdBounds(unittest.TestCase):
             for session in ('foo', 'all'):
                 with self.subTest(solve_id=solve_id, session=session), \
                         self.assertRaises(HTTPError) as error:
-                    SolveDeleteView(3, session, solve_id)
+                    SolveDeleteView(3, session, solve_id, '3000')
                 self.assert_not_found(error.exception)
 
     def test_flag(self) -> None:
@@ -229,7 +233,7 @@ class TestSolveIdBounds(unittest.TestCase):
         for solve_id in (0, -1):
             with self.subTest(solve_id=solve_id), \
                     self.assertRaises(HTTPError) as error:
-                SolveUpdateFlagView(3, 'foo', solve_id, 'DNF')
+                SolveUpdateFlagView(3, 'foo', solve_id, '3000', 'DNF')
             self.assert_not_found(error.exception)
 
     def test_comment(self) -> None:
@@ -237,7 +241,7 @@ class TestSolveIdBounds(unittest.TestCase):
         for solve_id in (0, -1):
             with self.subTest(solve_id=solve_id), \
                     self.assertRaises(HTTPError) as error:
-                SolveUpdateCommentView(3, 'foo', solve_id, 'x')
+                SolveUpdateCommentView(3, 'foo', solve_id, '3000', 'x')
             self.assert_not_found(error.exception)
 
     def test_detail(self) -> None:
@@ -251,7 +255,7 @@ class TestSolveIdBounds(unittest.TestCase):
     def test_daily(self) -> None:
         """The daily views share the bound: 0 is a 404 there too."""
         with self.assertRaises(HTTPError) as error:
-            DailySolveDeleteView(3, '2026-11-20', 0)
+            DailySolveDeleteView(3, '2026-11-20', 0, '3000')
         self.assert_not_found(error.exception)
 
         with self.assertRaises(HTTPError) as error:

@@ -97,28 +97,8 @@ class TestStopWatchMotto(unittest.TestCase):
         self.assertEqual(output.count('[GO]:'), 2)
 
 
-class TransitionStopWatch(StopWatch, Terminal):
-    """StopWatch harness writing down the transitions it asks for."""
-
-    def __init__(self) -> None:
-        """Prepare a harness with an empty transition log."""
-        super().__init__()
-        self.transitions: list[tuple[str, int | None]] = []
-
-    def set_state(self, state: str, timestamp: int | None = None) -> None:
-        """
-        Record one state transition instead of publishing it.
-
-        Args:
-            state: The state being entered.
-            timestamp: Instant of the transition, if the caller times it.
-
-        """
-        self.transitions.append((state, timestamp))
-
-
-class TestStopWatchTransitions(unittest.TestCase):
-    """Tests for the instants the stopwatch stamps its transitions with."""
+class TestStopWatchStop(unittest.TestCase):
+    """Tests for the end of the stopwatch."""
 
     def setUp(self) -> None:
         """Patch sound playback for each test."""
@@ -128,29 +108,9 @@ class TestStopWatchTransitions(unittest.TestCase):
         sound_patcher.start()
         self.addCleanup(sound_patcher.stop)
 
-    @staticmethod
-    def run_stopwatch() -> TransitionStopWatch:
-        """
-        Run a stopwatch over an already completed solve.
-
-        Returns:
-            The harness, with its transitions recorded.
-
-        """
-        watch = TransitionStopWatch()
-        watch.console = RichConsole(record=True, width=120)
-        watch.start_time = 1_000_000_000
-        watch.end_time = 9_410_000_000
-        watch.solve_completed_event.set()
-
-        with patch('sys.stdout', io.StringIO()):
-            asyncio.run(watch.stopwatch())
-
-        return watch
-
     def test_stop_is_seen_without_waiting_for_the_next_frame(self) -> None:
         """A solve completed between two frames ends the stopwatch at once."""
-        watch = TransitionStopWatch()
+        watch = MottoStopWatch()
         watch.console = RichConsole(record=True, width=120)
         watch.start_time = time.perf_counter_ns()
         watch.end_time = watch.start_time + 1_000_000
@@ -168,19 +128,6 @@ class TestStopWatchTransitions(unittest.TestCase):
             delay = asyncio.run(complete_between_frames())
 
         self.assertLess(delay, SLOW_REFRESH / 10)
-        self.assertEqual(watch.transitions[-1][0], 'stop')
-
-    def test_the_solving_transition_carries_the_start(self) -> None:
-        """The solve starts at the instant the solve says it does."""
-        watch = self.run_stopwatch()
-
-        self.assertEqual(watch.transitions[0], ('solving', 1_000_000_000))
-
-    def test_the_stop_transition_carries_the_end(self) -> None:
-        """The stop is stamped with end_time, not with the display's."""
-        watch = self.run_stopwatch()
-
-        self.assertEqual(watch.transitions[-1], ('stop', 9_410_000_000))
 
 
 class TestStopWatchTimerFrame(unittest.TestCase):

@@ -4,6 +4,7 @@ import operator
 import os
 import re
 import tempfile
+from contextlib import suppress
 from hashlib import blake2s
 from pathlib import Path
 
@@ -89,6 +90,10 @@ def load_solves(
     Returns:
         List of Solve objects loaded from the JSON file.
 
+    Raises:
+        ValueError: The file is no JSON, its name being in the notes.
+        TypeError: The file holds something else than solves, likewise.
+
     """
     if session == 'default':
         session = ''
@@ -98,19 +103,24 @@ def load_solves(
     source = directory / f'{ cube }x{ cube }x{ cube }{ suffix }.json'
 
     if source.exists():
-        with source.open('r', encoding='utf-8') as fd:
-            datas: list[SolveData] = json.load(fd)
+        try:
+            with source.open('r', encoding='utf-8') as fd:
+                datas: list[SolveData] = json.load(fd)
 
-        return [
-            Solve(
-                **data,
-                session=session,
-                cube_size=cube,
-                solve_id=i + 1,
-                directory=directory,
-            )
-            for i, data in enumerate(datas)
-        ]
+            return [
+                Solve(
+                    **data,
+                    session=session,
+                    cube_size=cube,
+                    solve_id=i + 1,
+                    directory=directory,
+                )
+                for i, data in enumerate(datas)
+            ]
+        except (ValueError, TypeError) as error:
+            # Several files are read at once: which one is broken
+            error.add_note(source.name)
+            raise
 
     return []
 
@@ -168,7 +178,9 @@ def load_all_solves(
     return sorted(uniques.values(), key=operator.attrgetter('date'))
 
 
-def load_all_daily_solves(cube: int) -> list[Solve]:
+def load_all_daily_solves(
+        cube: int, directory: Path | None = None,
+) -> list[Solve]:
     """
     Load all solves from all daily sessions.
 
@@ -177,10 +189,11 @@ def load_all_daily_solves(cube: int) -> list[Solve]:
 
     """
     prefix = f'{ cube }x{ cube }x{ cube }-'
+    directory = directory or DAILY_DIRECTORY
 
     solves = []
-    if DAILY_DIRECTORY.exists():
-        for f in sorted(DAILY_DIRECTORY.iterdir()):
+    if directory.exists():
+        for f in sorted(directory.iterdir()):
             is_session = (
                 f.is_file()
                 and f.name.startswith(prefix)
@@ -189,39 +202,10 @@ def load_all_daily_solves(cube: int) -> list[Solve]:
             if is_session:
                 session = f.name.split(prefix, 1)[1].replace('.json', '')
                 solves.extend(
-                    load_solves(cube, session, directory=DAILY_DIRECTORY),
+                    load_solves(cube, session, directory=directory),
                 )
 
     return sorted(solves, key=operator.attrgetter('date'))
-
-
-def save_solves(
-        cube: int,
-        session: str,
-        solves: list[Solve],
-        directory: Path = SOLVES_DIRECTORY,
-) -> bool:
-    """
-    Save solves to file for given cube size and session.
-
-    Returns:
-        True if save was successful.
-
-    """
-    if session == 'default':
-        session = ''
-
-    suffix = (session and f'-{ session }') or ''
-
-    source = directory / f'{ cube }x{ cube }x{ cube }{ suffix }.json'
-
-    data = [s.as_save for s in solves]
-
-    dumped = json.dumps(data, indent=1)
-
-    write_atomically(source, dumped)
-
-    return True
 
 
 def write_atomically(source: Path, content: str) -> None:
@@ -231,9 +215,14 @@ def write_atomically(source: Path, content: str) -> None:
     The content is written to a temporary file of the same directory,
     then renamed over the source: a reader never sees a truncated file,
     and a failure or a kill in the middle of the write keeps the
-    previous content. The temporary name starts with a dot and does not
-    end with ``.json``, so no listing of sessions or steps can pick it.
+    previous content. It is on the disk before the renaming, for a power
+    cut not to leave an empty file under the name of the former one.
+    The temporary name starts with a dot and does not end with
+    ``.json``, so no listing of sessions or steps can pick it.
+
+    A symbolic link stays one: the file it points to is replaced.
     """
+    source = source.resolve()
     descriptor, temporary = tempfile.mkstemp(
         dir=source.parent,
         prefix=f'.{ source.name }.',
@@ -242,10 +231,25 @@ def write_atomically(source: Path, content: str) -> None:
     try:
         with os.fdopen(descriptor, 'w', encoding='utf-8') as fd:
             fd.write(content)
+            fd.flush()
+            os.fsync(fd.fileno())
         Path(temporary).replace(source)
     except BaseException:
         Path(temporary).unlink(missing_ok=True)
         raise
+
+    # The new content is in place, whatever becomes of this
+    with suppress(OSError):
+        sync_directory(source.parent)
+
+
+def sync_directory(directory: Path) -> None:
+    """Put on the disk the names a directory just gave its files."""
+    descriptor = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def trainings_from_data(
@@ -298,35 +302,12 @@ def list_training_steps(method: str) -> list[str]:
     )
 
 
-def load_trainings(method: str, step: str) -> Trainings:
-    """
-    Load trainings from file for given method and step.
-
-    Returns:
-        Trainings object containing all training data for the method/step,
-        with methods to add new timings and serialize back to JSON.
-
-    """
-    source = trainings_path(method, step)
-    source.parent.mkdir(parents=True, exist_ok=True)
-
-    if not source.exists():
-        return Trainings(method=method, step=step, cases={})
-
-    with source.open('r', encoding='utf-8') as fd:
-        raw_data: dict[str, CaseTrainingData] = json.load(fd)
-
-    return trainings_from_data(method, step, raw_data)
-
-
 def read_trainings(method: str, step: str) -> Trainings | None:
     """
     Read trainings for display, without side effect nor failure.
 
-    Unlike load_trainings, nothing is created on disk, and a file that
-    cannot be read — missing, or truncated by a training session
-    writing it at the same time — is reported as None instead of
-    raising.
+    Nothing is created on disk, and a file that cannot be read is
+    reported as None instead of raising.
 
     Returns:
         Trainings of the method/step, or None when unavailable.
@@ -340,28 +321,6 @@ def read_trainings(method: str, step: str) -> Trainings | None:
         return trainings_from_data(method, step, raw_data)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
-
-
-def save_trainings(trainings: Trainings) -> bool:
-    """
-    Save trainings to file for given method and step.
-
-    Returns:
-        True if save was successful.
-
-    """
-    source_directory = TRAININGS_DIRECTORY / trainings.method
-    source_directory.mkdir(parents=True, exist_ok=True)
-
-    source = source_directory / f'{ trainings.step }.json'
-
-    data = trainings.as_save()
-
-    dumped = json.dumps(data, indent=1, sort_keys=True)
-
-    write_atomically(source, dumped)
-
-    return True
 
 
 def load_scrambles(path: Path) -> list[Algorithm]:

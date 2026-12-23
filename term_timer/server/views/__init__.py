@@ -14,6 +14,7 @@ from term_timer.server.views.daily import DailySolveUpdateCommentView
 from term_timer.server.views.daily import DailySolveUpdateFlagView
 from term_timer.server.views.errors import Error404View
 from term_timer.server.views.errors import Error500View
+from term_timer.server.views.errors import RefusalView
 from term_timer.server.views.scramble import ScrambleDetailView
 from term_timer.server.views.scramble import ScrambleHomeView
 from term_timer.server.views.sessions import SessionDetailView
@@ -43,6 +44,7 @@ __all__ = [
     'DesignStyleguideView',
     'Error404View',
     'Error500View',
+    'RefusalView',
     'ScrambleDetailView',
     'ScrambleHomeView',
     'SessionDetailView',

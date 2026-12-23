@@ -18,15 +18,8 @@ class Inspecter:
     """Mixin providing inspection countdown functionality for timed solves."""
 
     if TYPE_CHECKING:
-        # Attributes from State mixin
-        state: str
         # Attributes from Console mixin
         console: RichConsole
-
-        # Methods from State mixin
-        def set_state(self, state: str, timestamp: int | None = None) -> None:
-            """Set the current state with an optional timestamp."""
-            ...
 
         # Methods from Terminal mixin
         def clear_line(self, *, full: bool) -> None:
@@ -63,7 +56,7 @@ class Inspecter:
         showing the remaining inspection time. The display changes color as
         time decreases (normal -> caution -> warning) and emits beeps at 2, 1,
         and 0 seconds remaining. Continue until the inspection_completed_event
-        is set, then transition to the 'inspected' state.
+        is set.
 
         The timer format shows seconds with 2 decimal places and updates at
         the REFRESH rate for smooth countdown display.
@@ -74,8 +67,6 @@ class Inspecter:
         first = True
         display_width = len(str(int(self.countdown))) + 3  # digits + ".XX"
         inspection_start_time = time.perf_counter_ns()
-
-        self.set_state('inspecting', inspection_start_time)
 
         with self.hidden_cursor():
             while not self.inspection_completed_event.is_set():
@@ -113,5 +104,3 @@ class Inspecter:
                     )
 
                 await asyncio.sleep(REFRESH)
-
-        self.set_state('inspected')

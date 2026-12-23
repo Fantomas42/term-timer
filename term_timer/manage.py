@@ -1,60 +1,57 @@
-"""Solve and session management utilities for editing and deleting solves."""
-import json
-import operator
+"""Changes of the solves shown to the user, and series of scrambles."""
 from datetime import datetime
 from datetime import timezone
-from pathlib import Path
 from random import Random
+from typing import TYPE_CHECKING
 
-from rich import box
-from rich.table import Table
-
-from term_timer.constants import CUBE_SIZES
-from term_timer.constants import SolveFlag
+from term_timer.client.writing import SolveWriter
+from term_timer.client.writing import WritingError
 from term_timer.constants import SolveFlagInput
 from term_timer.formatter import format_flag
 from term_timer.formatter import format_float
-from term_timer.formatter import format_session_name
-from term_timer.formatter import format_term_timer_session_url
 from term_timer.formatter import format_time
 from term_timer.formatter import sanitize_markup_text
-from term_timer.in_out import load_all_solves
-from term_timer.in_out import load_solves
-from term_timer.in_out import save_solves
 from term_timer.interface.console import console
 from term_timer.printer import print_cube_scrambled
 from term_timer.scrambler import scrambler
 from term_timer.solve import Solve
-from term_timer.solve import SolveData
-from term_timer.stats import SolveStatisticsReporter
+
+if TYPE_CHECKING:
+    from term_timer.solve import SolveData
 
 
 class SolveManager:
     """
-    Manages individual solve operations including updates and deletions.
+    Shows a solve, and changes it once the user agrees.
 
-    This class handles loading, modifying, and persisting individual solve
-    records within a specific cube size and session. It provides methods
-    for retrieving, updating flags, and deleting solves with user
-    confirmation.
+    The solve is the one read by the command, before anything was
+    written: its date goes with every change, and the daemon refuses to
+    write on another one.
     """
 
-    def __init__(self, cube: int, session: str, solve_id: int) -> None:
+    def __init__(
+            self, writer: SolveWriter, cube: int, session: str,
+            solve_id: int, stack: 'list[SolveData]',
+    ) -> None:
         """
         Initialize the SolveManager with cube, session, and solve ID.
 
         Args:
+            writer: What asks the daemon for the changes.
             cube: The cube size (e.g., 3 for 3x3x3).
             session: The name of the session containing the solve.
-            solve_id: The one-based solve number to manage.
+            solve_id: The one-based solve number to manage, 0 being the
+                last one and -1 the one before.
+            stack: The solves of the session.
 
         """
+        self.writer = writer
         self.cube = cube
-        self.session = session
+        self.session = '' if session == 'default' else session
         self.solve_id = solve_id
-
-        self.solve_index = solve_id - 1
-        self.stack = load_solves(cube, session)
+        self.stack = stack
+        # Whether a change was asked for, and is not written for sure
+        self.failed = False
 
         self.solve = self.get_solve()
 
@@ -66,8 +63,9 @@ class SolveManager:
             The solve object if found, None if the solve ID is invalid.
 
         """
+        index = self.solve_id - 1
         try:
-            solve = self.stack[self.solve_index]
+            data = self.stack[index]
         except IndexError:
             console.print(
                 f'Invalid solve #{ self.solve_id }',
@@ -75,7 +73,41 @@ class SolveManager:
             )
             return None
 
-        return solve
+        return Solve(
+            **data,
+            session=self.session,
+            cube_size=self.cube,
+            solve_id=index % len(self.stack) + 1,
+        )
+
+    def write(self, solve: Solve, command: str, **changes: str) -> bool:
+        """
+        Have the daemon change the solve, and tell when it does not.
+
+        Args:
+            solve: The solve, as it was shown.
+            command: Name of the change.
+            changes: What there is to write.
+
+        Returns:
+            Whether it is written.
+
+        """
+        try:
+            self.writer.write(
+                command,
+                cube_size=self.cube,
+                session=self.session,
+                id=solve.solve_id,
+                date=solve.date,
+                **changes,
+            )
+        except WritingError as error:
+            self.failed = True
+            console.print(f'😱 { error }', style='warning', markup=False)
+            return False
+
+        return True
 
     def display_solve(self) -> None:
         """Display solve details before editing."""
@@ -115,10 +147,6 @@ class SolveManager:
 
         return confirm == 'y'
 
-    def save(self) -> None:
-        """Persist the current solve stack to disk."""
-        save_solves(self.cube, self.session, self.stack)
-
     def update_flag(self, flag: SolveFlagInput, *, yes: bool = False) -> None:
         """
         Update the flag status of the solve with user confirmation.
@@ -142,15 +170,14 @@ class SolveManager:
         if yes or self.confirm(
                 f'Are you sure to mark this solve as "{ flag }" ?',
         ):
-            normalized_flag: SolveFlag = '' if flag == 'OK' else flag
-
-            self.stack[self.solve_index].flag = normalized_flag
-            self.save()
-
-            console.print(
-                f'Solve #{ self.solve_id } flag updated',
-                style='success',
-            )
+            if self.write(
+                    self.solve, 'solves.edit',
+                    flag='' if flag == 'OK' else flag,
+            ):
+                console.print(
+                    f'Solve #{ self.solve_id } flag updated',
+                    style='success',
+                )
         else:
             console.print(
                 f'Solve #{ self.solve_id } flag untouched',
@@ -173,13 +200,11 @@ class SolveManager:
                 'Are you sure to update the comment to '
                 f'"{ sanitize_markup_text(comment) }" ?',
         ):
-            self.stack[self.solve_index].comment = comment
-            self.save()
-
-            console.print(
-                f'Solve #{ self.solve_id } comment updated',
-                style='success',
-            )
+            if self.write(self.solve, 'solves.edit', comment=comment):
+                console.print(
+                    f'Solve #{ self.solve_id } comment updated',
+                    style='success',
+                )
         else:
             console.print(
                 f'Solve #{ self.solve_id } comment untouched',
@@ -194,124 +219,16 @@ class SolveManager:
         if self.confirm(
                 'Are you sure you want to permanently delete this solve ?',
         ):
-            self.stack.pop(self.solve_index)
-            self.save()
-
-            console.print(
-                f'Solve #{ self.solve_id } deleted',
-                style='success',
-            )
+            if self.write(self.solve, 'solves.delete'):
+                console.print(
+                    f'Solve #{ self.solve_id } deleted',
+                    style='success',
+                )
         else:
             console.print(
                 f'Solve #{ self.solve_id } untouched',
                 style='caution',
             )
-
-
-class SessionManager:
-    """
-    Manages session-level operations and displays session summaries.
-
-    This class provides utilities for viewing and organizing sessions across
-    all cube sizes, displaying aggregated statistics and metadata for each
-    session.
-    """
-
-    @staticmethod
-    def index() -> None:
-        """
-        Display a summary table of all sessions across all cube sizes.
-
-        For each cube size with recorded solves, display a table showing
-        session names, total solve counts, last solve timestamps, and best
-        times.
-        """
-        sessions: dict[int, dict[str, list[Solve]]] = {}
-
-        for cube in CUBE_SIZES:
-            solves = load_all_solves(cube, [], [], [])
-            sessions[cube] = {}
-            for solve in solves:
-                sessions[cube].setdefault(
-                    solve.session, [],
-                ).append(
-                    solve,
-                )
-
-        for cube, session_solves in sessions.items():
-            if not session_solves:
-                continue
-
-            table = Table(
-                title=f'Cube { cube }x{ cube }x{ cube }',
-                box=box.SIMPLE,
-            )
-            table.add_column('Name', width=30)
-            table.add_column('Total', width=5, justify='right')
-            table.add_column('Bluetooth', width=7, justify='right')
-            table.add_column('Last solve', width=16)
-            table.add_column('Best', width=10)
-
-            names = sorted(session_solves.keys())
-
-            for name in names:
-                session = session_solves[name]
-                stats = SolveStatisticsReporter(cube, session)
-                last_solve_date = (
-                    session[-1].datetime.astimezone().strftime(
-                        '%Y-%m-%d %H:%M',
-                    )
-                )
-
-                url = format_term_timer_session_url(cube, name)
-                total = len(session_solves[name])
-                connected_percent = format_float(stats.advanced_solves * 100)
-
-                table.add_row(
-                    f'[localhost][link={ url }]'
-                    f'{ sanitize_markup_text(format_session_name(name)) }'
-                    '[/link][/localhost]',
-                    f'[result]{ total }[/result]',
-                    f'[bluetooth]{ connected_percent }%[/bluetooth]',
-                    f'[date]{ last_solve_date }[/date]',
-                    f'[time]{ format_time(stats.best) }[/time]',
-                )
-            console.print(table)
-
-    @staticmethod
-    def merge(session_paths: list[str]) -> None:
-        """
-        Merge solves from multiple sessions, sorted by date.
-
-        Deduplicates solves based on the date field. If multiple solves
-        have the same date, only the last one encountered is kept.
-
-        Args:
-            session_paths: List of session path to merge.
-
-        """
-        solves_dict: dict[int, SolveData] = {}
-        for session_path in session_paths:
-            path = Path(session_path)
-            if not path.exists():
-                console.print(
-                    f'Invalid solve file "{ path }"',
-                    style='warning',
-                )
-                continue
-            with path.open('r', encoding='utf-8') as fd:
-                data: list[SolveData] = json.load(fd)
-            for solve in data:
-                solves_dict[solve['date']] = solve
-
-        all_solves = list(solves_dict.values())
-        all_solves.sort(key=operator.itemgetter('date'))
-
-        out = json.dumps(
-            all_solves,
-            indent=1,
-        )
-        print(out)  # noqa: T201
 
 
 class ScrambleManager:

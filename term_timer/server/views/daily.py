@@ -20,6 +20,8 @@ from term_timer.doctor import group_doctor_findings
 from term_timer.in_out import load_all_daily_solves
 from term_timer.in_out import load_solves
 from term_timer.interface.doctor import DoctorReporter
+from term_timer.interface.stats import DailySummaryReporter
+from term_timer.protocol.frames import Kind
 from term_timer.server.activity import ActivityCalendar
 from term_timer.server.activity import DailyActivityCalendar
 from term_timer.server.annotations import ActivityCalendarData
@@ -42,7 +44,6 @@ from term_timer.server.views.solves import SolveDetailView
 from term_timer.server.views.solves import SolveLocation
 from term_timer.server.views.solves import SolveUpdateCommentView
 from term_timer.server.views.solves import SolveUpdateFlagView
-from term_timer.stats import DailySummaryReporter
 from term_timer.stats import Statistics
 
 if TYPE_CHECKING:
@@ -56,6 +57,7 @@ STEP_LEGEND_KEYS: Final = ('3', '4', '5', '1')
 class DailyLocation(SolveLocation):
     """Daily sessions, stored and served apart from the regular ones."""
 
+    kind = Kind.DAILY
     directory = DAILY_DIRECTORY
     url_prefix = '/daily'
     empty_url = '/daily/{cube}/'

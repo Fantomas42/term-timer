@@ -5,6 +5,7 @@ from http import HTTPStatus
 from term_timer.server.app import Server
 from term_timer.tests.test_server_daily import DAY
 from term_timer.tests.test_server_daily import DailyServerTestCase
+from term_timer.tests.test_server_origin import SHOWN
 
 # A phone on the same Wi-Fi as the computer serving the pages.
 LAN_CLIENT = '192.168.1.20'
@@ -51,7 +52,7 @@ class TestRemoteWrites(DailyServerTestCase):
         ):
             with self.subTest(action=action):
                 status, _headers, _body = self.client.post(
-                    f'/daily/3/{ DAY }/1/{ action }/', form,
+                    f'/daily/3/{ DAY }/1/{ action }/', {**SHOWN, **form},
                     remote=LAN_CLIENT,
                 )
 
@@ -61,7 +62,7 @@ class TestRemoteWrites(DailyServerTestCase):
     def test_remote_session_delete_refused(self) -> None:
         """The routes of a named session are refused as well."""
         status, _headers, _body = self.client.post(
-            '/3/default/1/delete/', remote=LAN_CLIENT,
+            '/3/default/1/delete/', SHOWN, remote=LAN_CLIENT,
         )
 
         self.assertEqual(status, HTTPStatus.FORBIDDEN)
@@ -69,7 +70,7 @@ class TestRemoteWrites(DailyServerTestCase):
     def test_local_delete_allowed(self) -> None:
         """A loopback client still deletes a solve."""
         status, _headers, _body = self.client.post(
-            f'/daily/3/{ DAY }/1/delete/', remote='::1',
+            f'/daily/3/{ DAY }/1/delete/', SHOWN, remote='::1',
         )
 
         self.assertEqual(status, HTTPStatus.SEE_OTHER)

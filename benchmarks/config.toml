@@ -1,6 +1,5 @@
 # Configuration the benchmarks run with, the settings of a daily
 # Bluetooth session, fixed so that saved runs stay comparable.
-# The session benchmark appends its own [publisher] section.
 
 [timer]
 motto = "Go Go Go:"

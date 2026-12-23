@@ -11,7 +11,6 @@ from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.constants import SolveFlag
-from term_timer.interface.console import console
 from term_timer.solve import Solve
 from term_timer.solve import SolveData
 
@@ -262,33 +261,31 @@ class Importer:
 
         return solves
 
-    def import_file(self, source: str) -> int:
+    def read_file(self, source: Path) -> list[SolveData] | None:
         """
-        Import solve data from an external timer export file.
+        Read the solves of an external timer export file.
 
         Automatically detects the file format and timer application based on
         file extension and content. Supports csTimer JSON/CSV and Cubeast CSV
-        formats. Prints the imported solves as JSON to stdout.
+        formats.
 
         Args:
             source: Path to the export file to import.
 
         Returns:
-            Exit code: 0 for success, 1 for invalid format.
+            The solves, oldest first, None for an unknown format.
 
         """
-        source_path = Path(source)
-
         solves: list[SolveData] | None = None
 
-        if source.endswith(('.json', '.txt')):
-            with source_path.open(encoding='utf-8') as fd:
+        if source.name.endswith(('.json', '.txt')):
+            with source.open(encoding='utf-8') as fd:
                 data: dict[str, Any] = json.load(fd)
 
             solves = self.cstimer_json(data)
 
-        elif source.endswith('.csv'):
-            with source_path.open(encoding='utf-8') as fd:
+        elif source.name.endswith('.csv'):
+            with source.open(encoding='utf-8') as fd:
                 data_lines: list[str] = fd.readlines()
 
             if 'No.;' in data_lines[0]:
@@ -297,13 +294,6 @@ class Importer:
                 solves = self.cubeast_csv(data_lines)
 
         if solves is None:
-            console.print('Invalid export format', style='warning')
-            return 1
+            return None
 
-        solves = sorted(solves, key=operator.itemgetter('date'))
-
-        out = json.dumps(solves, indent=1)
-
-        print(out)  # noqa: T201
-
-        return 0
+        return sorted(solves, key=operator.itemgetter('date'))

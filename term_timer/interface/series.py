@@ -4,13 +4,10 @@ from typing import TYPE_CHECKING
 from term_timer.formatter import format_delta
 from term_timer.formatter import format_time
 from term_timer.interface.console import theme
-from term_timer.publisher import PUBLISHER
-from term_timer.publisher import RECORD_TOPIC
 
 if TYPE_CHECKING:
     from rich.console import Console as RichConsole
 
-    from term_timer.stats import Statistics
 
 # Generic style used when a series token has no dedicated console style
 SERIES_STYLE_FALLBACK = 'average'
@@ -30,11 +27,8 @@ class SeriesReporter:
     """
     Mixin rendering configurable rolling-average series for solves.
 
-    Factorises the per-solve display once duplicated between the timer
-    and the trainer: the inline ``extra`` stats line and the broken-records
-    watch. Both are driven by a configurable series of ``(kind, size)``
-    pairs (see ``parse_series``), so the timer, the trainer and the session
-    table all render the same averages from a single place.
+    The averages and the records come from the daemon, which chooses the
+    series: a solve and a training draw them the same way.
     """
 
     if TYPE_CHECKING:
@@ -75,42 +69,29 @@ class SeriesReporter:
         return f'{ kind.capitalize() }{ size }'
 
     @classmethod
-    def format_series_line(
+    def series_line(
             cls,
-            stats: 'Statistics',
-            series: list[tuple[str, int]],
+            delta: int,
+            averages: list[tuple[str, int, int]],
             *,
             suffix: str = '',
     ) -> str:
         """
-        Build the inline per-solve stats line for a configurable series.
-
-        Starts with the delta against the previous solve, then appends each
-        series entry whose window is reachable (``total >= size``). An
-        optional suffix is appended last (used by the trainer for its speed
-        trend).
+        Spell the delta and the averages following a solve.
 
         Args:
-            stats: Statistics for the session up to and including this solve.
-            series: Series of ``(kind, size)`` pairs to display.
+            delta: Difference with the previous solve.
+            averages: Kind, size and value of each average.
             suffix: Extra markup appended at the end of the line.
 
         Returns:
-            Rich-formatted line, or an empty string for the first solve.
+            Rich-formatted line.
 
         """
-        if stats.total <= 1:
-            return ''
+        parts = [format_delta(delta)]
 
-        parts = [format_delta(stats.delta)]
-
-        for kind, size in series:
-            if stats.total < size:
-                continue
-
-            value = getattr(stats, kind)(size, stats.stack_time)
-            token = f'{ kind }{ size }'
-            style = cls.series_style(token)
+        for kind, size, value in averages:
+            style = cls.series_style(f'{ kind }{ size }')
             label = cls.series_label(kind, size)
             parts.append(
                 f'[{ style }]{ label } { format_time(value) }[/{ style }]',
@@ -122,137 +103,28 @@ class SeriesReporter:
 
         return line
 
-    def print_best_record(
-            self,
-            new_stats: 'Statistics',
-            old_stats: 'Statistics',
-    ) -> list[tuple[str, int, int]]:
+    def print_record(self, kind: str, value: int, previous: int) -> None:
         """
-        Print the overall record line when this solve is a new best.
-
-        The single stands apart from the series: it is no rolling
-        average, and it is the one record every session watches. It is
-        returned in the same shape as the series ones, so that a caller
-        publishing records reads a single list built by a single
-        comparison.
+        Print the line celebrating a record.
 
         Args:
-            new_stats: Statistics including the latest solve.
-            old_stats: Statistics before the latest solve.
-
-        Returns:
-            The ``('single', value, previous)`` triple, empty when the
-            solve broke nothing.
+            kind: ``single``, or the token of an average.
+            value: The new record.
+            previous: The former one.
 
         """
-        if new_stats.total <= 1 or new_stats.best >= old_stats.best:
-            return []
-
-        mc = 9 + len(str(self.counter))
+        if kind == 'single':
+            emoji, label = ':rocket:', 'New PB !'
+        else:
+            series = (kind[:2], int(kind[2:]))
+            emoji = SERIES_RECORD_EMOJI.get(
+                series, SERIES_RECORD_EMOJI_FALLBACK,
+            )
+            label = f'Best { self.series_label(*series) }'
 
         self.console.print(
-            f'[record]:rocket:{ "New PB !".center(mc) }[/record]',
-            f'[best]{ format_time(new_stats.best) }[/best]',
-            format_delta(new_stats.best - old_stats.best),
+            f'[record]{ emoji }'
+            f'{ label.center(9 + len(str(self.counter))) }[/record]',
+            f'[best]{ format_time(value) }[/best]',
+            format_delta(value - previous),
         )
-
-        return [('single', new_stats.best, old_stats.best)]
-
-    def print_session_records(
-            self,
-            new_stats: 'Statistics',
-            old_stats: 'Statistics',
-            series: list[tuple[str, int]],
-    ) -> list[tuple[str, int, int]]:
-        """
-        Print a record line for each series average beaten by this solve.
-
-        Compares each new rolling average against the session best held
-        before the solve and celebrates the ones that improved. The overall
-        ``New PB`` line stays outside the series, in ``print_best_record``.
-
-        The broken records are returned rather than only printed, so that
-        a caller publishing them on the event stream reads the very same
-        comparison the line celebrates, instead of running it twice.
-
-        Args:
-            new_stats: Statistics including the latest solve.
-            old_stats: Statistics before the latest solve.
-            series: Series of ``(kind, size)`` pairs to watch.
-
-        Returns:
-            One ``(token, value, previous)`` triple per broken record, in
-            the order they are printed.
-
-        """
-        records: list[tuple[str, int, int]] = []
-
-        if new_stats.total <= 1:
-            return records
-
-        mc = 9 + len(str(self.counter))
-
-        for kind, size in series:
-            if new_stats.total < size:
-                continue
-
-            value = getattr(new_stats, kind)(size, new_stats.stack_time)
-            best = getattr(old_stats, f'best_{ kind }')(size)
-
-            if value <= 0 or value >= best:
-                continue
-
-            records.append((f'{ kind }{ size }', value, best))
-
-            emoji = SERIES_RECORD_EMOJI.get(
-                (kind, size), SERIES_RECORD_EMOJI_FALLBACK,
-            )
-            label = f'Best { self.series_label(kind, size) }'
-            self.console.print(
-                f'[record]{ emoji }{ label.center(mc) }[/record]',
-                f'[best]{ format_time(value) }[/best]',
-                format_delta(value - best),
-            )
-
-        return records
-
-    def publish_records(
-            self,
-            records: list[tuple[str, int, int]],
-            scope: str,
-            case: str = '',
-    ) -> None:
-        """
-        Publish the records the attempt just broke.
-
-        The class finding the records is the one publishing them: the
-        celebrating lines and the messages read one comparison, run
-        once, so a session and a training can never disagree on what
-        was broken.
-
-        The scope says what the value was read against. A ``session``
-        one compares against the stack the session runs on; a ``case``
-        one compares against every timing a trained case ever got, and
-        names that case, so two sessions of the same case keep on
-        breaking the same records.
-
-        Args:
-            records: The ``(kind, value, previous)`` triples broken.
-            scope: What the values were read against.
-            case: The case the records belong to, on a ``case`` scope.
-
-        """
-        for kind, value, previous in records:
-            data = {
-                'kind': kind,
-                'scope': scope,
-                'value': value,
-                'previous': previous,
-                'delta': value - previous,
-                'counter': self.counter,
-            }
-
-            if case:
-                data['case'] = case
-
-            PUBLISHER.publish(RECORD_TOPIC, data)

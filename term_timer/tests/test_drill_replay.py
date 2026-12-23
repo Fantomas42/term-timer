@@ -1,0 +1,255 @@
+"""
+Drills of the daemon against the ones of the former driller.
+
+``replays/former_driller.json`` was made with the driller of version 1,
+before it was removed: scripted moves and keys on a frozen clock, with the
+states, the reps, the sounds and the screen they led to. The daemon has
+to measure the very same reps, and its client to say the same of them.
+"""
+import asyncio
+import json
+import unittest
+from argparse import Namespace
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
+
+from term_timer.client import drill as client_module
+from term_timer.client.drill import DrillClient
+from term_timer.client.request import drill_request
+from term_timer.daemon.drill import DrillSession
+from term_timer.daemon.options import read_request
+from term_timer.daemon.session import Party
+from term_timer.daemon.settings import Settings
+from term_timer.interface.console import console
+from term_timer.protocol.frames import BadRequestError
+from term_timer.protocol.frames import Fields
+from term_timer.protocol.frames import Kind
+
+FROZEN = Path(__file__).with_name('replays') / 'former_driller.json'
+
+SETTINGS = Settings(
+    countdown=0, show_steps=True, method='cf4op', orientation='UF',
+    origins=frozenset(),
+)
+
+TERM = Party('c1', 'term')
+
+MS = 1_000_000
+
+
+class Replay:
+    """A scripted drill, played on the daemon."""
+
+    def __init__(self, scenario: dict[str, Any]) -> None:
+        """
+        Prepare the session.
+
+        Args:
+            scenario: What was frozen.
+
+        """
+        self.scenario = scenario
+        self.options = Namespace(
+            **scenario['options'], metronome=0.0, bluetooth=None,
+        )
+        self.told: list[tuple[str, dict[str, Any]]] = []
+        self.worker = ThreadPoolExecutor(1)
+        self.session = DrillSession(
+            'a1',
+            read_request(
+                Fields(drill_request(self.options)), SETTINGS, Kind.DRILL,
+            ),
+            worker=self.worker,
+            publish=lambda _, topic, data, __: self.told.append(
+                (topic, data),
+            ),
+        )
+
+    def of(self, topic: str) -> list[dict[str, Any]]:
+        """
+        Find the events of a topic.
+
+        Args:
+            topic: The topic.
+
+        Returns:
+            Their data, oldest first.
+
+        """
+        return [data for name, data in self.told if name == topic]
+
+    async def play(self) -> None:
+        """Play the script."""
+        session = self.session
+        await session.open(TERM)
+        if self.scenario['cubed']:
+            await session.attach(TERM, {}, SOLVED_FACELETS_3x3x3)
+
+        for given in self.scenario['inputs']:
+            if isinstance(given, str):
+                move, _, date = given.partition('@')
+                await session.feed(
+                    TERM.cid,
+                    'cube.rotation' if move[0] in 'xyz' else 'cube.move',
+                    Fields({'move': move, 'clock': int(date) * MS}),
+                )
+            else:
+                await self.press(given)
+
+        if not session.engine.ended:
+            await session.close()
+        self.worker.shutdown()
+
+    async def press(self, given: dict[str, Any]) -> None:
+        """
+        Do what the client does of a key, or of an inspection over.
+
+        Args:
+            given: The key and its date.
+
+        """
+        engine = self.session.engine
+        clock = given['at'] * MS
+
+        if engine.state == 'solving':
+            await self.session.act(lambda: engine.stop(TERM.cid, clock))
+        elif given['key'] in {'q', '\x1b'}:
+            await self.session.close()
+        else:
+            await self.session.act(lambda: engine.start(TERM.cid, clock))
+
+    async def show(self) -> list[str]:
+        """
+        Have the client draw what was told.
+
+        Returns:
+            The lines staying on the screen.
+
+        """
+        client = DrillClient(self.options, drill_request(self.options))
+        client.info = self.of('session.info')[-1]
+        client.snapshot = {'session.info': client.info}
+
+        with (
+                console.capture() as capture,
+                patch('term_timer.interface.stats.plt'),
+                patch.object(client.screen, 'clear_line'),
+                patch.object(client.screen, 'start_stopwatch'),
+                patch.object(client.screen, 'ready_line'),
+                patch.object(client, 'inspect'),
+        ):
+            client.announce()
+            for topic, data in self.told:
+                if topic in client.handlers:
+                    await client.handlers[topic](data)
+            await client.summarize()
+
+        return [
+            line for text in capture.get().split('\n') if (
+                line := text.rstrip()
+            )
+        ]
+
+    def states(self) -> list[str]:
+        """
+        List the states of the session, as the former driller had them.
+
+        Returns:
+            The states, without what is new.
+
+        """
+        states = [data['state'] for data in self.of('session.state')]
+        if not self.scenario['cubed']:
+            # A rep by hand waits for its key in a state of its own
+            return [state for state in states if state != 'scrambled']
+        if states[2:3] == ['scrambled']:
+            # The cube came after the session: ready by hand, then on it
+            del states[2]
+
+        return states
+
+
+def expected_states(scenario: dict[str, Any]) -> list[str]:
+    """
+    List the states of the former driller, without what is gone.
+
+    A rep started by the cube went through an inspection over at once.
+    A session left during an inspection, or by a wrong move, crossed one
+    more state on its way out.
+
+    Args:
+        scenario: What was frozen.
+
+    Returns:
+        The states.
+
+    """
+    states = list(scenario['states'])
+    if scenario['cubed'] and scenario['options']['countdown']:
+        del states[3:5]
+    if states[-1] == 'inspected' or (
+            states.count('stop') > len(scenario['drills'])
+    ):
+        del states[-1]
+
+    return states
+
+
+class TestFormerDriller(unittest.TestCase):
+    """The daemon drills as version 1 did."""
+
+    maxDiff = None
+
+    def test_same_drills(self) -> None:
+        """Reps, states and screens are the same."""
+        frozen = json.loads(FROZEN.read_text('utf-8'))
+        self.assertEqual(len(frozen), 26)
+
+        for name, scenario in frozen.items():
+            with self.subTest(name):
+                if scenario['code']:
+                    self.refuse(scenario)
+                else:
+                    self.compare(scenario)
+
+    def refuse(self, scenario: dict[str, Any]) -> None:
+        """
+        Check that an algorithm is refused with the same words.
+
+        Args:
+            scenario: What was frozen.
+
+        """
+        with self.assertRaises(BadRequestError) as refusal:
+            Replay(scenario)
+        self.assertEqual(
+            [DrillClient.excuse(refusal.exception)], scenario['screen'],
+        )
+
+    def compare(self, scenario: dict[str, Any]) -> None:
+        """
+        Compare a drill to the frozen one.
+
+        Args:
+            scenario: What was frozen.
+
+        """
+        replay = Replay(scenario)
+        asyncio.run(replay.play())
+
+        self.assertEqual(replay.of('session.drill'), scenario['drills'])
+        self.assertEqual(replay.states(), expected_states(scenario))
+
+        with patch.object(client_module, 'SOUND_PLAYER') as sounds:
+            self.assertEqual(asyncio.run(replay.show()), scenario['screen'])
+        self.assertEqual(
+            sounds.solve_step.call_count, len(scenario['drills']),
+        )
+
+
+if __name__ == '__main__':
+    unittest.main()

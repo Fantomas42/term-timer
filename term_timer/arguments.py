@@ -53,6 +53,7 @@ COMMAND_ALIASES: Final[dict[str, list[str]]] = {
     'merge': ['mg', 'j'],
     'config': ['cf', 'k'],
     'reset': ['rs', 'q'],
+    'daemon': ['dm', 'a'],
 }
 
 COMMAND_RESOLUTIONS: dict[str, str] = {}
@@ -1747,6 +1748,44 @@ def reset_arguments(subparsers: '_SubParsers') -> ArgumentParser:
     return parser
 
 
+def daemon_arguments(subparsers: '_SubParsers') -> ArgumentParser:
+    """
+    Create argument parser for daemon command.
+
+    Returns:
+        Configured argument parser for daemon command.
+
+    """
+    parser = subparsers.add_parser(
+        'daemon',
+        help='Control the daemon holding the solves',
+        description=(
+            'Start, stop or question the daemon holding the solves '
+            'and running the sessions.'
+        ),
+        aliases=COMMAND_ALIASES['daemon'],
+    )
+
+    parser.add_argument(
+        'action',
+        choices=('start', 'stop', 'restart', 'reload', 'status'),
+        help=(
+            'Reload reads the configuration again, '
+            'restart runs the code again.'
+        ),
+    )
+    parser.add_argument(
+        '-f', '--force',
+        action='store_true',
+        help=(
+            'Stop or restart even when a session is open.\n'
+            'Default: False.'
+        ),
+    )
+
+    return parser
+
+
 def get_parser() -> ArgumentParser:
     """
     Build and return the argument parser without parsing.
@@ -1788,6 +1827,7 @@ def get_parser() -> ArgumentParser:
     import_arguments(subparsers)
     merge_arguments(subparsers)
     config_arguments(subparsers)
+    daemon_arguments(subparsers)
 
     return parser
 

@@ -2,6 +2,7 @@
 import html
 import logging
 import traceback
+from http import HTTPStatus
 from pathlib import Path
 from random import Random
 
@@ -10,6 +11,7 @@ from bottle import HTTPError
 from term_timer.scrambler import scrambler
 from term_timer.server.annotations import Error404Context
 from term_timer.server.annotations import Error500Context
+from term_timer.server.annotations import RefusalContext
 from term_timer.server.annotations import TracebackFrame
 from term_timer.server.views.base import View
 
@@ -107,6 +109,55 @@ class Error404View(ErrorView):
             'message': self.error.body,
             'path': self.path,
             'scramble': self.get_scramble(),
+        }
+
+
+class RefusalView(ErrorView):
+    """
+    View for a change of a solve the daemon did not write, or refused.
+
+    The site stays readable without the daemon: only the change failed.
+    """
+
+    template_name = 'refusal.html'
+
+    def __init__(
+            self, error: HTTPError, path: str = '', typed: str = '',
+    ) -> None:
+        """
+        Initialize the page.
+
+        Args:
+            error: HTTP error object telling why.
+            path: Path the change was sent to.
+            typed: Comment that is not written.
+
+        """
+        super().__init__(error, path)
+        self.typed = typed
+
+    def get_context(self) -> RefusalContext:
+        """
+        Build context for the template.
+
+        Returns:
+            Dictionary containing the reason and the ways back.
+
+        """
+        solve_url = self.path.rstrip('/').rpartition('/')[0]
+        session_url = solve_url.rpartition('/')[0]
+
+        return {
+            'status': self.error.status_code,
+            'title': (
+                'This solve moved'
+                if self.error.status_code == HTTPStatus.CONFLICT
+                else 'The daemon did not answer'
+            ),
+            'message': self.error.body,
+            'typed': self.typed,
+            'session_url': f'{ session_url }/',
+            'solve_url': f'{ solve_url }/',
         }
 
 

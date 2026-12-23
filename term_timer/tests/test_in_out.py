@@ -1,4 +1,5 @@
 """Tests for in out."""
+import errno
 import json
 import tempfile
 import unittest
@@ -6,14 +7,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from term_timer.fsrs.storage import CaseTraining
-from term_timer.fsrs.storage import Trainings
 from term_timer.in_out import list_training_steps
 from term_timer.in_out import load_all_solves
 from term_timer.in_out import load_solves
-from term_timer.in_out import load_trainings
 from term_timer.in_out import read_trainings
-from term_timer.in_out import save_solves
-from term_timer.in_out import save_trainings
+from term_timer.in_out import write_atomically
 
 
 class TestInOut(unittest.TestCase):
@@ -181,59 +179,6 @@ class TestTrainingsSolution(unittest.TestCase):
 
         self.assertNotIn('solution', case.as_save)
 
-    def test_load_trainings_reads_solution(self) -> None:
-        """load_trainings deserializes the solution key into the case."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            (directory / 'CFOP').mkdir()
-            (directory / 'CFOP' / 'OLL.json').write_text(
-                json.dumps(
-                    {
-                        'Sune': {
-                            'last_date': 1700000000,
-                            'timings': [1234],
-                            'solution': "R U R' U R U2 R'",
-                        },
-                    },
-                ),
-                encoding='utf-8',
-            )
-
-            with patch('term_timer.in_out.TRAININGS_DIRECTORY', directory):
-                trainings = load_trainings('CFOP', 'OLL')
-
-            self.assertEqual(
-                trainings.cases['Sune'].solution,
-                "R U R' U R U2 R'",
-            )
-
-    def test_solution_survives_save_round_trip(self) -> None:
-        """A manually-added solution is preserved across save/load."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-
-            trainings = Trainings(
-                method='CFOP',
-                step='OLL',
-                cases={
-                    'Sune': CaseTraining(
-                        code='Sune',
-                        last_date=1700000000,
-                        timings=[1234],
-                        solution="R U R' U R U2 R'",
-                    ),
-                },
-            )
-
-            with patch('term_timer.in_out.TRAININGS_DIRECTORY', directory):
-                save_trainings(trainings)
-                reloaded = load_trainings('CFOP', 'OLL')
-
-            self.assertEqual(
-                reloaded.cases['Sune'].solution,
-                "R U R' U R U2 R'",
-            )
-
 
 class TestReadTrainings(unittest.TestCase):
     """read_trainings is the side-effect free, fault tolerant reader."""
@@ -274,8 +219,8 @@ class TestReadTrainings(unittest.TestCase):
 
         self.assertIsNone(read_trainings('CFOP', 'OLL'))
 
-    def test_valid_file_matches_load_trainings(self) -> None:
-        """A valid file reads exactly as load_trainings loads it."""
+    def test_valid_file(self) -> None:
+        """Times and the solution chosen by hand are read."""
         self.write(json.dumps({
             '27': {
                 'last_date': 1700000000,
@@ -284,10 +229,12 @@ class TestReadTrainings(unittest.TestCase):
             },
         }))
 
-        self.assertEqual(
-            read_trainings('CFOP', 'OLL'),
-            load_trainings('CFOP', 'OLL'),
-        )
+        trainings = read_trainings('CFOP', 'OLL')
+        assert trainings is not None  # noqa: S101
+        self.assertEqual(trainings.cases['27'], CaseTraining(
+            code='27', last_date=1700000000, timings=[1234, 2345],
+            solution="R U R' U R U2 R'",
+        ))
 
 
 class TestListTrainingSteps(unittest.TestCase):
@@ -315,75 +262,81 @@ class TestListTrainingSteps(unittest.TestCase):
                 )
 
 
-class TestAtomicSave(unittest.TestCase):
-    """A save replaces the file whole or leaves it untouched."""
+class TestAtomicWrite(unittest.TestCase):
+    """A write replaces the file whole or leaves it untouched."""
 
     ORIGINAL = '[{"date": 1}]'
 
-    # A dump the file cannot encode: the write fails after the file is
-    # opened, as a full disk or a process killed mid-write would.
+    # A content the file cannot encode: the write fails after the file is
+    # opened, as a process killed in the middle would.
     UNENCODABLE = '[\udc80]'
 
-    def test_failed_save_solves_keeps_file(self) -> None:
-        """A save failing mid-write keeps the previous solves on disk."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            source = directory / '3x3x3.json'
-            source.write_text(self.ORIGINAL, encoding='utf-8')
+    def setUp(self) -> None:
+        """Write a file."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.directory = Path(tmp.name)
+        self.source = self.directory / '3x3x3.json'
+        self.source.write_text(self.ORIGINAL, encoding='utf-8')
 
-            with (
-                patch('term_timer.in_out.json.dumps',
-                      return_value=self.UNENCODABLE),
-                self.assertRaises(UnicodeError),
-            ):
-                save_solves(3, 'default', [], directory=directory)
+    def assert_only(self, content: str) -> None:
+        """Check the file, and that nothing is next to it."""
+        self.assertEqual(self.source.read_text(encoding='utf-8'), content)
+        self.assertEqual(list(self.directory.iterdir()), [self.source])
 
-            self.assertEqual(
-                source.read_text(encoding='utf-8'), self.ORIGINAL,
-            )
-            self.assertEqual(
-                [path.name for path in directory.iterdir()],
-                ['3x3x3.json'],
-            )
+    def test_replaced(self) -> None:
+        """A write leaves the new content and no temporary."""
+        write_atomically(self.source, '[]')
 
-    def test_failed_save_trainings_keeps_file(self) -> None:
-        """A save failing mid-write keeps the previous trainings on disk."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            (directory / 'CFOP').mkdir()
-            source = directory / 'CFOP' / 'OLL.json'
-            source.write_text(self.ORIGINAL, encoding='utf-8')
-            trainings = Trainings(method='CFOP', step='OLL', cases={})
+        self.assert_only('[]')
 
-            with (
-                patch('term_timer.in_out.TRAININGS_DIRECTORY', directory),
-                patch('term_timer.in_out.json.dumps',
-                      return_value=self.UNENCODABLE),
-                self.assertRaises(UnicodeError),
-            ):
-                save_trainings(trainings)
+    def test_failure_keeps_the_file(self) -> None:
+        """A write failing in the middle keeps the previous content."""
+        with self.assertRaises(UnicodeError):
+            write_atomically(self.source, self.UNENCODABLE)
 
-            self.assertEqual(
-                source.read_text(encoding='utf-8'), self.ORIGINAL,
-            )
-            self.assertEqual(
-                [path.name for path in (directory / 'CFOP').iterdir()],
-                ['OLL.json'],
-            )
+        self.assert_only(self.ORIGINAL)
 
-    def test_save_solves_leaves_only_the_file(self) -> None:
-        """A successful save replaces the file and leaves no temporary."""
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            source = directory / '3x3x3-2026-11-22.json'
-            source.write_text(self.ORIGINAL, encoding='utf-8')
+    def test_full_disk_keeps_the_file(self) -> None:
+        """A disk that cannot take it all keeps the previous content."""
+        with (
+                patch(
+                    'term_timer.in_out.os.fsync',
+                    side_effect=OSError(errno.ENOSPC, 'full'),
+                ),
+                self.assertRaises(OSError),
+        ):
+            write_atomically(self.source, '[]')
 
-            self.assertTrue(
-                save_solves(3, '2026-11-22', [], directory=directory),
-            )
+        self.assert_only(self.ORIGINAL)
 
-            self.assertEqual(json.loads(source.read_text('utf-8')), [])
-            self.assertEqual(
-                [path.name for path in directory.iterdir()],
-                ['3x3x3-2026-11-22.json'],
-            )
+    def test_on_the_disk_before_the_renaming(self) -> None:
+        """A power cut never finds a name without its content."""
+        steps: list[str] = []
+        with (
+                patch(
+                    'term_timer.in_out.os.fsync',
+                    side_effect=lambda _: steps.append(
+                        self.source.read_text('utf-8'),
+                    ),
+                ),
+        ):
+            write_atomically(self.source, '[]')
+
+        # The content, then the directory
+        self.assertEqual(steps, [self.ORIGINAL, '[]'])
+
+    def test_symbolic_link(self) -> None:
+        """The file a link points to is replaced, not the link."""
+        elsewhere = self.directory / 'keep'
+        elsewhere.mkdir()
+        target = elsewhere / 'cstimer.json'
+        target.write_text(self.ORIGINAL, encoding='utf-8')
+        link = self.directory / '3x3x3-cstimer.json'
+        link.symlink_to('keep/cstimer.json')
+
+        write_atomically(link, '[]')
+
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(target.read_text(encoding='utf-8'), '[]')
+        self.assertEqual(list(elsewhere.iterdir()), [target])

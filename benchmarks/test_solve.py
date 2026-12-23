@@ -16,11 +16,12 @@ from pytest_benchmark.fixture import BenchmarkFixture
 from rich.console import Console as RichConsole
 
 from benchmarks.harness import SOLUTION_TIME
+from benchmarks.harness import build_screen
 from benchmarks.harness import build_solve
-from benchmarks.harness import build_timer
 from term_timer.constants import SECOND
+from term_timer.daemon.report import broken_records
+from term_timer.daemon.report import stats_report
 from term_timer.solve import Solve
-from term_timer.timer import Timer
 
 ROUNDS = 30
 
@@ -39,22 +40,23 @@ def fresh_solve() -> tuple[tuple[Solve], dict[str, object]]:
     return (build_solve(SOLUTION_TIME, HISTORY + 1),), {}
 
 
-def finished_attempt() -> tuple[tuple[Timer, Solve], dict[str, object]]:
+def finished_attempt() -> tuple[tuple[list[Solve]], dict[str, object]]:
     """
-    Build a timer with its session history, and the solve just done.
+    Build the history of a session, and the solve just done.
 
     Returns:
         The arguments of one round.
 
     """
-    timer = build_timer()
-    timer.stack = [
-        build_solve(SOLUTION_TIME + (index % 17 - 8) * SECOND, index + 1)
-        for index in range(HISTORY)
-    ]
-    timer.counter = HISTORY + 1
-    timer.elapsed_time = SOLUTION_TIME
-    return (timer, build_solve(SOLUTION_TIME, HISTORY + 1)), {}
+    return ([
+        *(
+            build_solve(
+                SOLUTION_TIME + (index % 17 - 8) * SECOND, index + 1,
+            )
+            for index in range(HISTORY)
+        ),
+        build_solve(SOLUTION_TIME, HISTORY + 1),
+    ],), {}
 
 
 def test_analysis(benchmark: BenchmarkFixture) -> None:
@@ -73,10 +75,17 @@ def test_solve_line(benchmark: BenchmarkFixture) -> None:
         Path(os.devnull).open('w', encoding='utf-8') as null,
         redirect_stdout(null),
     ):
-        console = RichConsole(file=null, force_terminal=True, width=120)
+        screen = build_screen(
+            RichConsole(file=null, force_terminal=True, width=120),
+        )
 
-        def report(timer: Timer, solve: Solve) -> None:
-            timer.console = console
-            timer.solve_line(solve)
+        def report(solves: list[Solve]) -> None:
+            records = [
+                {'kind': kind, 'value': value, 'previous': previous}
+                for kind, value, previous in broken_records(
+                    3, solves[:-1], solves,
+                )
+            ]
+            screen.result_line(solves[-1], stats_report(3, solves), records)
 
         benchmark.pedantic(report, setup=finished_attempt, rounds=ROUNDS)

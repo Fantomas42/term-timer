@@ -1,0 +1,29 @@
+{% extends "skeleton.html" %}
+{% from 'components/button.html' import button %}
+
+{% block description %}Nothing changed{% endblock %}
+
+{% block title %}Not written{% endblock %}
+
+{% block stylesheets %}
+  <link rel="stylesheet" href="{{ '/static/css/pages/error.css'|asset }}">
+{% endblock %}
+
+{% block body %}
+  <div class="error" data-status="{{ status }}">
+    <div class="error-zone" data-zone="message">
+      <p class="error-code" aria-hidden="true">{% for digit in status|string %}<span>{{ digit }}</span>{% endfor %}</p>
+      <h1 class="error-title">{{ title }}</h1>
+      <p class="error-message">{{ message }}</p>
+      {% if typed %}
+        <p class="error-hint">Your comment, to copy before leaving:</p>
+        <p class="error-path"><code>{{ typed }}</code></p>
+      {% endif %}
+
+      <nav class="error-back" aria-label="Ways back">
+        {{ button('Open the session', href=session_url, tone='good') }}
+        {{ button('Open the solve', href=solve_url) }}
+      </nav>
+    </div>
+  </div>
+{% endblock %}

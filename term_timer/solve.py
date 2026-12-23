@@ -39,6 +39,7 @@ from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.constants import SOLVES_DIRECTORY
 from term_timer.constants import SolveFlag
+from term_timer.doctor import Diagnostic
 from term_timer.doctor import generate_solve_diagnostics
 from term_timer.doctor import group_solve_diagnostics
 from term_timer.formatter import format_alg_aufs
@@ -356,6 +357,17 @@ class Solve:  # noqa: PLR0904
         return prettify_moves(
             self.translation(self.solution),
         )
+
+    @cached_property
+    def metrics(self) -> dict[str, int]:
+        """
+        Count the moves of the reconstruction, in every metric.
+
+        Returns:
+            The counts, by name of metric.
+
+        """
+        return dict(self.reconstruction.metrics._asdict())
 
     @cached_property
     def fluency(self) -> int:
@@ -782,9 +794,8 @@ class Solve:  # noqa: PLR0904
             return ''
 
         metric_string = ''
-        metrics_dict = self.reconstruction.metrics._asdict()
         for metric in STATS_SOLVE_METRICS:
-            value = metrics_dict[metric]
+            value = self.metrics[metric]
             metric_string += (
                 f'[{ metric }]{ value } { metric.upper() }[/{ metric }] '
             )
@@ -1316,6 +1327,28 @@ class Solve:  # noqa: PLR0904
 
         plt.show()
 
+    @cached_property
+    def highlight_texts(self) -> list[str]:
+        """
+        Look for what went well.
+
+        Returns:
+            One sentence per success.
+
+        """
+        return generate_solve_highlights(self)
+
+    @cached_property
+    def diagnostic_items(self) -> list[Diagnostic]:
+        """
+        Look for what went wrong.
+
+        Returns:
+            The diagnostics, the worst first.
+
+        """
+        return generate_solve_diagnostics(self)
+
     def highlights(self) -> str:
         """
         Generate constructive highlights based on solve performance metrics.
@@ -1330,12 +1363,10 @@ class Solve:  # noqa: PLR0904
         if not self.advanced or not self.method_applied:
             return ''
 
-        highlights = generate_solve_highlights(self)
-
         highlight_lines = ['[stats]Highlights :[/stats]']
         highlight_lines.extend(
             f'[highlight] - { highlight }[/highlight]'
-            for highlight in highlights
+            for highlight in self.highlight_texts
         )
 
         return '\n'.join(highlight_lines)
@@ -1354,7 +1385,7 @@ class Solve:  # noqa: PLR0904
         if not self.advanced or not self.method_applied:
             return ''
 
-        items = generate_solve_diagnostics(self)
+        items = self.diagnostic_items
         if count is not None:
             items = items[:count]
 

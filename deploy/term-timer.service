@@ -1,0 +1,26 @@
+[Unit]
+Description=Term Timer daemon - it holds the solves and runs the sessions
+Documentation=file://__ROOT__/README.md
+
+# The user manager and nothing else: neither a display, nor a sound,
+# nor a cube. Wanted by default.target, for the first client of the day
+# to find it there; without it, that client starts it.
+
+[Service]
+Type=simple
+Environment="TERM_TIMER_HOME=__HOME__"
+Environment="TERM_TIMER_CONFIG=__CONFIG__"
+Environment="TERM_TIMER_DEBUG=__DEBUG__"
+ExecStart="__PYTHON__" -P -m term_timer.daemon
+# Waits for the answer: a configuration refused is a reload that failed
+ExecReload="__PROGRAM__" daemon reload
+Restart=on-failure
+RestartSec=3
+# Another daemon has the directory, or the configuration means nothing:
+# trying again changes neither
+RestartPreventExitStatus=3 4
+# A session under way ends, and its solve is written: well under this
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

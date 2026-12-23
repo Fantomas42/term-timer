@@ -15,11 +15,11 @@ from cubing_algs.structure import StructureData
 
 from term_timer.aggregator import SolvesMethodAggregator
 from term_timer.doctor import Diagnostic
+from term_timer.interface.stats import DailySummaryReporter
 from term_timer.server.filters import AlgToken
 from term_timer.server.share import ShareCode
 from term_timer.solve import Solve
-from term_timer.stats import DailySummaryReporter
-from term_timer.stats import SolveStatisticsReporter
+from term_timer.stats import SolveStatistics
 from term_timer.stats import Statistics
 
 
@@ -120,6 +120,17 @@ class Error404Context(TypedDict):
     message: str
     path: str
     scramble: str
+
+
+class RefusalContext(TypedDict):
+    """Template context for the page of a change that is not written."""
+
+    status: int
+    title: str
+    message: str
+    typed: str
+    session_url: str
+    solve_url: str
 
 
 class TracebackFrame(TypedDict):
@@ -318,7 +329,7 @@ class SessionDetailContext(TypedDict):
 
     cube: int
     session: str
-    stats: SolveStatisticsReporter
+    stats: SolveStatistics
     punchcard: dict[str, dict[str, int]]
     step: str
     case_uid: str

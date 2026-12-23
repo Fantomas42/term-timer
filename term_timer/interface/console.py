@@ -200,6 +200,11 @@ theme.update(UI_CONFIG)
 
 console = RichConsole(highlighter=None, theme=Theme(theme))
 
+# For the commands whose output is redirected to a file
+error_console = RichConsole(
+    highlighter=None, theme=Theme(theme), stderr=True,
+)
+
 
 class Console:
     """Mixin providing Rich console access for styled terminal output."""

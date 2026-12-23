@@ -30,19 +30,34 @@ from term_timer.constants import WEEK_DAYS
 from term_timer.constants import SolveFlag
 from term_timer.fsrs.storage import CaseTraining
 from term_timer.interface.console import theme as console_theme
+from term_timer.interface.stats import DailySummaryReporter
+from term_timer.interface.stats import DrillStatisticsReporter
+from term_timer.interface.stats import SolveStatisticsReporter
+from term_timer.interface.stats import StatisticsPrinter
+from term_timer.interface.stats import TrainerStatisticsReporter
 from term_timer.solve import Solve
 from term_timer.stats import TARGET_ALWAYS
 from term_timer.stats import TARGET_NEVER
-from term_timer.stats import DailySummaryReporter
 from term_timer.stats import DrillStatistics
-from term_timer.stats import SolveStatisticsReporter
+from term_timer.stats import SolveStatistics
 from term_timer.stats import Statistics
 from term_timer.stats import StatisticsTools
-from term_timer.stats import TrainerStatistics
 
 if TYPE_CHECKING:
-    from term_timer.annotations import CaseStats
-    from term_timer.annotations import MethodAnalysis
+    from term_timer.annotations import CaseReport
+    from term_timer.annotations import CfopReport
+
+
+def print_listing(
+        solves: list[Solve],
+        limit: int,
+        sorting: str = 'date',
+        filters: ListingFilters | None = None,
+) -> None:
+    """List solves, the way the command does."""
+    StatisticsPrinter.listing(
+        SolveStatistics(3, solves).listing_report(limit, sorting, filters),
+    )
 
 
 class TestStatisticsTools(unittest.TestCase):
@@ -249,7 +264,7 @@ class TestNormalizeTrim(unittest.TestCase):
 
 
 @patch('term_timer.stats.np.histogram')
-@patch('term_timer.stats.console')
+@patch('term_timer.interface.stats.console')
 class TestStatistics(unittest.TestCase):
     """Tests for Statistics class."""
 
@@ -479,12 +494,11 @@ class TestSolveStatisticsReporterListing(unittest.TestCase):
             Solve(5000000000, 1 * SECOND, 'U F R', DNF),
             Solve(7000000000, 1 * SECOND, 'F U R', '+2'),
         ]
-        self.listing = SolveStatisticsReporter(3, self.solves)
 
     @patch('term_timer.interface.console.console.print')
     def test_print_summary_with_limit(self, mock_console: Mock) -> None:
         """Test that print_summary respects the limit parameter."""
-        self.listing.listing(2, '')
+        print_listing(self.solves, 2)
 
         # Should print 2 solves + title
         self.assertEqual(mock_console.call_count, 3)
@@ -494,7 +508,7 @@ class TestSolveStatisticsReporterListing(unittest.TestCase):
             self, mock_console: Mock,
     ) -> None:
         """Test that print_summary handles limits larger than the stack size."""
-        self.listing.listing(10, '')
+        print_listing(self.solves, 10)
 
         # Should only print 4 solves (the size of our stack) + title
         self.assertEqual(mock_console.call_count, 5)
@@ -502,7 +516,7 @@ class TestSolveStatisticsReporterListing(unittest.TestCase):
     @patch('term_timer.interface.console.console.print')
     def test_print_summary_format(self, mock_console: Mock) -> None:
         """Test the formatting of the print_summary output."""
-        self.listing.listing(1, '')
+        print_listing(self.solves, 1)
 
         # Check the format of the most recent solve
         call_args = mock_console.call_args[0]
@@ -820,36 +834,24 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
 
     def test_listing_advanced_solve_links(self) -> None:
         """Test listing with advanced solves showing links."""
-        # Create mock advanced solve
-        mock_solve = Mock(spec=Solve)
-        mock_solve.final_time = 15 * SECOND
-        mock_solve.time = 15 * SECOND
-        mock_solve.advanced = True
-        mock_solve.link_term_timer = 'http://test.com'
-        mock_solve.datetime = Mock()
-        mock_solve.comment = ''
-        mock_solve.datetime.astimezone.return_value.strftime.return_value = (
-            '2023-01-01 12:00'
+        solve = Solve(
+            1672567200, 15 * SECOND, 'F R U', session='soir', solve_id=7,
         )
-        mock_solve.scramble = 'F R U'
-        mock_solve.flag = ''
-
-        reporter = SolveStatisticsReporter(3, [mock_solve])
 
         with patch('term_timer.interface.console.console.print') as mock_print:
-            reporter.listing(0, 'index')
+            print_listing([solve], 0)
 
-            # Should show advanced solve with link (lines 385-390)
-            call_args = [str(call) for call in mock_print.call_args_list]
-            link_found = any('link' in call.lower() for call in call_args)
-            self.assertTrue(link_found)
+        self.assertIn(
+            f'[link={ solve.link_term_timer }]',
+            mock_print.call_args.args[0],
+        )
 
     def test_listing_best_worst_time_highlighting(self) -> None:
         """Test listing highlights best and worst times."""
         reporter = SolveStatisticsReporter(3, self.solves)
 
         with patch('term_timer.interface.console.console.print') as mock_print:
-            reporter.listing(0, 'index')
+            print_listing(reporter.stack, 0)
 
             call_args = [str(call) for call in mock_print.call_args_list]
 
@@ -868,10 +870,8 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
         mock_solve.time = 15 * SECOND
         mock_solve.advanced = True
         mock_solve.score = 85.5
-        mock_solve.datetime = Mock()
-        mock_solve.datetime.astimezone.return_value.strftime.return_value = (
-            '2023-01-01 12:00'
-        )
+        mock_solve.date = 1672567200
+        mock_solve.cube_size = 3
         mock_solve.session = 'test_session'
         mock_solve.comment = ''
         mock_solve.device = 'GAN356 X'
@@ -892,7 +892,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
         mock_solve.reconstruction = Mock()
         mock_solve.recognition_percent = 25
         mock_solve.execution_percent = 75
-        mock_solve.reconstruction.metrics._asdict.return_value = {
+        mock_solve.metrics = {
             'qtm': 50,
             'htm': 45,
         }
@@ -907,7 +907,10 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
 
         reporter = SolveStatisticsReporter(3, [mock_solve])
 
-        with patch('term_timer.stats.STATS_SOLVE_METRICS', ['qtm', 'htm']), \
+        with patch(
+                'term_timer.interface.stats.STATS_SOLVE_METRICS',
+                ['qtm', 'htm'],
+        ), \
              patch('term_timer.interface.console.console.print') as mock_print:
 
             reporter.detail(
@@ -964,10 +967,8 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
                 mock_solve.time = 15 * SECOND
                 mock_solve.advanced = True
                 mock_solve.score = 85.5
-                mock_solve.datetime = Mock()
-                mock_solve.datetime.astimezone.return_value.strftime.return_value = (  # noqa: E501
-                    '2023-01-01 12:00'
-                )
+                mock_solve.date = 1672567200
+                mock_solve.cube_size = 3
                 mock_solve.session = 'test'
                 mock_solve.comment = ''
                 mock_solve.device = None
@@ -986,7 +987,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
                 mock_solve.recognition_percent = 25
                 mock_solve.execution_percent = 75
                 mock_solve.reconstruction = Mock()
-                mock_solve.reconstruction.metrics._asdict.return_value = {
+                mock_solve.metrics = {
                     'qtm': 50,
                 }
                 mock_solve.tps = 2.5
@@ -1001,7 +1002,8 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
                 reporter = SolveStatisticsReporter(3, [mock_solve])
 
                 with patch(
-                        'term_timer.stats.STATS_SOLVE_METRICS', ['qtm'],
+                        'term_timer.interface.stats.STATS_SOLVE_METRICS',
+                        ['qtm'],
                 ), patch(
                          'term_timer.interface.console.console.print',
                 ) as mock_print:
@@ -1045,10 +1047,8 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
         mock_solve.time = 15 * SECOND
         mock_solve.advanced = True
         mock_solve.score = 85.5
-        mock_solve.datetime = Mock()
-        mock_solve.datetime.astimezone.return_value.strftime.return_value = (
-            '2023-01-01 12:00'
-        )
+        mock_solve.date = 1672567200
+        mock_solve.cube_size = 3
         mock_solve.session = 'test'
         mock_solve.comment = ''
         mock_solve.device = None
@@ -1065,7 +1065,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
         mock_solve.recognition_percent = 25
         mock_solve.execution_percent = 75
         mock_solve.reconstruction = Mock()
-        mock_solve.reconstruction.metrics._asdict.return_value = {'qtm': 50}
+        mock_solve.metrics = {'qtm': 50}
         mock_solve.tps = 2.5
         mock_solve.fluency = 75
         mock_solve.all_missed_moves = 0
@@ -1083,7 +1083,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
 
         reporter = SolveStatisticsReporter(3, [mock_solve])
 
-        with patch('term_timer.stats.STATS_SOLVE_METRICS', ['qtm']), \
+        with patch('term_timer.interface.stats.STATS_SOLVE_METRICS', ['qtm']), \
              patch('term_timer.interface.console.console.print') as mock_print:
 
             reporter.detail(
@@ -1128,10 +1128,8 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
         mock_solve.time = 15 * SECOND
         mock_solve.advanced = True
         mock_solve.score = 85.5
-        mock_solve.datetime = Mock()
-        mock_solve.datetime.astimezone.return_value.strftime.return_value = (
-            '2023-01-01 12:00'
-        )
+        mock_solve.date = 1672567200
+        mock_solve.cube_size = 3
         mock_solve.session = 'test'
         mock_solve.comment = ''
         mock_solve.device = None
@@ -1148,7 +1146,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
         mock_solve.recognition_percent = 25
         mock_solve.execution_percent = 75
         mock_solve.reconstruction = Mock()
-        mock_solve.reconstruction.metrics._asdict.return_value = {'qtm': 50}
+        mock_solve.metrics = {'qtm': 50}
         mock_solve.tps = 2.5
         mock_solve.fluency = 75
         mock_solve.all_missed_moves = 0
@@ -1165,7 +1163,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
 
         reporter = SolveStatisticsReporter(3, [mock_solve])
 
-        with patch('term_timer.stats.STATS_SOLVE_METRICS', ['qtm']), \
+        with patch('term_timer.interface.stats.STATS_SOLVE_METRICS', ['qtm']), \
              patch('term_timer.interface.console.console.print'):
 
             reporter.detail(
@@ -1188,74 +1186,91 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
 
     def test_case_table_skip_case_handling(self) -> None:
         """Test case_table method with SKIP cases."""
-        reporter = SolveStatisticsReporter(3, self.solves)
-
-        with patch('term_timer.stats.Table') as mock_table_class, \
+        with patch('term_timer.interface.stats.Table') as mock_table_class, \
              patch('term_timer.interface.console.console.print'):
+            StatisticsPrinter.case_table(
+                'oll', [self.case_report('SKIP')], 'count', 'desc',
+            )
 
-            mock_table = Mock()
-            mock_table_class.return_value = mock_table
+        add_row = mock_table_class.return_value.add_row
+        add_row.assert_called_once()
+        self.assertEqual(
+            add_row.call_args.args[0], '[skipped]SKIPPED[/skipped]',
+        )
 
-            test_items: dict[str, CaseStats] = {
-                'SKIP case': {
-                    'count': 1,
-                    'frequency': 0.1,
-                    'case': get_case('OLL', 'SKIP'),
-                    'recognition': 100000000.0,
-                    'execution': 500000000.0,
-                    'time': 600000000.0,
-                    'ao12': 650000000,
-                    'ao5': 580000000,
-                    'qtm': 5.0,
-                    'tps': 8.3,
-                    'etps': 8.6,
-                },
-            }
+    @staticmethod
+    def case_report(case: str, ao5: int | None = None) -> 'CaseReport':
+        """
+        Spell the statistics of a case.
 
-            reporter.case_table('OLL', test_items, 'count', 'desc')
+        Returns:
+            The report.
 
-            # Should handle SKIP cases (line 637)
-            mock_table.add_row.assert_called_once()
-
-    def test_cfop_case_sorting_by_case(self) -> None:
-        """Test cfop method sorting by 'case'."""
-        reporter = SolveStatisticsReporter(3, self.solves)
-
-        analyses: MethodAnalysis = {
-            'total': 5,
-            'mean': 85.5,
-            'cases': {'oll': {}, 'pll': {}},
-            'stack': [],
+        """
+        return {
+            'case': case,
+            'count': 1,
+            'frequency': 0.1,
+            'probability': 0.01,
+            'recognition': 100000000.0,
+            'execution': 500000000.0,
+            'time': 600000000.0,
+            'ao5': ao5,
+            'ao12': None,
+            'qtm': 5.0,
+            'tps': 8.3,
+            'etps': 8.6,
         }
 
-        with patch.object(reporter, 'case_table') as mock_case_table, \
-             patch('term_timer.interface.console.console.print'):
+    def test_case_table_sorting(self) -> None:
+        """The cases are sorted by name, or by a figure some lack."""
+        reports = [
+            self.case_report('27', 580000000),
+            self.case_report('21'),
+            self.case_report('33', 480000000),
+        ]
 
-            # Test sorting='case' gets converted to 'label' (line 674)
-            reporter.cfop(analyses, sorting='case')
+        for sorting, ordering, expected in (
+                ('case', 'asc', ['21', '27', '33']),
+                ('case', 'desc', ['33', '27', '21']),
+                ('ao5', 'asc', ['21', '33', '27']),
+        ):
+            with self.subTest(sorting=sorting, ordering=ordering), \
+                    patch('term_timer.interface.stats.Table') as table, \
+                    patch('term_timer.interface.console.console.print'):
+                StatisticsPrinter.case_table(
+                    'oll', reports, sorting, ordering,
+                )
+                self.assertEqual(
+                    [
+                        re.findall(r'/(\d+)/\]', call.args[0])[0]
+                        for call in table.return_value.add_row.call_args_list
+                    ],
+                    expected,
+                )
 
-            # Should call case_table with 'label' instead of 'case'
-            mock_case_table.assert_called()
-
-    def test_cfop_pll_only(self) -> None:
-        """Test cfop method with pll_only flag."""
-        reporter = SolveStatisticsReporter(3, self.solves)
-
-        analyses: MethodAnalysis = {
-            'total': 5,
+    def test_cfop_one_step_only(self) -> None:
+        """The steps asked for are the ones drawn."""
+        report: CfopReport = {
+            'analysed': 5,
             'mean': 85.5,
-            'cases': {'oll': {}, 'pll': {}},
-            'stack': [],
+            'cases': {'oll': [], 'pll': []},
         }
 
-        with patch.object(reporter, 'case_table') as mock_case_table, \
-             patch('term_timer.interface.console.console.print'):
-
-            # Test pll_only flag (lines 676->678)
-            reporter.cfop(analyses, pll_only=True)
-
-            # Should only call case_table once (for PLL)
-            self.assertEqual(mock_case_table.call_count, 1)
+        for oll_only, pll_only, expected in (
+                (False, False, ['oll', 'pll']),
+                (True, False, ['oll']),
+                (False, True, ['pll']),
+        ):
+            with self.subTest(expected), \
+                    patch.object(StatisticsPrinter, 'case_table') as table, \
+                    patch('term_timer.interface.console.console.print'):
+                StatisticsPrinter.cfop(
+                    report, oll_only=oll_only, pll_only=pll_only,
+                )
+                self.assertEqual(
+                    [call.args[0] for call in table.call_args_list], expected,
+                )
 
     def test_graph_with_ao_data(self) -> None:
         """Test graph method when ao5 and ao12 can be calculated."""
@@ -1267,7 +1282,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
 
         reporter = SolveStatisticsReporter(3, many_solves)
 
-        with patch('term_timer.stats.plt') as mock_plt:
+        with patch('term_timer.interface.stats.plt') as mock_plt:
             # Mock all plt methods
             mock_plt.clear_figure = Mock()
             mock_plt.plot = Mock()
@@ -1288,8 +1303,7 @@ class TestSolveStatisticsReporterComprehensive(unittest.TestCase):
     @patch('term_timer.interface.console.console.print')
     def test_print_summary_reverse_order(self, mock_console: Mock) -> None:
         """Test that solves are displayed in reverse order (newest first)."""
-        reporter = SolveStatisticsReporter(3, self.solves)
-        reporter.listing(4, 'index')
+        print_listing(self.solves, 4, 'index')
 
         # Get all the call arguments
         call_args_list = mock_console.call_args_list
@@ -1861,6 +1875,28 @@ class TestTargetToBeatBestAo(unittest.TestCase):
             )
 
 
+class TestStatisticsPrinterIndex(unittest.TestCase):
+    """The table of the sessions."""
+
+    def test_stored_markup(self) -> None:
+        """A session name carries no terminal sequence nor tag."""
+        hostile = 'a\x1b]52;c;SGk=\x1b\\ [/bold] [link=x]y[/link]'
+        output = io.StringIO()
+        recorder = RichConsole(
+            file=output, record=True, force_terminal=True, width=200,
+            highlighter=None, theme=Theme(console_theme),
+        )
+
+        with patch('term_timer.interface.stats.console', recorder):
+            StatisticsPrinter.index([{
+                'cube_size': 3, 'name': hostile, 'total': 1, 'advanced': 0,
+                'last': 1700000000, 'best': 10 * SECOND,
+            }])
+
+        self.assertNotIn('\x1b]52', output.getvalue())
+        self.assertIn('[/Bold]', recorder.export_text())
+
+
 class TestListingFilters(unittest.TestCase):
     """Tests for ListingFilters dataclass."""
 
@@ -1887,16 +1923,16 @@ class TestListingFilters(unittest.TestCase):
             connected=True,
             dnf=True,
             search_comment='test',
-            min_time=10.5,
-            max_time=20.0,
+            min_time=int(10.5 * SECOND),
+            max_time=20 * SECOND,
         )
 
         self.assertTrue(filters.with_comments)
         self.assertTrue(filters.connected)
         self.assertTrue(filters.dnf)
         self.assertEqual(filters.search_comment, 'test')
-        self.assertEqual(filters.min_time, 10.5)
-        self.assertEqual(filters.max_time, 20.0)
+        self.assertEqual(filters.min_time, int(10.5 * SECOND))
+        self.assertEqual(filters.max_time, 20 * SECOND)
 
 
 class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
@@ -2101,7 +2137,7 @@ class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
         solve_fast = Solve(1000000000, 5 * SECOND, 'F R U', '')
         solve_slow = Solve(1000000000, 15 * SECOND, 'F R U', '')
 
-        filters = ListingFilters(min_time=10.0)
+        filters = ListingFilters(min_time=10 * SECOND)
 
         self.assertFalse(
             SolveStatisticsReporter.matches_filters(solve_fast, filters),
@@ -2113,9 +2149,9 @@ class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
     def test_min_time_filter_boundary(self) -> None:
         """Test min_time filter at exact boundary."""
         solve = Solve(1000000000, 10 * SECOND, 'F R U', '')
-        filters_less = ListingFilters(min_time=9.999)
-        filters_equal = ListingFilters(min_time=10.0)
-        filters_greater = ListingFilters(min_time=10.001)
+        filters_less = ListingFilters(min_time=int(9.999 * SECOND))
+        filters_equal = ListingFilters(min_time=10 * SECOND)
+        filters_greater = ListingFilters(min_time=int(10.001 * SECOND))
 
         self.assertTrue(
             SolveStatisticsReporter.matches_filters(solve, filters_less),
@@ -2132,7 +2168,7 @@ class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
         solve_fast = Solve(1000000000, 5 * SECOND, 'F R U', '')
         solve_slow = Solve(1000000000, 15 * SECOND, 'F R U', '')
 
-        filters = ListingFilters(max_time=10.0)
+        filters = ListingFilters(max_time=10 * SECOND)
 
         self.assertTrue(
             SolveStatisticsReporter.matches_filters(solve_fast, filters),
@@ -2144,9 +2180,9 @@ class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
     def test_max_time_filter_boundary(self) -> None:
         """Test max_time filter at exact boundary."""
         solve = Solve(1000000000, 10 * SECOND, 'F R U', '')
-        filters_less = ListingFilters(max_time=9.999)
-        filters_equal = ListingFilters(max_time=10.0)
-        filters_greater = ListingFilters(max_time=10.001)
+        filters_less = ListingFilters(max_time=int(9.999 * SECOND))
+        filters_equal = ListingFilters(max_time=10 * SECOND)
+        filters_greater = ListingFilters(max_time=int(10.001 * SECOND))
 
         self.assertFalse(
             SolveStatisticsReporter.matches_filters(solve, filters_less),
@@ -2164,7 +2200,7 @@ class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
         solve_in_range = Solve(1000000000, 12 * SECOND, 'F R U', '')
         solve_too_slow = Solve(1000000000, 20 * SECOND, 'F R U', '')
 
-        filters = ListingFilters(min_time=10.0, max_time=15.0)
+        filters = ListingFilters(min_time=10 * SECOND, max_time=15 * SECOND)
 
         self.assertFalse(
             SolveStatisticsReporter.matches_filters(solve_too_fast, filters),
@@ -2191,8 +2227,8 @@ class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
         filters = ListingFilters(
             with_comments=True,
             connected=True,
-            min_time=10.0,
-            max_time=15.0,
+            min_time=10 * SECOND,
+            max_time=15 * SECOND,
         )
 
         self.assertTrue(
@@ -2299,8 +2335,8 @@ class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
         """Test time filters with zero time solve."""
         solve = Solve(1000000000, 0, 'F R U', '')
 
-        filters_min = ListingFilters(min_time=0.0)
-        filters_max = ListingFilters(max_time=0.0)
+        filters_min = ListingFilters(min_time=0 * SECOND)
+        filters_max = ListingFilters(max_time=0 * SECOND)
 
         self.assertTrue(
             SolveStatisticsReporter.matches_filters(solve, filters_min),
@@ -2313,8 +2349,12 @@ class TestMatchesFilters(unittest.TestCase):  # noqa: PLR0904
         """Test time filters with fractional second values."""
         solve = Solve(1000000000, int(12.345 * SECOND), 'F R U', '')
 
-        filters_match = ListingFilters(min_time=12.0, max_time=13.0)
-        filters_no_match = ListingFilters(min_time=12.5, max_time=13.0)
+        filters_match = ListingFilters(
+            min_time=12 * SECOND, max_time=13 * SECOND,
+        )
+        filters_no_match = ListingFilters(
+            min_time=int(12.5 * SECOND), max_time=13 * SECOND,
+        )
 
         self.assertTrue(
             SolveStatisticsReporter.matches_filters(solve, filters_match),
@@ -2347,44 +2387,39 @@ class TestListingWithFilters(unittest.TestCase):
     @patch('term_timer.interface.console.console.print')
     def test_listing_without_filters(self, mock_console: Mock) -> None:
         """Test listing without filters shows all solves."""
-        reporter = SolveStatisticsReporter(3, self.solves)
-        reporter.listing(0, 'index')
+        print_listing(self.solves, 0, 'index')
 
         self.assertEqual(mock_console.call_count, 6)
 
     @patch('term_timer.interface.console.console.print')
     def test_listing_with_comment_filter(self, mock_console: Mock) -> None:
         """Test listing with comment filter."""
-        reporter = SolveStatisticsReporter(3, self.solves)
         filters = ListingFilters(with_comments=True)
-        reporter.listing(0, 'index', filters)
+        print_listing(self.solves, 0, 'index', filters)
 
         self.assertEqual(mock_console.call_count, 3)
 
     @patch('term_timer.interface.console.console.print')
     def test_listing_with_connected_filter(self, mock_console: Mock) -> None:
         """Test listing with connected filter."""
-        reporter = SolveStatisticsReporter(3, self.solves)
         filters = ListingFilters(connected=True)
-        reporter.listing(0, 'index', filters)
+        print_listing(self.solves, 0, 'index', filters)
 
         self.assertEqual(mock_console.call_count, 3)
 
     @patch('term_timer.interface.console.console.print')
     def test_listing_with_dnf_filter(self, mock_console: Mock) -> None:
         """Test listing with DNF filter."""
-        reporter = SolveStatisticsReporter(3, self.solves)
         filters = ListingFilters(dnf=True)
-        reporter.listing(0, 'index', filters)
+        print_listing(self.solves, 0, 'index', filters)
 
         self.assertEqual(mock_console.call_count, 2)
 
     @patch('term_timer.interface.console.console.print')
     def test_listing_with_no_matches(self, mock_console: Mock) -> None:
         """Test listing with filters that match no solves."""
-        reporter = SolveStatisticsReporter(3, self.solves)
         filters = ListingFilters(search_comment='nonexistent')
-        reporter.listing(0, 'index', filters)
+        print_listing(self.solves, 0, 'index', filters)
 
         mock_console.assert_called()
         call_args = [str(call) for call in mock_console.call_args_list]
@@ -2396,9 +2431,8 @@ class TestListingWithFilters(unittest.TestCase):
     @patch('term_timer.interface.console.console.print')
     def test_listing_filters_with_limit(self, mock_console: Mock) -> None:
         """Test listing with filters and limit parameter."""
-        reporter = SolveStatisticsReporter(3, self.solves)
         filters = ListingFilters(no_penalty=True)
-        reporter.listing(1, 'index', filters)
+        print_listing(self.solves, 1, 'index', filters)
 
         self.assertEqual(mock_console.call_count, 2)
 
@@ -2406,9 +2440,8 @@ class TestListingWithFilters(unittest.TestCase):
     def test_listing_filters_with_time_sorting(
             self, mock_console: Mock) -> None:
         """Test listing with filters and time sorting."""
-        reporter = SolveStatisticsReporter(3, self.solves)
         filters = ListingFilters(no_penalty=True)
-        reporter.listing(0, 'time', filters)
+        print_listing(self.solves, 0, 'time', filters)
 
         self.assertTrue(mock_console.call_count > 1)
 
@@ -2416,13 +2449,12 @@ class TestListingWithFilters(unittest.TestCase):
     def test_listing_filters_with_combined_filters(
             self, mock_console: Mock) -> None:
         """Test listing with multiple combined filters."""
-        reporter = SolveStatisticsReporter(3, self.solves)
         filters = ListingFilters(
             connected=True,
             no_penalty=True,
-            min_time=11.0,
+            min_time=11 * SECOND,
         )
-        reporter.listing(0, 'index', filters)
+        print_listing(self.solves, 0, 'index', filters)
 
         self.assertEqual(mock_console.call_count, 2)
 
@@ -2430,9 +2462,8 @@ class TestListingWithFilters(unittest.TestCase):
     def test_listing_filters_preserves_original_indices(
             self, mock_console: Mock) -> None:
         """Test listing with filters preserves original solve indices."""
-        reporter = SolveStatisticsReporter(3, self.solves)
         filters = ListingFilters(dnf=True)
-        reporter.listing(0, 'index', filters)
+        print_listing(self.solves, 0, 'index', filters)
 
         call_args = [str(call) for call in mock_console.call_args_list]
         index_found = any('#3' in call for call in call_args)
@@ -2457,9 +2488,9 @@ class TestSolveStatisticsReporterGraph(unittest.TestCase):
         """Only the first two configured average curves are drawn."""
         stats = SolveStatisticsReporter(3, self.solves)
 
-        with patch('term_timer.stats.plt') as mock_plt, \
+        with patch('term_timer.interface.stats.plt') as mock_plt, \
                 patch(
-                    'term_timer.stats.STATS_GRAPH_SERIES',
+                    'term_timer.interface.stats.STATS_GRAPH_SERIES',
                     [('ao', 5), ('ao', 12), ('mo', 3)],
                 ):
             stats.graph()
@@ -2474,9 +2505,9 @@ class TestSolveStatisticsReporterGraph(unittest.TestCase):
         """Curves follow the user-provided series order."""
         stats = SolveStatisticsReporter(3, self.solves)
 
-        with patch('term_timer.stats.plt') as mock_plt, \
+        with patch('term_timer.interface.stats.plt') as mock_plt, \
                 patch(
-                    'term_timer.stats.STATS_GRAPH_SERIES',
+                    'term_timer.interface.stats.STATS_GRAPH_SERIES',
                     [('ao', 12), ('ao', 5)],
                 ):
             stats.graph()
@@ -2494,7 +2525,7 @@ class TestSolveStatisticsReporterGraph(unittest.TestCase):
             Solve(2000000000000, 12 * SECOND, 'R U F', DNF),
         ])
 
-        with patch('term_timer.stats.plt') as mock_plt:
+        with patch('term_timer.interface.stats.plt') as mock_plt:
             stats.graph()
 
         self.assertFalse(mock_plt.plot.called)
@@ -2504,7 +2535,7 @@ class TestSolveStatisticsReporterGraph(unittest.TestCase):
         """Two valid times are enough to draw the time curve."""
         stats = SolveStatisticsReporter(3, self.solves[:2])
 
-        with patch('term_timer.stats.plt') as mock_plt:
+        with patch('term_timer.interface.stats.plt') as mock_plt:
             stats.graph()
 
         mock_plt.show.assert_called_once()
@@ -2570,7 +2601,7 @@ class TestDrillStatisticsPrintSummary(unittest.TestCase):
 
     def setUp(self) -> None:
         """Set up a drill session of three reps."""
-        self.stats = DrillStatistics(
+        self.stats = DrillStatisticsReporter(
             [2 * SECOND, 1 * SECOND, 3 * SECOND],
             [4.0, 8.0, 2.0],
             [80, 60, 70],
@@ -2578,7 +2609,7 @@ class TestDrillStatisticsPrintSummary(unittest.TestCase):
         )
 
     @staticmethod
-    def summary(stats: DrillStatistics) -> str:
+    def summary(stats: DrillStatisticsReporter) -> str:
         """
         Run print_summary and return the whole rendered summary.
 
@@ -2589,7 +2620,7 @@ class TestDrillStatisticsPrintSummary(unittest.TestCase):
             Every printed line, joined.
 
         """
-        with patch('term_timer.stats.plt'), \
+        with patch('term_timer.interface.stats.plt'), \
                 patch('term_timer.interface.console.console.print') as mock:
             stats.print_summary()
 
@@ -2628,7 +2659,7 @@ class TestDrillStatisticsPrintSummary(unittest.TestCase):
 
     def test_print_summary_without_fluency(self) -> None:
         """A session without fluency data drops the fluency column."""
-        stats = DrillStatistics(
+        stats = DrillStatisticsReporter(
             [2 * SECOND, 1 * SECOND],
             [4.0, 8.0],
             [0, 0],
@@ -2641,14 +2672,16 @@ class TestDrillStatisticsPrintSummary(unittest.TestCase):
 
     def test_print_summary_without_moves(self) -> None:
         """Without a move count, the moves line is not printed."""
-        stats = DrillStatistics([2 * SECOND, 1 * SECOND], [4.0, 8.0], [80, 60])
+        stats = DrillStatisticsReporter(
+            [2 * SECOND, 1 * SECOND], [4.0, 8.0], [80, 60],
+        )
         summary = self.summary(stats)
 
         self.assertNotIn('Moves', summary)
 
     def test_print_summary_draws_both_graphs(self) -> None:
         """The summary ends on the time graph and the TPS graph."""
-        with patch('term_timer.stats.plt') as mock_plt, \
+        with patch('term_timer.interface.stats.plt') as mock_plt, \
                 patch('term_timer.interface.console.console.print'):
             self.stats.print_summary()
 
@@ -2690,7 +2723,7 @@ class TestTrainerStatisticsPrintSummary(unittest.TestCase):
             The Rich table of the per-case summary.
 
         """
-        stats = TrainerStatistics(self.session_data, cases)
+        stats = TrainerStatisticsReporter(self.session_data, cases)
 
         with patch('term_timer.interface.console.console.print') as mock_print:
             stats.print_summary()
@@ -3509,7 +3542,7 @@ class TestSolveStatisticsReporterStoredMarkup(unittest.TestCase):
         )
         reporter = SolveStatisticsReporter(3, [solve])
 
-        with patch('term_timer.stats.console', recorder):
+        with patch('term_timer.interface.stats.console', recorder):
             if detail:
                 reporter.detail(
                     1, 'CFOP', 'DF',
@@ -3524,7 +3557,7 @@ class TestSolveStatisticsReporterStoredMarkup(unittest.TestCase):
                     show_recognition_graph=False,
                 )
             else:
-                reporter.listing(0, 'index')
+                print_listing(reporter.stack, 0)
 
         return output.getvalue(), recorder.export_text()
 
