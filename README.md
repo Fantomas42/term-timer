@@ -205,8 +205,8 @@ about to forget them.
 
 ### A daemon behind the timer
 
-`solve`, `daily`, `ghost` and `routine` are clients: they read the cube and the
-keyboard, draw and play the sounds. A small daemon on your machine decides,
+`solve`, `daily`, `ghost`, `train`, `drill` and `routine` are clients: they read
+the cube and the keyboard, draw and play the sounds. A small daemon on your machine decides,
 times and writes the solves. You never have to think about it — it starts with
 the first session that needs it — and it is why a solve survives a closed window
 or a killed terminal: run the same command again within a minute and you are

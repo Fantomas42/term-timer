@@ -197,7 +197,7 @@ class Command(NamedTuple):
 # screen, the other fields the block the help key unfolds. An empty
 # `short` means the command is already carried by the prompt lead, an
 # empty `cube` that no gesture triggers it. Cube gestures are two moves
-# of the same face undoing each other, see interface/gesture.py.
+# of the same face undoing each other, see engine/gesture.py.
 # `group` gathers the commands answering the same question: consecutive
 # commands sharing it are rendered together, the groups apart. It is a
 # property of the command, not of the prompt, so a command keeps its
