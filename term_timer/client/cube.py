@@ -86,6 +86,9 @@ class CubeSource(Bluetooth):
         self.changed: Callable[[], None] = lambda: None
         # Whether it was looked for already, found or not
         self.sought = False
+        # Whether the attempts count on it: found, and not given up since,
+        # even when it is lost
+        self.needed = False
         self.free_play = False
         self.send: Sender | None = None
         self.followed: FollowedCube | None = None
@@ -151,6 +154,7 @@ class CubeSource(Bluetooth):
         self.hardware_received_event.clear()
 
         if await self.bluetooth_connect(device, use_gyroscope=use_gyroscope):
+            self.needed = self.needed or self.connected
             return self.connected
 
         await self.bluetooth_disconnect()

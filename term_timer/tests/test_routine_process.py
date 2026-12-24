@@ -17,6 +17,8 @@ from cubing_algs.transform.invert import invert_moves
 
 from term_timer.daemon.options import daily_scramble
 from term_timer.tests.cube import CubeFile
+from term_timer.tests.terminal import CURSOR_HIDDEN
+from term_timer.tests.terminal import CURSOR_SHOWN
 from term_timer.tests.terminal import PseudoTerminal
 from term_timer.tests.test_solve_process import CTRL_C
 from term_timer.tests.test_solve_process import RESULT
@@ -66,6 +68,11 @@ class RoutineTestCase(SolveTestCase):
             'routine', str(path), '-b', program=self.cube.program,
         )
 
+    def assert_held_once(self, terminal: PseudoTerminal) -> None:
+        """Check that the terminal was taken once, and given back once."""
+        for code in (CURSOR_HIDDEN, CURSOR_SHOWN):
+            self.assertEqual(terminal.output.count(code), 1)
+
     def daily(self) -> list[dict[str, Any]]:
         """
         Read the attempts of the day.
@@ -102,17 +109,17 @@ class TestRoutine(RoutineTestCase):
         terminal.wait('Solve #1   scrambling')
         self.solve_on_cube(terminal, SCRAMBLE)
 
-        terminal.wait('Routine 2/4: Drill')
+        terminal.wait('Step 2/4  DRILL')
         time.sleep(0.3)
         self.cube.turn(SEXY)
 
-        terminal.wait('Routine 3/4: Daily')
+        terminal.wait('Step 3/4  DAILY')
         terminal.wait(f'Daily { DAY } attempt #1   scrambling')
         # The drill left the cube unsolved
         self.cube.turn(UNDO)
         self.solve_on_cube(terminal, daily_scramble(3, DAY))
 
-        terminal.wait('Routine 4/4: Solve')
+        terminal.wait('Step 4/4  SOLVE')
         terminal.wait('Solve #1   scrambling')
         self.solve_on_cube(terminal, SCRAMBLE)
         terminal.wait('Routine complete')
@@ -122,9 +129,53 @@ class TestRoutine(RoutineTestCase):
         screen = terminal.text
         self.assertEqual(screen.count('Fake v1 connected'), 1)
         self.assertEqual(screen.count('disconnecting'), 1)
+        self.assertIn(f'DRILL  { SEXY }, 1 time', screen)
+        self.assert_held_once(terminal)
         self.assertEqual(self.flags, ['', ''])
         self.assertEqual(len(self.daily()), 1)
         self.assertEqual(self.daily()[0]['device'], 'Fake')
+
+    def test_bar(self) -> None:
+        """It is the one of the step under way, whose cube stays."""
+        terminal = self.routine(SOLVE, DAILY, cubed=True)
+        terminal.wait('Solve #1   scrambling')
+        first = terminal.lines[-1]
+        self.assertIn('SOLVE  · Routine 1/2 · default', first)
+        self.assertIn('● Fake', first)
+        self.solve_on_cube(terminal, SCRAMBLE)
+        terminal.wait(f'Daily { DAY } attempt #1   scrambling')
+        second = terminal.lines[-1]
+        self.assertIn(f'DAILY  · Routine 2/2 · { DAY }', second)
+        self.assertIn('● Fake', second)
+        # No step was drawn with a bar without the cube, but the search
+        connected = terminal.output.index('connected')
+        self.assertNotIn('keyboard', terminal.output[connected:])
+        time.sleep(0.1)
+        terminal.press('q')
+        self.end(terminal)
+
+    def test_single_step(self) -> None:
+        """A routine of one step is one all the same."""
+        terminal = self.routine(SOLVE)
+        terminal.wait('Step 1/1  SOLVE  default, 1 time')
+        self.stop(terminal, 1)
+        terminal.press(' ')
+        terminal.wait('Routine complete! 1 step')
+        self.end(terminal)
+        self.assert_held_once(terminal)
+        self.assertEqual(self.flags, [''])
+
+    def test_unknown_step(self) -> None:
+        """It ends the routine when its turn comes, the terminal back."""
+        terminal = self.routine(SOLVE, {'type': 'nap'}, SOLVE)
+        terminal.wait('any key Scrambled')
+        time.sleep(0.1)
+        terminal.press('q')
+        terminal.wait('Step 2/3  NAP')
+        terminal.wait('Unknown session type: nap')
+        self.end(terminal, 1)
+        self.assert_held_once(terminal)
+        self.assertNotIn('Routine complete', terminal.text)
 
     def test_quit_goes_on(self) -> None:
         """A step left gives way to the next one."""
@@ -132,11 +183,12 @@ class TestRoutine(RoutineTestCase):
         terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press('q')
-        terminal.wait('Routine 2/2: Daily')
+        terminal.wait('Step 2/2  DAILY')
         self.stop(terminal, 1)
         terminal.press('q')
         terminal.wait('Routine complete')
         self.end(terminal)
+        self.assert_held_once(terminal)
         self.assertEqual(self.solves(), [])
         self.assertEqual(len(self.daily()), 1)
 
@@ -145,7 +197,7 @@ class TestRoutine(RoutineTestCase):
         terminal = self.routine({'type': 'ghost', 'reference': 'abcd'}, SOLVE)
         terminal.wait('Invalid scramble key abcd')
         self.end(terminal, 1)
-        self.assertNotIn('2/2', terminal.text)
+        self.assertNotIn('Step 2/2', terminal.text)
 
 
 class TestLosses(RoutineTestCase):
@@ -164,7 +216,7 @@ class TestLosses(RoutineTestCase):
         second.wait('Save & next')
         time.sleep(0.1)
         second.press('d')
-        second.wait('Routine 2/2: Daily')
+        second.wait('Step 2/2  DAILY')
         second.wait('any key Scrambled')
         time.sleep(0.1)
         second.press('q')
@@ -177,7 +229,7 @@ class TestLosses(RoutineTestCase):
         self.stop(terminal, 1)
         os.kill(self.address.pid, signal.SIGKILL)
         terminal.wait('The last solve is saved')
-        terminal.wait('Routine 2/2: Daily')
+        terminal.wait('Step 2/2  DAILY')
         terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press('q')
@@ -192,7 +244,7 @@ class TestLosses(RoutineTestCase):
         self.command('daemon', 'stop', '--force')
         terminal.wait('The daemon was stopped')
         self.end(terminal, 1)
-        self.assertNotIn('2/2', terminal.text)
+        self.assertNotIn('Step 2/2', terminal.text)
         self.assertEqual(self.flags, [''])
 
     def test_cube_lost(self) -> None:
@@ -208,15 +260,42 @@ class TestLosses(RoutineTestCase):
                 time.sleep(0.1)
                 terminal.press(key)
                 if key == 'm':
-                    for step in ('1/2: Solve', '2/2: Daily'):
-                        terminal.wait(f'Routine { step }')
+                    for step in ('1/2  SOLVE', '2/2  DAILY'):
+                        terminal.wait(f'Step { step }')
                         terminal.wait('any key Scrambled')
                         time.sleep(0.1)
                         terminal.press('q')
                     terminal.wait('Routine complete')
                 else:
-                    terminal.wait('Cube disconnected, ending the session.')
+                    terminal.wait('The cube is gone, the routine ends')
                 self.end(terminal, code)
+
+    def test_cube_lost_before_the_next_step(self) -> None:
+        """The solve is kept, and the routine does not go on by hand."""
+        terminal = self.routine(SOLVE, DAILY, cubed=True)
+        terminal.wait('Solve #1   scrambling')
+        self.cube.turn(SCRAMBLE)
+        terminal.wait('ready to be solved')
+        self.cube.turn(UNDO, 20)
+        terminal.wait('Save & next')
+        self.cube.lose()
+        terminal.wait('The cube is gone.')
+        time.sleep(0.1)
+        terminal.press(' ')
+        terminal.wait('The cube is gone, the routine ends')
+        self.end(terminal, 1)
+        self.assert_held_once(terminal)
+        self.assertNotIn('Step 2/2', terminal.text)
+        self.assertEqual(self.flags, [''])
+
+    def test_terminated(self) -> None:
+        """A signal ends it, and tells which one."""
+        terminal = self.routine(SOLVE, DAILY)
+        self.stop(terminal, 1)
+        terminal.process.send_signal(signal.SIGTERM)
+        self.end(terminal, 128 + signal.SIGTERM)
+        self.assertNotIn('Step 2/2', terminal.text)
+        self.assertEqual(self.flags, [''])
 
     def test_interrupted(self) -> None:
         """A Ctrl+C ends the routine, not the step only."""
@@ -224,7 +303,7 @@ class TestLosses(RoutineTestCase):
         self.stop(terminal, 1)
         terminal.press(CTRL_C)
         self.end(terminal)
-        self.assertNotIn('2/2', terminal.text)
+        self.assertNotIn('Step 2/2', terminal.text)
         self.assertEqual(self.flags, [''])
 
 

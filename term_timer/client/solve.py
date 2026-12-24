@@ -13,7 +13,6 @@ topic, then drawn once.
 """
 import asyncio
 import logging
-import signal
 import sys
 import time
 from argparse import Namespace
@@ -36,12 +35,12 @@ from term_timer.client.footer import Footer
 from term_timer.client.footer import lost_keys
 from term_timer.client.footer import session_keys
 from term_timer.client.keyboard import Key
-from term_timer.client.keyboard import Keyboard
 from term_timer.client.launcher import DaemonLauncher
 from term_timer.client.launcher import LaunchError
 from term_timer.client.screen import SolveScreen
 from term_timer.client.summary import print_session_summary
 from term_timer.client.summary import print_step_summary
+from term_timer.client.terminal import HeldTerminal
 from term_timer.constants import DNF
 from term_timer.constants import ESCAPE_CHAR
 from term_timer.constants import HELP_CHAR
@@ -211,8 +210,6 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         self.leaving = False
         self.reason = ''
         self.code = 0
-        self.signal = 0
-        self.task: asyncio.Task[Any] | None = None
         # The connection whose events are queued
         self.heard: DaemonClient | None = None
 
@@ -270,61 +267,29 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             self.screen.say('A solving session needs a terminal.', 'bad')
             return 1
 
-        self.task = asyncio.current_task()
-        self.watch_signals()
-
+        terminal = HeldTerminal()
         try:
-            # The bar inside the keys, for Ctrl+Z to give both back
-            with (
-                    Keyboard(self.on_typed, self.on_hang_up),
-                    self.screen.pinned(),
-            ):
-                return await self.live()
+            with terminal.held(self.on_typed, self.screen.pinned()):
+                return await self.play()
         except asyncio.CancelledError:
-            if not self.signal:
+            if not terminal.signal:
                 raise
-            return 128 + self.signal
+            return 128 + terminal.signal
+
+    async def play(self) -> int:
+        """
+        Run the session in a terminal that is held already.
+
+        Returns:
+            The exit code of the command.
+
+        """
+        try:
+            return await self.live()
         finally:
-            self.ignore_signals()
             # Whatever was interrupted halfway
             with suppress(OSError):
                 await self.screen.still()
-
-    def watch_signals(self) -> None:
-        """Leave properly when told to, or when the window closes."""
-        if sys.platform == 'win32':
-            return
-
-        loop = asyncio.get_running_loop()
-        for number in (signal.SIGTERM, signal.SIGHUP):
-            loop.add_signal_handler(number, self.interrupt, number)
-
-    @staticmethod
-    def ignore_signals() -> None:
-        """Give the signals back to what comes next in a routine."""
-        if sys.platform == 'win32':
-            return
-
-        loop = asyncio.get_running_loop()
-        for number in (signal.SIGTERM, signal.SIGHUP):
-            loop.remove_signal_handler(number)
-
-    def interrupt(self, number: int) -> None:
-        """
-        Leave, as a Ctrl+C does.
-
-        Args:
-            number: The signal received.
-
-        """
-        logger.info('Signal %d received', number)
-        self.signal = number
-        if self.task is not None:
-            self.task.cancel()
-
-    def on_hang_up(self) -> None:
-        """Leave a terminal that is gone."""
-        self.interrupt(1)
 
     async def live(self) -> int:
         """
@@ -353,6 +318,8 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
 
         """
         self.tell_session()
+        # The one of a routine is there already
+        self.tell_cube()
         await self.reach()
         await self.enter()
         proceeding = self.announce()
@@ -655,7 +622,12 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         if self.cube.connected and self.options.cube == DEFAULT_CUBE_SIZE:
             await self.attach()
         elif self.snapshot['session.state']['state'] == 'init':
-            if self.waiting:
+            if self.waiting or (
+                    self.cube.needed
+                    and self.options.cube == DEFAULT_CUBE_SIZE
+            ):
+                # Its loss may not be told yet: going on by hand is not
+                # decided here
                 logger.info('Still waiting for the cube')
             else:
                 await self.daemon.request('source.detach', sid=self.sid)
@@ -937,7 +909,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         """
         await self.screen.wipe()
         if char == MANUAL_KEY:
-            self.waiting = False
+            self.waiting = self.cube.needed = False
             self.tell_cube()
             await self.ask('source.detach')
             return

@@ -1,4 +1,5 @@
 """Tests for the routine command, and for what chains its steps."""
+import contextlib
 import json
 import unittest
 from argparse import Namespace
@@ -18,6 +19,7 @@ from rich.console import Console
 from term_timer.client import routine as runner_mod
 from term_timer.client.cube import CubeSource
 from term_timer.client.drill import DrillClient
+from term_timer.client.footer import Footer
 from term_timer.client.race import DailyClient
 from term_timer.client.race import GhostClient
 from term_timer.client.routine import build_daily_client
@@ -25,6 +27,7 @@ from term_timer.client.routine import build_drill_client
 from term_timer.client.routine import build_ghost_client
 from term_timer.client.routine import build_solve_client
 from term_timer.client.routine import build_train_client
+from term_timer.client.terminal import HeldTerminal
 from term_timer.client.train import TrainClient
 from term_timer.config import CubeDevice
 from term_timer.interface.design.screen import Screen
@@ -54,6 +57,7 @@ class CubeDouble:
         """
         self.there = there
         self.connected = False
+        self.needed = False
         self.sought = False
         self.done: list[str] = []
         self.gyroscope: bool | None = None
@@ -69,7 +73,7 @@ class CubeDouble:
 
         """
         self.sought = True
-        self.connected = self.there
+        self.connected = self.needed = self.there
         self.gyroscope = use_gyroscope
         self.done.append(f'connect { device.label }')
 
@@ -90,15 +94,28 @@ class ClientDouble:
         Args:
             cube: The cube of the routine.
             outcome: Its exit ``code``, whether it is left ``waiting``
-                for a cube, and whether it ends ``manual``.
+                for a cube, whether it ends ``manual``, and whether the
+                cube is ``gone`` once it is over.
 
         """
         self.cube = cube
         self.outcome = outcome
         self.waiting = False
-        self.options = Namespace()
+        self.options = Namespace(
+            cube=3, free_play=False, countdown=0, metronome=0,
+        )
+        self.request = {'solves': 2}
+        self.title = 'testing'
+        self.footer = Footer('solve', self.options)
 
-    async def run(self) -> int:
+    def tell_session(self) -> None:
+        """Name the session in the bar."""
+        self.footer.tell(name=self.title)
+
+    def tell_cube(self) -> None:
+        """Tell nothing of the cube."""
+
+    async def play(self) -> int:
         """
         Run the step, looking for the cube when nobody did.
 
@@ -112,8 +129,10 @@ class ClientDouble:
                 use_gyroscope=self.options.use_gyroscope,
             )
         self.waiting = self.outcome.get('waiting', False)
-        if self.waiting or self.outcome.get('manual'):
+        if self.outcome.keys() & {'waiting', 'manual', 'gone'}:
             self.cube.connected = False
+        if self.outcome.get('manual'):
+            self.cube.needed = False
 
         return int(self.outcome.get('code', 0))
 
@@ -256,17 +275,12 @@ class RoutineRun:
         self.code = 0
         self.steps: list[str] = []
         self.wake_lock = mock.MagicMock()
-        self.console = mock.MagicMock()
         self.output = StringIO()
 
     @property
     def printed(self) -> str:
         """Everything that was printed, as a single text."""
-        return ' '.join(
-            str(argument)
-            for call in self.console.print.call_args_list
-            for argument in call.args
-        ) + self.output.getvalue()
+        return self.output.getvalue()
 
 
 @contextmanager
@@ -274,6 +288,7 @@ def routine_doubles(
         outcomes: dict[str, dict[str, Any]] | None = None,
         *,
         there: bool = True,
+        terminal: bool = True,
 ) -> Generator[RoutineRun]:
     """
     Replace the cube and the steps of a routine.
@@ -281,12 +296,14 @@ def routine_doubles(
     Args:
         outcomes: How each type of step ends, by type.
         there: Whether the cube is found.
+        terminal: Whether there are keys to read.
 
     Yields:
         The outcome to fill in.
 
     """
     run = RoutineRun(CubeDouble(there=there))
+    screen = Screen(Console(file=run.output))
     outcomes = outcomes or {}
 
     def client(kind: str) -> Callable[..., ClientDouble]:
@@ -300,11 +317,12 @@ def routine_doubles(
                 runner_mod, 'CubeSource', return_value=run.cube,
             ),
             mock.patch.object(runner_mod, 'keep_awake', run.wake_lock),
-            mock.patch.object(runner_mod, 'console', run.console),
-            mock.patch(
-                'term_timer.scripts.commands.routine.SCREEN',
-                Screen(Console(file=run.output)),
+            mock.patch.object(runner_mod, 'SCREEN', screen),
+            mock.patch('term_timer.scripts.commands.routine.SCREEN', screen),
+            mock.patch.object(
+                HeldTerminal, 'held', return_value=contextlib.nullcontext(),
             ),
+            mock.patch('sys.stdin.isatty', return_value=terminal, create=True),
             mock.patch.dict(runner_mod.CLIENTS, {
                 kind: client(kind) for kind in runner_mod.CLIENTS
             }),
@@ -391,8 +409,8 @@ class TestRoutineFile(unittest.IsolatedAsyncioTestCase):
             'testing', '{"sessions": [{"type": "solve"}]}',
         )
         self.assertEqual(code, 0)
-        self.assertIn('Routine 1/1: Solve', printed)
-        self.assertIn('Routine complete', printed)
+        self.assertIn('Step 1/1 solve testing, 2 times\n', printed)
+        self.assertIn('Routine complete! 1 step · 00:00.0', printed)
 
     async def test_no_file_lists_the_routines(self) -> None:
         """Naming nothing shows what there is."""
@@ -430,15 +448,32 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
 
     async def test_cube_lost(self) -> None:
         """A routine whose cube is gone does not go on without it."""
-        for kind in ('solve', 'train', 'drill'):
-            with self.subTest(kind):
+        for kind, how in (
+                ('solve', 'waiting'), ('train', 'waiting'),
+                ('drill', 'waiting'), ('solve', 'gone'),
+        ):
+            with self.subTest(kind, how=how):
                 run = await run_routine(
-                    kind, 'daily', outcomes={kind: {'waiting': True}},
+                    kind, 'daily', outcomes={kind: {how: True}},
                 )
                 self.assertEqual(run.code, 1)
                 self.assertNotIn('daily', run.steps)
-                self.assertIn('Cube disconnected', run.printed)
+                self.assertIn('The cube is gone', run.printed)
                 self.assertEqual(run.cube.done[-1], 'leave')
+
+    async def test_cube_gone_at_the_end(self) -> None:
+        """Nothing needs it any more once every step is over."""
+        run = await run_routine(
+            'solve', 'daily', outcomes={'daily': {'gone': True}},
+        )
+        self.assertEqual(run.code, 0)
+        self.assertIn('Routine complete! 2 steps', run.printed)
+
+    async def test_no_terminal(self) -> None:
+        """Without a keyboard, nothing starts."""
+        run = await run_routine('solve', terminal=False)
+        self.assertEqual((run.code, run.steps), (1, []))
+        self.assertEqual(run.printed, 'A routine needs a terminal.\n')
 
     async def test_going_on_by_hand(self) -> None:
         """The solver who gave the cube up is not stopped for it."""

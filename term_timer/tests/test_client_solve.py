@@ -753,6 +753,29 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
         self.assertIn('The cube is gone', capture.get())
         self.assertTrue(client.waiting)
 
+    async def test_cube_lost_on_the_way(self) -> None:
+        """Lost before the session starts, it is not given up for all that."""
+        for needed, size, asked in (
+                (True, '3', []),
+                (False, '3', ['source.detach']),
+                (True, '4', ['source.detach']),
+        ):
+            with self.subTest(needed=needed, size=size):
+                client = build_client('-c', size)
+                client.cube.needed = needed
+                client.daemon.events.put_nowait({
+                    'topic': 'session.state', 'sid': 's1',
+                    'data': {'state': 'init'},
+                })
+                with (
+                        patch.object(client, 'hear'),
+                        patch.object(client, 'restore'),
+                ):
+                    await client.arrive()
+                self.assertEqual(
+                    [name for name, _ in commands(client)], asked,
+                )
+
     async def test_history_unreachable(self) -> None:
         """A daemon gone at the end still leaves a summary."""
         client = build_client()

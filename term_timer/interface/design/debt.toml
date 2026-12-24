@@ -4,9 +4,6 @@
 ["banner.py"]
 write = 1
 
-["client/routine.py"]
-write = 4
-
 ["client/screen.py"]
 write = 1
 

@@ -299,7 +299,7 @@ class TestTrainInRoutine(TrainTestCase, RoutineTestCase):
         """The cube goes on with the next step as the training left it."""
         terminal = self.routine(TRAIN, TRAIN, cubed=True)
         for step in (1, 2):
-            terminal.wait(f'Routine { step }/2: Train')
+            terminal.wait(f'Step { step }/2  TRAIN')
             terminal.wait(f'#1{ SECOND_NAME }', count=step)
             terminal.wait('any key Skip')
             time.sleep(0.1)
@@ -319,7 +319,7 @@ class TestTrainInRoutine(TrainTestCase, RoutineTestCase):
         terminal = self.routine({**TRAIN, 'cases': ['99']}, DAILY)
         terminal.wait('is unknown')
         self.end(terminal, 1)
-        self.assertNotIn('2/2', terminal.text)
+        self.assertNotIn('Step 2/2', terminal.text)
 
 
 if __name__ == '__main__':

@@ -227,7 +227,7 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         self.cube.turn(SEXY)
         terminal.wait('#001  00:')
 
-        terminal.wait('Routine 2/6: Solve')
+        terminal.wait('Step 2/6  SOLVE')
         terminal.wait('Solve #1 ')
         # The drill left the cube where the scramble leads
         terminal.wait('ready to be solved')
@@ -237,15 +237,15 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         time.sleep(0.05)
         terminal.press(' ')
 
-        terminal.wait('Routine 3/6: Daily')
+        terminal.wait('Step 3/6  DAILY')
         terminal.wait(f'Daily { DAY } attempt #1   scrambling')
         self.solve_on_cube(terminal, daily_scramble(3, DAY))
 
-        terminal.wait('Routine 4/6: Ghost')
+        terminal.wait('Step 4/6  GHOST')
         terminal.wait('attempt #2   to beat')
         self.solve_on_cube(terminal, SCRAMBLE)
 
-        terminal.wait('Routine 5/6: Train')
+        terminal.wait('Step 5/6  TRAIN')
         terminal.wait(f'#1{ SECOND_NAME }')
         terminal.wait('any key Skip')
         time.sleep(0.1)
@@ -256,7 +256,7 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         time.sleep(0.1)
         terminal.press(' ')
 
-        terminal.wait('Routine 6/6: Drill')
+        terminal.wait('Step 6/6  DRILL')
         terminal.wait(READY)
         time.sleep(0.1)
         self.cube.turn(SEXY)

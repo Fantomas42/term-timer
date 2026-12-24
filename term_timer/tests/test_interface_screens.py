@@ -6,6 +6,7 @@ from argparse import Namespace
 from collections.abc import Callable
 from datetime import UTC
 from datetime import datetime
+from functools import partial
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -50,8 +51,11 @@ from term_timer.interface.screens.listing import draw_listing
 from term_timer.interface.screens.listing import plain_listing
 from term_timer.interface.screens.notice import notice
 from term_timer.interface.screens.routines import RoutineRow
+from term_timer.interface.screens.routines import StepRow
 from term_timer.interface.screens.routines import draw_routines
+from term_timer.interface.screens.routines import draw_step
 from term_timer.interface.screens.routines import plain_routines
+from term_timer.interface.screens.routines import plain_step
 from term_timer.interface.screens.sessions import draw_sessions
 from term_timer.interface.screens.sessions import plain_sessions
 from term_timer.interface.screens.stats import averages
@@ -771,6 +775,31 @@ class TestRoutinesScreen(ScreenTestCase):
         self.assertEqual(lines[0], f'# routine, { place }')
         self.assertEqual(lines[2].split(), ['daily', '5', '-'])
         self.assertEqual(lines[3].count('[bold]'), 4)
+
+    def test_steps(self) -> None:
+        """A step tells its place, and all of what it is about."""
+        for step, words, line in (
+                (
+                    StepRow(1, 2, 'drill', "R U [R'] U'", 6),
+                    ('Step 1/2  DRILL', "[R']", '6 times'),
+                    ["Step 1/2 drill R U [R'] U', 6 times"],
+                ),
+                (
+                    StepRow(2, 2, 'solve', LONG_NAME, 1),
+                    ('Step 2/2  SOLVE', *LONG_NAME.split('-'), '1 time'),
+                    ['', f'Step 2/2 solve { LONG_NAME }, 1 time'],
+                ),
+                (StepRow(3, 3, 'nap'), ('Step 3/3  NAP',), [
+                    '', 'Step 3/3 nap',
+                ]),
+        ):
+            with self.subTest(step.kind):
+                for width, text in self.draw_all(partial(
+                        draw_step, step,
+                )).items():
+                    for word in words:
+                        self.assertIn(word, text, width)
+                self.assertEqual(plain_step(step), line)
 
 
 class TestEmptyScreen(ScreenTestCase):
