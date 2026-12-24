@@ -1,15 +1,28 @@
-"""A cube scrambled, and how much it is."""
+"""A cube scrambled, how much it is, and a scramble being applied."""
+from functools import lru_cache
 from typing import NamedTuple
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeOrientation
+from cubing_algs.constants import FACE_ORDER
 from cubing_algs.vcube import VCube
 from rich.text import Text
 
 from term_timer.formatter import format_float
+from term_timer.interface.design.bricks.bar import progress
 from term_timer.interface.design.bricks.cube import cube
+from term_timer.interface.design.bricks.frame import frame
+from term_timer.interface.design.bricks.frame import inner
+from term_timer.interface.design.bricks.frame import living_frame
+from term_timer.interface.design.bricks.row import GUTTER
+from term_timer.interface.design.bricks.row import row
+from term_timer.interface.design.bricks.table import Column
 from term_timer.interface.design.bricks.text import hold
+from term_timer.interface.design.bricks.text import markup
 from term_timer.interface.design.bricks.text import paint
+from term_timer.interface.design.plain import plain_heading
+from term_timer.interface.design.plain import plain_sheet
+from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
 
 
@@ -64,9 +77,252 @@ def draw_scrambled(
         The lines, none wider than asked.
 
     """
-    share, edges_oriented = scrambling(scramble, state.size)
+    return draw_cube(
+        state, scrambling(scramble, state.size), orientation, theme, width,
+    )
+
+
+def draw_cube(
+        state: VCube,
+        done: Scrambling,
+        orientation: CubeOrientation,
+        theme: TerminalTheme,
+        width: int,
+) -> list[Text]:
+    """
+    Draw a cube whose scramble is measured already.
+
+    Args:
+        state: The cube, scrambled.
+        done: How much it is.
+        orientation: How the cube is held.
+        theme: The theme to take the colours from.
+        width: Columns available.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    share, edges_oriented = done
     note = paint(theme, (hold(share), 'bold scrambled'))
     if edges_oriented:
         note = paint(theme, note, ' ', ('EO', 'bold eo'))
 
     return cube(state, width, orientation=orientation, note=note)
+
+
+def plain_cube(state: VCube) -> list[str]:
+    """
+    Write a cube, a column a face.
+
+    Args:
+        state: The cube.
+
+    Returns:
+        The faces, then their facelets row by row.
+
+    """
+    facelets, size = state.state, state.size
+    rows = [
+        [
+            facelets[start + rank * size:start + (rank + 1) * size]
+            for start in range(0, len(facelets), size * size)
+        ]
+        for rank in range(size)
+    ]
+
+    return plain_table([Column(name) for name in FACE_ORDER], rows)
+
+
+class Picture(NamedTuple):
+    """A cube to show next to its scramble."""
+
+    state: VCube
+    done: Scrambling
+    orientation: CubeOrientation
+
+
+@lru_cache(maxsize=4)
+def draw_picture(
+        picture: Picture, theme: TerminalTheme, width: int,
+) -> tuple[Text, ...]:
+    """
+    Draw a cube, once for all the moves of its scramble.
+
+    Args:
+        picture: The cube, which nothing turns any more.
+        theme: The theme to take the colours from.
+        width: Columns available.
+
+    Returns:
+        The lines, shared: the bricks copy what they lay out.
+
+    """
+    return tuple(draw_cube(*picture, theme, width))
+
+
+class Applying(NamedTuple):
+    """
+    A scramble to apply, and how it goes.
+
+    Attributes:
+        title: What the attempt is called.
+        moves: The scramble, as the solver reads it.
+        rotation: How to hold the cube first, empty for no rotation.
+        advice: What to do.
+        picture: The cube once scrambled, None to leave it out.
+        followed: Whether a cube tells how it goes.
+        done: Moves done as they should be.
+        applied: What was done, with the tags of the theme.
+        complete: Whether the cube is scrambled, whatever the way.
+        outcome: What became of it, once nothing is applied any more.
+
+    """
+
+    title: str
+    moves: tuple[str, ...]
+    rotation: str = ''
+    advice: str = ''
+    picture: Picture | None = None
+    followed: bool = False
+    done: int = 0
+    applied: str = ''
+    complete: bool = False
+    outcome: str | None = None
+
+
+def draw_moves(theme: TerminalTheme, view: Applying) -> Text:
+    """
+    Write the scramble: what is done fades, the next move stands out.
+
+    Args:
+        theme: The theme to take the colours from.
+        view: The scramble.
+
+    Returns:
+        A single text, copied with ordinary spaces.
+
+    """
+    parts = [(f'{ view.rotation } ', 'bold rotation')] if view.rotation else []
+    for index, move in enumerate(view.moves):
+        style = 'bold moves'
+        if view.followed and (view.complete or index < view.done):
+            style = 'dim'
+        elif view.followed and index == view.done:
+            style = 'bold underline accent'
+        if index:
+            parts.append((' ', 'dim'))
+        parts.append((move, style))
+
+    return paint(theme, *parts)
+
+
+def draw_applied(
+        applied: str, theme: TerminalTheme, width: int, *,
+        complete: bool = False,
+) -> list[Text]:
+    """
+    Write the moves applied so far.
+
+    Args:
+        applied: The moves, with the tags of the theme.
+        theme: The theme to take the colours from.
+        width: Columns available.
+        complete: Whether the cube is scrambled.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    return row(
+        theme, 'Applied',
+        paint(
+            theme, ('Cube scrambled and ready to be solved!', 'bold good'),
+            (' Start solving to launch the timer.', 'dim'),
+        ) if complete else markup(theme, applied),
+        width, 'applied',
+    )
+
+
+def draw_applying(
+        view: Applying, room: int | None, theme: TerminalTheme, width: int,
+) -> list[Text]:
+    """
+    Draw a scramble and how it goes, up to what became of it.
+
+    Args:
+        view: The scramble.
+        room: Rows the drawing can take while it lives, the cube being the
+            first to leave when it does not hold; None for no limit.
+        theme: The theme to take the colours from.
+        width: Columns available.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    space = inner(width)
+    title = paint(theme, (view.title, 'bold text'))
+    body = row(theme, 'Scramble', draw_moves(theme, view), space, 'scramble')
+    if view.followed and (view.outcome is None or view.complete):
+        body += draw_applied(
+            view.applied, theme, space, complete=view.complete,
+        )
+        if not view.complete:
+            body += row(
+                theme, '', progress(
+                    theme, view.done, len(view.moves), space - GUTTER,
+                    'applied',
+                )[0],
+                space,
+            )
+
+    picture = [
+        *draw_picture(view.picture, theme, space), Text(),
+    ] if view.picture else []
+
+    if view.outcome is None:
+        def draw(*block: Text) -> list[Text]:
+            return living_frame(
+                theme, title,
+                [*block, *body, paint(theme, (view.advice, 'consign'))],
+                width, state=paint(theme, ('scrambling', 'dim')),
+            )
+
+        lines = draw(*picture)
+        if picture and room is not None and len(lines) > room:
+            return draw()
+        return lines
+
+    colour = 'good' if view.complete else 'line'
+
+    return frame(
+        theme, title, [*picture, *body], width, colour=colour,
+        state=paint(theme, (view.outcome, 'good' if view.complete else 'dim')),
+    )
+
+
+def plain_applying(view: Applying) -> list[str]:
+    """
+    Write a scramble for a file.
+
+    Args:
+        view: The scramble.
+
+    Returns:
+        The lines, the whole scramble being on one of them.
+
+    """
+    moves = ' '.join(view.moves)
+    sheet = [
+        ('Scramble', f'{ view.rotation } { moves }'.strip()),
+    ]
+    if view.picture:
+        share, edges_oriented = view.picture.done
+        sheet.append(('Scrambled', f'{ share }{ " EO" * edges_oriented }'))
+
+    return [
+        plain_heading(view.title),
+        *plain_sheet(sheet),
+        *(plain_cube(view.picture.state) if view.picture else []),
+    ]

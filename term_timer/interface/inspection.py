@@ -5,22 +5,24 @@ from typing import TYPE_CHECKING
 
 from term_timer.constants import REFRESH
 from term_timer.constants import SECOND
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.running import draw_inspection
+from term_timer.interface.screens.running import inspection_colour
 from term_timer.interface.sounds import SOUND_PLAYER
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from contextlib import contextmanager
 
+    from rich.text import Text
+
+    from term_timer.interface.design.theme import TerminalTheme
+
 
 class Inspecter:
     """Mixin providing inspection countdown functionality for timed solves."""
 
     if TYPE_CHECKING:
-        # Methods from Console mixin
-        def live_line(self, line: str) -> None:
-            """Write a line in place of the one living there."""
-            ...
-
         # Methods from Terminal mixin
         def clear_line(self, *, full: bool) -> None:
             """Clear the current terminal line."""
@@ -41,6 +43,8 @@ class Inspecter:
         super().__init__()
 
         self.countdown: int = 0
+        # Seconds of a whole inspection, one taken back having less left
+        self.inspection_length: float = 0
 
         self.inspection_completed_event = asyncio.Event()
 
@@ -49,18 +53,27 @@ class Inspecter:
         Run the inspection countdown timer with visual feedback.
 
         Display a countdown timer in the terminal that updates in real-time,
-        showing the remaining inspection time. The display changes color as
-        time decreases (normal -> caution -> warning) and emits beeps at 2, 1,
-        and 0 seconds remaining. Continue until the inspection_completed_event
-        is set.
+        showing the remaining inspection time over its bar. The display
+        changes color as time decreases (normal -> caution -> warning) and
+        emits beeps at 2, 1, and 0 seconds remaining. Continue until the
+        inspection_completed_event is set.
 
         The timer format shows seconds with 2 decimal places and updates at
-        the REFRESH rate for smooth countdown display.
+        the REFRESH rate for smooth countdown display. The frame and the bar
+        are only drawn again when they change.
         """
         self.clear_line(full=True)
 
         state = 0
         display_width = len(str(int(self.countdown))) + 3  # digits + ".XX"
+        length = max(self.inspection_length, self.countdown)
+        shown: tuple[str, int] | None = None
+        left, clock = float(length), ''
+
+        def draw(theme: 'TerminalTheme', width: int) -> 'list[Text]':
+            # The time as it is now, whoever asks for the drawing
+            return draw_inspection(left, length, clock, theme, width)
+
         inspection_start_time = time.perf_counter_ns()
 
         with self.hidden_cursor():
@@ -68,7 +81,6 @@ class Inspecter:
                 elapsed_time = time.perf_counter_ns() - inspection_start_time
                 elapsed_seconds = elapsed_time / SECOND
 
-                klass = 'result'
                 remaining_time = self.countdown - elapsed_seconds
                 remaining_time_rounded = int(remaining_time // 1)
 
@@ -77,15 +89,17 @@ class Inspecter:
                     if state in {2, 1, 0}:
                         SOUND_PLAYER.la_3()
 
-                if remaining_time < 1:
-                    klass = 'warning'
-                elif remaining_time < 3:
-                    klass = 'caution'
-
-                formatted = f'{remaining_time:0{display_width}.2f}'
-                self.live_line(
-                    '[inspection]Inspection :[/inspection] '
-                    f'[{ klass }]{ formatted }[/{ klass }]',
+                left = max(remaining_time, 0.0)
+                clock = f'{ left:0{ display_width }.2f}'
+                # As many steps as there are columns for the bar, or more
+                drawing = (
+                    inspection_colour(left),
+                    int(left * SCREEN.width / length) if length else 0,
                 )
+                if drawing == shown:
+                    SCREEN.tick(clock)
+                else:
+                    shown = drawing
+                    SCREEN.live(draw, clock)
 
                 await asyncio.sleep(REFRESH)

@@ -403,6 +403,43 @@ class TestLiving(unittest.TestCase):
 
         self.assertEqual(window.lines, ['x' * 60, 'x' * 20, 'next'])
 
+    def test_tick(self) -> None:
+        """The time moves on, alone: its block is not even asked for."""
+        window = Window()
+        time = ['00:01.0']
+        drawn = count()
+
+        def draw(_theme: TerminalTheme, _width: int) -> list[Text]:
+            next(drawn)
+            return [Text('step 00:01.0'), Text(f'Go { time[0] } on')]
+
+        with opened(window) as screen:
+            screen.live(draw, time[0])
+            former = next(drawn)
+            for time[0] in ('00:01.1', '00:01.2'):
+                window.writes.clear()
+                screen.tick(time[0])
+            self.assertEqual(next(drawn), former + 1)
+            self.assertNotIn('step', ''.join(window.writes))
+            self.assertEqual(
+                window.emulator.visible[:2],
+                ['step 00:01.0', 'Go 00:01.2 on'],
+            )
+            # A longer time, a block without it, or another window
+            for time[0], shown in (
+                    ('01:00:01.2', '01:00:01.2'), ('01:00:01.3', '01:00:01.3'),
+            ):
+                screen.tick(time[0])
+                self.assertEqual(window.emulator.visible[1], f'Go { shown } on')
+            window.emulator.resize(12, 40)
+            time[0] = '01:00:01.4'
+            screen.tick(time[0])
+            self.assertIn('Go 01:00:01.4 on', window.lines)
+            screen.settle()
+            screen.live(block('nothing'))
+            screen.tick('01:00:01.5')
+            self.assertNotIn('01:00:01.5', ''.join(window.lines))
+
     def test_left_alive(self) -> None:
         """What still lives at the end is kept, a failure included."""
         window = Window()

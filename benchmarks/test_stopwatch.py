@@ -31,6 +31,9 @@ ELAPSED = 12_345_000_000
 
 MINUTE = 60_000_000_000
 
+# Steps already there when another one is done
+STEPS = 6
+
 
 @pytest.fixture
 def terminal() -> Iterator[RichConsole]:
@@ -72,16 +75,19 @@ def test_timer_frame(
 def test_step_line(
         benchmark: BenchmarkFixture, terminal: RichConsole,
 ) -> None:
-    """A step done, raced against a ghost."""
+    """A step done, raced against a ghost: the whole frame drawn again."""
     screen = drawn_screen(terminal)
     screen.init_step_tracking()
+    clock = itertools.count(ELAPSED, 33_000_000)
 
     def show() -> None:
         screen.steps.append({
             'name': 'F2L FR', 'index': 1, 'time': ELAPSED, 'delta': 1,
             'htm': 8, 'ghost': ELAPSED + 1,
         })
+        screen.done_steps[STEPS:] = []
         screen.check_and_print_steps(ELAPSED, 'timer_10')
+        screen.print_timer(next(clock) % MINUTE, 'timer_10')
 
     benchmark(show)
 

@@ -17,6 +17,7 @@ from term_timer.client.review import daily_subject
 from term_timer.client.review import ghost_subject
 from term_timer.client.review import print_scramble_review
 from term_timer.client.review import race_header
+from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import SolveClient
 from term_timer.constants import DAILY_DIRECTORY
 from term_timer.constants import GHOST_EMOJI
@@ -53,6 +54,19 @@ class RaceClient(SolveClient):
 
         # Read once the scramble is known, the replay having to solve it
         self.replaying = bool(options.replay)
+
+    def build_screen(self) -> SolveScreen:
+        """
+        Prepare what draws the session.
+
+        Returns:
+            The screen, its scramble being the one of every attempt.
+
+        """
+        screen = super().build_screen()
+        screen.noun = 'Attempt'
+
+        return screen
 
     @property
     def heading(self) -> str:

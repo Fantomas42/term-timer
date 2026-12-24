@@ -2,26 +2,27 @@
 import asyncio
 import time
 from contextlib import suppress
+from functools import partial
 from typing import TYPE_CHECKING
 
-from rich.markup import escape
+from rich.text import Text
 
 from term_timer.config import TIMER_MOTTO
 from term_timer.constants import GHOST_EMOJI
-from term_timer.constants import GHOST_SPLIT_WIDTH
 from term_timer.constants import REFRESH
 from term_timer.constants import SECOND
-from term_timer.constants import STEP_DELTA_WIDTH
-from term_timer.formatter import format_duration
-from term_timer.formatter import format_ghost_delta
 from term_timer.formatter import format_time
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.design.theme import TerminalTheme
+from term_timer.interface.screens.running import Running
+from term_timer.interface.screens.running import Step
+from term_timer.interface.screens.running import draw_running
+from term_timer.interface.screens.running import plain_running
 from term_timer.interface.sounds import SOUND_PLAYER
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from contextlib import contextmanager
-
-    from rich.console import Console as RichConsole
 
 STYLE_THRESHOLDS = (
     (50, 'timer_50'),
@@ -50,12 +51,10 @@ class StopWatch:
     """
 
     if TYPE_CHECKING:
-        # Attributes from Console mixin
-        console: RichConsole
-
-        # Methods from Console mixin
-        def live_line(self, line: str) -> None:
-            """Write a line in place of the one living there."""
+        # Properties from Scrambler mixin
+        @property
+        def attempt(self) -> str:
+            """What the attempt under way is called."""
             ...
 
         # Methods from Terminal mixin
@@ -81,75 +80,34 @@ class StopWatch:
         self.ghost_emoji: str = GHOST_EMOJI
         self.motto: str = TIMER_MOTTO
 
+        # The time and the steps as they are drawn, and the style they were
+        # drawn with, empty when the frame has to be drawn again
+        self.clock = ''
+        self.done_steps: list[Step] = []
+        self.shown_style = ''
+
         self.solve_completed_event = asyncio.Event()
 
-    def format_motto(self, style: str) -> str:
+    def add_step(self, step: Step, *, last: bool = False) -> None:
         """
-        Give the styled motto opening every stopwatch line.
+        Note a step done, for the next frame to show it, and sound it.
 
         Args:
-            style: Style of the current time threshold.
-
-        Returns:
-            The motto wrapped in the style markup.
+            step: The step.
+            last: Whether it ends the solve, which has a sound of its own.
 
         """
-        return f'[{ style }]{ escape(self.motto) }[/{ style }]'
+        self.done_steps.append(step)
+        self.shown_style = ''
+        if last:
+            return
 
-    def print_step(  # ruff: ignore[too-many-parameters]
-            self,
-            style: str,
-            elapsed_time: int,
-            step_name: str,
-            *,
-            delta_time: int | None = None,
-            htm: int = 0,
-            last: bool = False,
-            ghost_split: int | None = None,
-    ) -> None:
-        """Print a completed step with its time."""
-        padded_name = (
-            f'{ step_name:<{ self.step_width }}'
-            if self.step_width else step_name
-        )
-        extras = ''
-        if htm:
-            extras += f' [htm]{ htm:>2} HTM[/htm]'
-        if delta_time is not None:
-            delta = f'+{ format_duration(delta_time) }'
-            if ghost_split is not None:
-                delta = f'{ delta:>{ STEP_DELTA_WIDTH }}'
-            extras += f' [green]{ delta }[/green]'
-        elif ghost_split is not None:
-            # The first step has no delta: hold its column so the ghost
-            # segment stays aligned with the following steps.
-            extras += ' ' * (STEP_DELTA_WIDTH + 1)
-
-        if ghost_split is not None:
-            ghost_delta = elapsed_time - ghost_split
-            split = format_duration(ghost_split)
-            extras += (
-                f'   { self.ghost_emoji }'
-                f' [result]{ split:>{ GHOST_SPLIT_WIDTH }}[/result]'
-                f' { format_ghost_delta(ghost_delta) }'
-            )
-            if last:
-                verdict = 'WIN' if ghost_delta <= 0 else 'LOSS'
-                style_v = verdict.lower()
-                extras += f' [{ style_v }]{ verdict }[/{ style_v }]'
-
-        self.console.print(
-            self.format_motto(style),
-            f'[result]{ format_time(elapsed_time) }[/result]',
-            f'[step]{ padded_name }[/step]{ extras }',
-        )
-        if not last:
-            if ghost_split is None:
-                SOUND_PLAYER.solve_step()
-            elif elapsed_time - ghost_split <= 0:
-                SOUND_PLAYER.solve_step_ahead()
-            else:
-                SOUND_PLAYER.solve_step_behind()
+        if step.ghost is None:
+            SOUND_PLAYER.solve_step()
+        elif step.time <= step.ghost:
+            SOUND_PLAYER.solve_step_ahead()
+        else:
+            SOUND_PLAYER.solve_step_behind()
 
     def init_step_tracking(self) -> None:
         """Prepare the steps of a new solve, where they are followed."""
@@ -162,7 +120,7 @@ class StopWatch:
             final: bool = False,
     ) -> None:
         """
-        Print the steps done since the last frame, where they are followed.
+        Note the steps done since the last frame, where they are followed.
 
         Args:
             elapsed_time: Time of the frame.
@@ -171,19 +129,72 @@ class StopWatch:
 
         """
 
+    def running(self, total: int | None = None) -> Running:
+        """
+        Tell where the attempt stands.
+
+        Args:
+            total: Time it was stopped at, None while it runs.
+
+        Returns:
+            All there is to draw of it.
+
+        """
+        return Running(
+            self.attempt, self.motto, self.shown_style or 'timer_base',
+            self.clock, tuple(self.done_steps), self.step_width,
+            self.ghost_emoji, total,
+        )
+
+    def draw_attempt(self, theme: TerminalTheme, width: int) -> list[Text]:
+        """
+        Draw the attempt as it stands.
+
+        Args:
+            theme: The theme to take the colours from.
+            width: Columns available.
+
+        Returns:
+            The lines.
+
+        """
+        return draw_running(self.running(), theme, width)
+
     def print_timer(self, elapsed_time: int, style: str) -> None:
         """
         Show the running time, in place of the former one.
+
+        The frame is only drawn again when a step is done, or when the
+        time changes its colour.
 
         Args:
             elapsed_time: The time.
             style: Style of the current time threshold.
 
         """
-        self.live_line(
-            f'{ self.format_motto(style) } '
-            f'[result]{ format_time(elapsed_time) }[/result]',
-        )
+        self.clock = format_time(elapsed_time, allow_dnf=False)
+        if style == self.shown_style:
+            SCREEN.tick(self.clock)
+        else:
+            self.shown_style = style
+            SCREEN.live(self.draw_attempt, self.clock)
+
+    def print_stopped(self, total: int) -> None:
+        """
+        Let the steps join the history, the time being told elsewhere.
+
+        Without steps, the exact time stays there until the result comes.
+
+        Args:
+            total: Time of the attempt, 0 when it was given up.
+
+        """
+        if self.done_steps:
+            view = self.running(total)
+            SCREEN.live(partial(draw_running, view))
+            SCREEN.settle(partial(plain_running, view))
+        elif total and SCREEN.region:
+            self.print_timer(total, self.shown_style)
 
     async def stopwatch(self) -> None:
         """
@@ -196,6 +207,8 @@ class StopWatch:
         """
         self.clear_line(full=True)
         self.init_step_tracking()
+        self.done_steps.clear()
+        self.shown_style = ''
 
         tempo_elapsed = 0
         style = 'timer_base'
@@ -226,6 +239,6 @@ class StopWatch:
                         self.solve_completed_event.wait(), REFRESH,
                     )
 
-        self.check_and_print_steps(
-            self.end_time - self.start_time, style, final=True,
-        )
+        total = self.end_time - self.start_time
+        self.check_and_print_steps(total, style, final=True)
+        self.print_stopped(total)

@@ -29,7 +29,7 @@ write = 3
 write = 1
 
 ["interface/report.py"]
-write = 3
+write = 2
 
 ["interface/series.py"]
 write = 1
@@ -41,9 +41,6 @@ write = 9
 colour = 2
 import = 2
 write = 15
-
-["interface/stopwatch.py"]
-write = 1
 
 ["interface/training.py"]
 write = 9

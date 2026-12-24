@@ -11,8 +11,10 @@ daemon. Run them with:
 import math
 from functools import partial
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
+from cubing_algs.vcube import VCube
 from pytest_benchmark.fixture import BenchmarkFixture
 
 from benchmarks.harness import METHOD
@@ -118,9 +120,14 @@ def test_scramble_moves(benchmark: BenchmarkFixture) -> None:
     """The 20 moves of the scramble, its progress redrawn at every move."""
     with session_terminal() as console:
         screen = build_screen(console)
+        screen.show_cube = True
+        screen.bluetooth_interface = MagicMock()
+        scrambled = VCube()
+        scrambled.rotate(SCRAMBLE)
 
         def scramble(engine: SessionEngine) -> None:
             screen.applied = ''
+            screen.start_line(scrambled)
             for event in feed(engine, SCRAMBLE_MOVES):
                 if event.topic == PROGRESS_TOPIC:
                     screen.progress_line(event.data)

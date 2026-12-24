@@ -79,8 +79,6 @@ DAILY_TIMES_CEILING: Final = 0.95
 DAILY_ZONE_SQUARES: Final = ('🟩', '🟨', '🟧', '🟥')
 DAILY_DNF_SQUARE: Final = '⬛'
 
-STEP_DELTA_WIDTH: Final = 6
-GHOST_SPLIT_WIDTH: Final = 6
 GHOST_DELTA_WIDTH: Final = 6
 GHOST_EMOJI: Final = '👻'
 

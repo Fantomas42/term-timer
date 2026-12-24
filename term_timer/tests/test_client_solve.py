@@ -34,6 +34,9 @@ from term_timer.constants import SECOND
 from term_timer.engine.cube import FollowedCube
 from term_timer.engine.progress import ScrambleProgress
 from term_timer.interface.console import console
+from term_timer.interface.design.bricks.text import HARD_SPACE
+from term_timer.interface.design.theme import current_theme
+from term_timer.interface.screens.running import draw_running
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import ProtocolError
 
@@ -355,14 +358,15 @@ class TestScreen(unittest.TestCase):
                 'name': 'OLL', 'index': index, 'time': (index + 1) * 10 ** 9,
                 'delta': 10 ** 9, 'htm': 5, 'ghost': (index + 1) * 10 ** 9 + 1,
             })
-        with (
-                patch('term_timer.interface.sounds.SoundPlayer.post'),
-                console.capture() as capture,
-        ):
+        with patch('term_timer.client.screen.SOUND_PLAYER'), \
+                patch('term_timer.interface.stopwatch.SOUND_PLAYER') as sounds:
             screen.check_and_print_steps(3 * 10 ** 9, 'timing', final=True)
+        self.assertEqual(sounds.solve_step_ahead.call_count, 2)
+        lines = draw_running(
+            screen.running(3 * 10 ** 9), current_theme(), 100,
+        )
         self.assertEqual(
-            ['WIN' in line for line in capture.get().splitlines()],
-            [False, False, True],
+            ['WIN' in str(line) for line in lines], [True] + [False] * 4,
         )
 
     def test_color_applied(self) -> None:
@@ -370,10 +374,32 @@ class TestScreen(unittest.TestCase):
         screen = SolveScreen(parse('-o', 'UF'))
         screen.scramble_oriented = parse_moves("R U R' U'")
         self.assertEqual(
-            screen.color_applied(parse_moves('R U R F')),
-            '[move]R[/move] [move]U[/move] [caution]R[/caution] '
-            '[warning]F[/warning]',
+            screen.color_applied(parse_moves('R U R F D')).replace(
+                HARD_SPACE, ' ',
+            ),
+            '[text]R[/text] [text]U[/text] '
+            '[bold caution]▲ R[/bold caution] '
+            '[bold bad]✕ F[/bold bad] [bold bad]D[/bold bad]',
         )
+
+    def test_color_of_the_last_move(self) -> None:
+        """It stands out, half of a double move being no mistake yet."""
+        screen = SolveScreen(parse('-o', 'UF'))
+        screen.scramble_oriented = parse_moves('R U2')
+        for moves, expected in (
+                ('R', '[bold text]R[/bold text]'),
+                ('R U', '[text]R[/text] [bold caution]U[/bold caution]'),
+                ('R U2', '[text]R[/text] [bold text]U2[/bold text]'),
+                # Told once
+                ('U2 F', '[bold bad]✕ U2[/bold bad] [bold bad]F[/bold bad]'),
+                ('', ''),
+        ):
+            with self.subTest(moves):
+                self.assertEqual(
+                    screen.color_applied(parse_moves(moves)).replace(
+                        HARD_SPACE, ' ',
+                    ), expected,
+                )
 
     def test_sounds_of_a_scramble(self) -> None:
         """A mistake is heard once, and never when it is corrected."""

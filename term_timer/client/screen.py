@@ -9,6 +9,7 @@ from contextlib import nullcontext
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from typing import Literal
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.move import Move
@@ -17,18 +18,20 @@ from cubing_algs.vcube import VCube
 
 from term_timer.client.footer import Footer
 from term_timer.constants import DNF
-from term_timer.formatter import format_alg_moves
 from term_timer.formatter import format_time
 from term_timer.interface.commands import CommandPrompt
 from term_timer.interface.console import Console
 from term_timer.interface.cube import Orienter
+from term_timer.interface.design.bricks.message import LIGHTS
 from term_timer.interface.design.bricks.message import MessageKind
+from term_timer.interface.design.bricks.text import hold
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.design.theme import current_theme
 from term_timer.interface.inspection import Inspecter
 from term_timer.interface.report import SolveReporter
 from term_timer.interface.scrambler import Scrambler
 from term_timer.interface.screens.notice import notice
+from term_timer.interface.screens.running import Step
 from term_timer.interface.series import SeriesReporter
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.interface.stopwatch import StopWatch
@@ -106,6 +109,7 @@ class SolveScreen(
         self.orientation_faces = options.orientation
         self.metronome = options.metronome
         self.countdown = options.countdown
+        self.inspection_length = options.countdown
 
         # Set for the attempts made on a cube, for the prompts to name
         # the gestures
@@ -146,7 +150,12 @@ class SolveScreen(
             self.cursor.enter_context(self.hidden_cursor())
 
     async def still(self) -> None:
-        """Stop what runs by itself, and wait for its last words."""
+        """
+        Stop what runs by itself, and wait for its last words.
+
+        A scramble nobody applies any more joins the history.
+        """
+        self.close_scramble()
         self.cursor_hidden = False
         self.cursor.close()
 
@@ -215,12 +224,12 @@ class SolveScreen(
     def check_and_print_steps(
             self,
             elapsed_time: int,  # ruff: ignore[unused-method-parameter]
-            style: str,
+            style: str,  # ruff: ignore[unused-method-parameter]
             *,
             final: bool = False,
     ) -> None:
         """
-        Print the steps the daemon saw done since the last frame.
+        Note the steps the daemon saw done since the last frame.
 
         Args:
             elapsed_time: Time of the frame.
@@ -230,17 +239,13 @@ class SolveScreen(
         """
         while self.steps:
             step = self.steps.popleft()
-            self.print_step(
-                style,
-                step['time'],
-                step['name'],
-                delta_time=(
-                    step['delta'] if final or step['index'] else None
+            self.add_step(
+                Step(
+                    step['name'], step['time'], step['delta'], step['htm'],
+                    step['ghost'],
                 ),
-                htm=step['htm'],
                 # Several steps may be left: one verdict is enough
                 last=final and not (step['ghost'] and self.steps),
-                ghost_split=step['ghost'],
             )
 
     # The scramble
@@ -282,12 +287,6 @@ class SolveScreen(
 
         if complete:
             SOUND_PLAYER.solve_scrambled()
-            out = (
-                '[result]Cube scrambled and ready to be solved ![/result] '
-                '[consign]Start solving to launch the timer.[/consign]'
-            )
-        else:
-            out = self.color_applied(parse_moves(self.applied))
 
         if status == 'on_track':
             self.misoriented_signaled = False
@@ -297,36 +296,49 @@ class SolveScreen(
             self.misoriented_signaled = True
             SOUND_PLAYER.cube_move_misoriented()
 
-        self.print_scramble_frame(out, is_complete=complete)
+        if self.applying:
+            self.applying = self.applying._replace(done=data['done'])
+        self.print_scramble_frame(
+            self.color_applied(parse_moves(self.applied)),
+            is_complete=complete,
+        )
 
     def color_applied(self, applied: Algorithm) -> str:
         """
         Color the moves applied, from what the scramble expects.
 
+        The first mistake has its sign too: the right face turned the
+        wrong way, or another one. Half of a double move is none.
+
         Args:
             applied: The moves, in the frame of the solver.
 
         Returns:
-            The moves with their markup, after the orientation.
+            The moves, with the tags of the theme.
 
         """
         parts = []
-        if self.cube_orientation_moves:
-            parts.append(format_alg_moves(str(self.cube_orientation_moves)))
-
-        matching = True
+        tone: Literal['', 'caution', 'bad'] = ''
         for index, move in enumerate(applied):
             expected = (
                 self.scramble_oriented[index]
                 if index < len(self.scramble_oriented) else Move('.')
             )
-            style = 'moves' if index + 1 == len(applied) else 'move'
-            if not matching:
-                style = 'warning'
-            elif move != expected:
-                matching = False
-                style = 'caution' if expected[0] == move[0] else 'warning'
-            parts.append(f'[{ style }]{ move }[/{ style }]')
+            last = index + 1 == len(applied)
+            style = 'bold text' if last else 'text'
+            sign = ''
+            if tone or move != expected:
+                former = tone
+                tone = (
+                    'caution' if not former and expected[0] == move[0]
+                    else 'bad'
+                )
+                style = f'bold { tone }'
+                if tone and tone != former and not (
+                        last and tone == 'caution' and expected.is_double
+                ):
+                    sign = hold(LIGHTS[tone][0])
+            parts.append(f'[{ style }]{ sign }{ move }[/{ style }]')
 
         return ' '.join(parts)
 

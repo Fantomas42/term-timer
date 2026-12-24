@@ -1,4 +1,4 @@
-"""Lines displayed before and after a solve."""
+"""Lines displayed after a solve."""
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -8,13 +8,9 @@ from term_timer.interface.screens.analysis import draw_analysis
 from term_timer.interface.screens.analysis import plain_analysis
 from term_timer.interface.screens.detail import DetailView
 from term_timer.interface.screens.solve_graphs import GraphsView
-from term_timer.printer import print_cube_scrambled
 from term_timer.stats import TARGET_ALWAYS
 
 if TYPE_CHECKING:
-    from cubing_algs.algorithm import Algorithm
-    from cubing_algs.annotations import CubeOrientation
-    from cubing_algs.vcube import VCube
     from rich.console import Console as RichConsole
 
     from term_timer.solve import Solve
@@ -22,7 +18,7 @@ if TYPE_CHECKING:
 
 class SolveReporter:
     """
-    Mixin displaying a scramble, then the analysis of its solve.
+    Mixin displaying the analysis of a solve.
 
     What is displayed is chosen by the ``show_*`` attributes, set by the
     class using the mixin.
@@ -32,17 +28,11 @@ class SolveReporter:
         # Attributes from Console mixin
         console: RichConsole
 
-        # Attributes from Orienter mixin
-        orientation_faces: CubeOrientation
-
         # Attributes from Scrambler mixin
         counter: int
-        scramble: Algorithm
-        scramble_oriented: Algorithm
 
         # Attributes of the classes using the mixin
         free_play: bool
-        show_cube: bool
         show_reconstruction: bool
         show_highlights: bool
         show_doctor: bool
@@ -50,26 +40,6 @@ class SolveReporter:
         show_tps_graph: bool
         show_fluency_graph: bool
         show_recognition_graph: bool
-
-        # Properties from Orienter mixin
-        @property
-        def cube_orientation_moves(self) -> Algorithm:
-            """The cube orientation moves from the Orienter mixin."""
-            ...
-
-    def start_line(self, cube: 'VCube') -> None:
-        """Display the scramble to apply."""
-        if self.show_cube:
-            print_cube_scrambled(cube, self.orientation_faces, self.scramble)
-
-        scramble_line = f'[scramble]Scramble #{ self.counter }:[/scramble] '
-        if self.cube_orientation_moves:
-            scramble_line += (
-                f'[rotation]{ self.cube_orientation_moves }[/rotation] '
-            )
-        scramble_line += f'[moves]{ self.scramble_oriented }[/moves]'
-
-        self.console.print(scramble_line)
 
     def analysis_line(self, solve: 'Solve') -> None:
         """

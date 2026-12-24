@@ -305,7 +305,7 @@ class Painter:
         return rows
 
 
-class Region(io.TextIOBase):
+class Region(io.TextIOBase):  # ruff: ignore[too-many-public-methods]
     """
     The terminal, while a session holds it.
 
@@ -375,6 +375,11 @@ class Region(io.TextIOBase):
         # Line not ended yet
         self.tail = ''
         self.drawing = False
+        # Rows the living block can take, the first ones of a higher one
+        # joining the history at once: right inside a drawing too
+        self.room = 0
+        # The time running in it, as it is written
+        self.clock = ''
 
     @override
     def writable(self) -> bool:
@@ -543,17 +548,54 @@ class Region(io.TextIOBase):
             else:
                 self.ask()
 
-    def live(self, draw: Drawing | None) -> None:
+    def live(self, draw: Drawing | None, clock: str = '') -> None:
         """
         Draw the living block, in place of the former one.
 
         Args:
             draw: What draws it, None to erase it.
+            clock: The time running in it, if there is one.
 
         """
         with self.lock:
             self.draw = draw
+            self.clock = clock
             self.update()
+
+    def tick(self, clock: str) -> None:
+        """
+        Write the running time over the former one, drawing nothing else.
+
+        Its row is known already: neither the block nor Rich is asked
+        anything, thirty times a second. The block is drawn again when the
+        row cannot be told, or is not the same any more.
+
+        Args:
+            clock: The time, which the block has to draw from now on.
+
+        """
+        with self.lock:
+            former, self.clock = self.clock, clock
+            index = next((
+                index for index in reversed(range(len(self.rows)))
+                if former and former in self.rows[index].code
+            ), None)
+            if (
+                    index is None or not self.held
+                    or len(former) != len(clock)
+                    or self.measure() != self.size
+            ):
+                self.update()
+                return
+
+            code, width = self.rows[index]
+            before, _, after = code.rpartition(former)
+            row = Row(f'{ before }{ clock }{ after }', width)
+            self.rows[index] = row
+            self.send(
+                f'{ FRAME }{ WRAP_OFF }{ RESTORE }{ move(index) }{ row.code }'
+                f'{ self.rest() }{ WRAP }{ FRAME_END }',
+            )
 
     def compose(self, size: os.terminal_size, footer: int) -> list[Row]:
         """
@@ -567,6 +609,7 @@ class Region(io.TextIOBase):
             Its rows, those not holding in the terminal included.
 
         """
+        self.room = size.lines - footer
         if size.columns != self.size.columns:
             # The lines are not the same ones: rather twice than lost
             self.frozen = 0
@@ -576,13 +619,12 @@ class Region(io.TextIOBase):
         if self.frozen >= len(block):
             self.frozen = 0
         block = block[self.frozen:]
-        room = size.lines - footer
-        over = max(0, len(block) - room)
+        over = max(0, len(block) - self.room)
         self.frozen += over
         # Out of room, the line waits for its end rather than for a line of
         # the block to leave
         tail = (
-            [written(self.tail)] if self.tail and len(block) < room else []
+            [written(self.tail)] if self.tail and len(block) < self.room else []
         )
 
         return [*block[:over], *tail, *block[over:]]
@@ -644,6 +686,7 @@ class Region(io.TextIOBase):
                     above.append(written(self.tail))
                 live = []
                 self.draw, self.tail, self.frozen = None, '', 0
+                self.clock = ''
             over = max(0, len(live) - (size.lines - len(bottom)))
             above.extend(live[:over])
             # What is too wide is cut by the terminal, and not folded
@@ -958,7 +1001,7 @@ class Screen:
         if self.region:
             self.region.update(footer=True)
 
-    def live(self, draw: Drawing | None) -> None:
+    def live(self, draw: Drawing | None, clock: str = '') -> None:
         """
         Draw a block written over in place, until it is settled.
 
@@ -969,14 +1012,32 @@ class Screen:
         Args:
             draw: What draws it, called again when the terminal changes its
                 size; None to erase the block.
+            clock: The time running in it, as it is drawn, for ``tick``. It
+                is on one of its last lines, and nowhere under.
 
         """
         if self.region:
-            self.region.live(draw)
+            self.region.live(draw, clock)
         else:
             self.block = draw
             if draw and self.console.is_dumb_terminal and watched(sys.stdout):
-                self.write(over_line(draw, self.width - 1), flush=True)
+                self.write(over_line(draw, self.width - 1, clock), flush=True)
+
+    def tick(self, clock: str) -> None:
+        """
+        Move the running time of the living block on, and nothing else.
+
+        This is for thirty frames a second: what draws the block is not
+        called, but has to give that time if it is.
+
+        Args:
+            clock: The time, in place of the one given to ``live``.
+
+        """
+        if self.region:
+            self.region.tick(clock)
+        else:
+            self.live(self.block, clock)
 
     def settle(
             self, plain: Callable[[], Iterable[Content]] | None = None,
@@ -1152,16 +1213,6 @@ class Screen:
             self.hidden = not visible
             self.command(CURSOR if visible else CURSOR_OFF)
 
-    def back(self, columns: int) -> None:
-        """
-        Bring the cursor back, without sending anything yet.
-
-        Args:
-            columns: How far.
-
-        """
-        self.write('\b' * columns)
-
     def restart_line(self, *, blank: int = 0) -> None:
         """
         Bring the cursor back to the start of its line.
@@ -1187,21 +1238,26 @@ class Screen:
                     return
 
 
-def over_line(draw: Drawing, width: int) -> str:
+def over_line(draw: Drawing, width: int, clock: str = '') -> str:
     """
     Give the last line of a block, to be written over the current one.
+
+    It is the one of the running time when there is one.
 
     Args:
         draw: What draws it.
         width: Columns to blank, one less than the terminal has: some fold
             at the last one.
+        clock: The running time.
 
     Returns:
         The line without its colours, what is written next taking its place.
 
     """
     lines = [*draw(current_theme(), width)] or ['']
-    line = cut(lines[-1], width).plain
+    line = cut(next(
+        (line for line in reversed(lines) if clock in str(line)), lines[-1],
+    ), width).plain
 
     return f'\r{ line }{ " " * (width - cell_len(line)) }\r'
 

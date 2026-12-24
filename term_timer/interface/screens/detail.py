@@ -3,7 +3,6 @@ from typing import Final
 from typing import NamedTuple
 from typing import cast
 
-from cubing_algs.constants import FACE_ORDER
 from cubing_algs.vcube import VCube
 from rich.text import Text
 
@@ -20,14 +19,12 @@ from term_timer.interface.design.bricks.beside import beside
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.sheet import sheet
-from term_timer.interface.design.bricks.table import Column
 from term_timer.interface.design.bricks.text import STANDARD_WIDTH
 from term_timer.interface.design.bricks.text import flow
 from term_timer.interface.design.bricks.text import linked
 from term_timer.interface.design.bricks.text import paint
 from term_timer.interface.design.plain import plain_heading
 from term_timer.interface.design.plain import plain_sheet
-from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.screens.findings import draw_diagnostics
 from term_timer.interface.screens.findings import draw_highlights
@@ -37,6 +34,7 @@ from term_timer.interface.screens.reconstruction import NOTHING
 from term_timer.interface.screens.reconstruction import draw_steps
 from term_timer.interface.screens.reconstruction import plain_steps
 from term_timer.interface.screens.scramble import draw_scrambled
+from term_timer.interface.screens.scramble import plain_cube
 from term_timer.interface.screens.scramble import scrambling
 from term_timer.interface.screens.solve_graphs import GraphsView
 from term_timer.interface.screens.solve_graphs import draw_graphs
@@ -453,28 +451,6 @@ def plain_facts(facts: Facts) -> list[tuple[str, str]]:
     ]
 
 
-def plain_cube(solve: Solve) -> list[str]:
-    """
-    Write a cube scrambled, a column a face.
-
-    Returns:
-        The faces, then their facelets row by row.
-
-    """
-    state = scrambled(solve).state
-    size = solve.cube_size
-    face = size * size
-    rows = [
-        [
-            state[start + rank * size:start + (rank + 1) * size]
-            for start in range(0, len(state), face)
-        ]
-        for rank in range(size)
-    ]
-
-    return plain_table([Column(name) for name in FACE_ORDER], rows)
-
-
 def plain_blocks(*blocks: list[str]) -> list[str]:
     """
     Part blocks of lines with a blank one.
@@ -520,7 +496,7 @@ def plain_detail(solve: Solve, view: DetailView) -> list[str]:
         ]))
     blocks = [plain_sheet(plain_facts(facts))]
     if view.cube:
-        blocks.append(plain_cube(solve))
+        blocks.append(plain_cube(scrambled(solve)))
     if solve.method_applied is not None:
         if view.reconstruction:
             blocks += [plain_steps(solve), plain_sheet(pages(solve))]

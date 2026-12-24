@@ -115,6 +115,8 @@ class TrainTestCase(SolveTestCase):
             The moves, as the cube senses them.
 
         """
+        # The keys come first
+        terminal.wait(title)
         line = next(
             line for line in reversed(terminal.lines) if title in line
         )

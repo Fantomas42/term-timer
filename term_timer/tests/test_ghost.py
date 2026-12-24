@@ -1,6 +1,5 @@
 """Tests for ghost racing mode."""
 import asyncio
-import io
 import tempfile
 import unittest
 from argparse import Namespace
@@ -18,14 +17,11 @@ from term_timer.client.consultation import ConsultationError
 from term_timer.formatter import format_ghost_delta
 from term_timer.in_out import scramble_to_key
 from term_timer.interface import stats as stats_mod
-from term_timer.interface.console import Console
 from term_timer.interface.console import theme as console_theme
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.sounds import STEP_AHEAD_FUNDAMENTAL
 from term_timer.interface.sounds import STEP_BEHIND_FUNDAMENTAL
 from term_timer.interface.sounds import SoundPlayer
-from term_timer.interface.stopwatch import StopWatch
-from term_timer.interface.terminal import Terminal
 from term_timer.methods import get_method_analyser
 from term_timer.methods.annotations import TrackedStep
 from term_timer.protocol.frames import ErrorCode
@@ -74,10 +70,6 @@ def build_groups(method: str) -> tuple[tuple[TrackedStep, ...], ...]:
         (TrackedStep(name, None),)
         for name in cls.step_list
     )
-
-
-class GhostStopWatch(StopWatch, Terminal, Console):
-    """Minimal StopWatch harness with terminal helpers for rendering tests."""
 
 
 class TestScrambleToKey(unittest.TestCase):
@@ -643,114 +635,3 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
         code, _output = self.run_command('1', '-n', '1')
 
         self.assertEqual(code, 1)
-
-
-class TestGhostDisplay(unittest.TestCase):
-    """Tests for the ghost segments grafted onto stopwatch lines."""
-
-    def setUp(self) -> None:
-        """Patch sound playback for each test."""
-        sound_patcher = patch(
-            'term_timer.interface.sounds.SoundPlayer.post',
-        )
-        sound_patcher.start()
-        self.addCleanup(sound_patcher.stop)
-
-    @staticmethod
-    def build() -> GhostStopWatch:
-        """
-        Build a stopwatch harness with a recording console.
-
-        Returns:
-            The configured harness.
-
-        """
-        watch = GhostStopWatch()
-        watch.console = RichConsole(record=True, width=120)
-        watch.step_width = 0
-        return watch
-
-    def test_step_renders_ghost_segment(self) -> None:
-        """A completed ghost step prints the split and delta segment."""
-        watch = self.build()
-        with patch('sys.stdout', io.StringIO()):
-            watch.print_step(
-                'timer_base', 6_410_000_000, 'Cross',
-                htm=6, ghost_split=6_020_000_000,
-            )
-        output = watch.console.export_text()
-        self.assertIn('👻', output)
-        self.assertIn('6.02', output)
-        self.assertIn('▼  +0.39', output)
-
-    def test_first_step_holds_the_delta_column(self) -> None:
-        """A step without delta keeps the ghost segment aligned."""
-        watch = self.build()
-        watch.step_width = 6
-        with patch('sys.stdout', io.StringIO()):
-            watch.print_step(
-                'timer_base', 6_410_000_000, 'Cross',
-                htm=6, ghost_split=6_020_000_000,
-            )
-            watch.print_step(
-                'timer_base', 9_410_000_000, 'F2L',
-                delta_time=3_000_000_000, htm=6,
-                ghost_split=8_020_000_000,
-            )
-        first, second = [
-            line for line in watch.console.export_text().splitlines()
-            if '👻' in line
-        ]
-        self.assertEqual(first.index('👻'), second.index('👻'))
-
-    def test_final_step_renders_verdict(self) -> None:
-        """The solved checkpoint appends WIN or LOSS to the delta."""
-        watch = self.build()
-        with patch('sys.stdout', io.StringIO()):
-            watch.print_step(
-                'timer_base', 5_000_000_000, 'PLL',
-                last=True, ghost_split=6_020_000_000,
-            )
-        output = watch.console.export_text()
-        self.assertIn('6.02', output)
-        self.assertIn('▲  -1.02', output)
-        self.assertIn('WIN', output)
-
-    def test_final_step_renders_loss(self) -> None:
-        """Finishing behind the ghost prints LOSS."""
-        watch = self.build()
-        with patch('sys.stdout', io.StringIO()):
-            watch.print_step(
-                'timer_base', 7_000_000_000, 'PLL',
-                last=True, ghost_split=6_020_000_000,
-            )
-        self.assertIn('LOSS', watch.console.export_text())
-
-    def test_step_uses_the_overridden_emoji(self) -> None:
-        """The ghost marker follows the stopwatch emoji."""
-        watch = self.build()
-        watch.ghost_emoji = '📅'
-        with patch('sys.stdout', io.StringIO()):
-            watch.print_step(
-                'timer_base', 6_410_000_000, 'Cross',
-                htm=6, ghost_split=6_020_000_000,
-            )
-        output = watch.console.export_text()
-        self.assertIn('📅', output)
-        self.assertNotIn('👻', output)
-
-    def test_no_ghost_segment_when_inactive(self) -> None:
-        """Without a ghost the step line carries no ghost marker."""
-        watch = self.build()
-        with patch('sys.stdout', io.StringIO()):
-            watch.print_step('timer_base', 6_410_000_000, 'Cross', htm=6)
-        self.assertNotIn('👻', watch.console.export_text())
-
-    def test_running_line_carries_no_ghost_segment(self) -> None:
-        """The running timer stays free of ghost markup."""
-        watch = self.build()
-        with patch.object(watch, 'live_line') as live:
-            watch.print_timer(6_410_000_000, 'timer_base')
-        line = live.call_args.args[0]
-        self.assertIn('06.41', line)
-        self.assertNotIn('👻', line)

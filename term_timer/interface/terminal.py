@@ -50,11 +50,6 @@ class Terminal:
             SCREEN.restart_line(blank=LINE_WIDTH if full else 0)
 
     @staticmethod
-    def back(size: int) -> None:
-        """Move cursor back by specified number of characters."""
-        SCREEN.back(size)
-
-    @staticmethod
     def set_title(title: str) -> None:
         """Set the terminal window title."""
         SCREEN.title(title)

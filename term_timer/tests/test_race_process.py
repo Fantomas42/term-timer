@@ -131,7 +131,7 @@ class RaceScenarios(SolveTestCase):
         second.wait('Save & next')
         time.sleep(0.1)
         second.press('d')
-        second.wait(f'Scramble #{ number + 1 }:')
+        second.wait(f'Attempt #{ number + 1 }   scrambling')
         second.wait('any key Scrambled')
         time.sleep(0.1)
         second.press('q')

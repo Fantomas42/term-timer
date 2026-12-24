@@ -108,6 +108,8 @@ class ReplayedCube(Orienter, CubeSource):
 class TrainScreen(TrainingReporter, SolveScreen):
     """What a solver sees and hears of a training."""
 
+    noun = 'Training'
+
     def __init__(
             self, options: Namespace, footer: Footer | None = None,
     ) -> None:

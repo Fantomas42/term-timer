@@ -193,9 +193,9 @@ class SolveTestCase(ProcessTestCase):
         return [solve.get('flag', '') for solve in self.solves()]
 
     @staticmethod
-    def start(terminal: PseudoTerminal, number: int, count: int = 1) -> None:
+    def start(terminal: PseudoTerminal, number: int) -> None:
         """Start an attempt by hand."""
-        terminal.wait(f'Scramble #{ number }:', count=count)
+        terminal.wait(f'#{ number }   scrambling')
         terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press(' ')
@@ -267,7 +267,7 @@ class TestSolve(SolveTestCase):
         time.sleep(0.1)
         terminal.press('z')
         terminal.wait('Solve discarded')
-        self.start(terminal, 3, count=2)
+        self.start(terminal, 3)
         terminal.press(' ')
         time.sleep(0.3)
         terminal.press('k')
@@ -411,7 +411,7 @@ class TestLostClient(SolveTestCase):
     def test_dumb_terminal(self) -> None:
         """Nothing is pinned there, and the time runs all the same."""
         terminal = self.run_client(TERM='dumb')
-        terminal.wait('Scramble #1:')
+        terminal.wait('Solve #1 ')
         time.sleep(0.3)
         terminal.press(' ')
         terminal.wait('Go Go Go: 00:00.1')
@@ -533,7 +533,7 @@ class TestLostDaemon(SolveTestCase):
         self.start(terminal, 1)
         os.kill(self.address.pid, signal.SIGKILL)
         terminal.wait('The attempt under way is lost')
-        self.start(terminal, 1, count=2)
+        self.start(terminal, 1)
         terminal.press(' ')
         terminal.wait('Duration #1:')
         terminal.wait('Save & next')
@@ -545,10 +545,11 @@ class TestLostDaemon(SolveTestCase):
     def test_killed_with_a_cube(self) -> None:
         """The cube is given to the new daemon, as it stands."""
         terminal = self.run_client('2', '--replay', self.replay(3))
-        terminal.wait('Scramble #2:')
+        terminal.wait('Solve #2   scrambling')
         os.kill(self.address.pid, signal.SIGKILL)
         terminal.wait('The daemon is gone')
-        terminal.wait('Scramble #2:', count=2)
+        # Applied by now, or not
+        terminal.wait('Solve #2 ', count=2)
         self.assertEqual(len(self.solves()), 1)
         time.sleep(0.2)
         terminal.press('q')

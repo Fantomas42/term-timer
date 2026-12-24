@@ -1128,6 +1128,8 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             await self.show_scramble(
                 cubed='attempt.scrambled' not in self.accepts,
             )
+        elif self.state == 'scrambled':
+            self.screen.scramble_done()
         elif self.state == 'inspecting':
             await self.screen.still()
             self.inspect(data['countdown'], at)
@@ -1168,10 +1170,15 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             cubed: Whether a cube tells how it goes.
 
         """
+        self.screen.drop_scramble(
+            self.scramble['oriented'], self.scramble['index'],
+        )
         await self.screen.wipe()
         self.screen.bluetooth_interface = (
             self.cube.bluetooth_interface if cubed else None
         )
+        # The room left to the scramble depends on the keys under it
+        self.offer_keys()
         self.screen.scramble_line(self.scramble)
 
     def inspect(self, countdown: float, at: int) -> None:
@@ -1316,6 +1323,8 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         """
         reason = data['reason']
         self.pending = None
+        if reason == 'skipped':
+            self.screen.close_scramble('skipped')
         await self.screen.wipe()
 
         if reason == 'retried':

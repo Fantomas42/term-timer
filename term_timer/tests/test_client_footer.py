@@ -428,9 +428,12 @@ class TestScreen(unittest.IsolatedAsyncioTestCase):
             above = window.lines
             await client.screen.wipe()
             after = window.lines
-        self.assertEqual(above[2], 'Go Go Go: 00:06.000')
-        self.assertEqual(sum('Go Go Go' in line for line in above), 3)
-        self.assertEqual(sum('Go Go Go' in line for line in after), 2)
+        self.assertEqual(above[3], '│ Go Go Go: 00:06.000')
+        self.assertEqual(
+            [line.split()[2] for line in above[1:3]], ['5', '6'],
+        )
+        self.assertEqual(sum('Go Go Go' in line for line in above), 1)
+        self.assertFalse([line for line in after if 'Go Go Go' in line])
 
     async def test_daemon(self) -> None:
         """A daemon that is old, or gone, is told in the bar too."""

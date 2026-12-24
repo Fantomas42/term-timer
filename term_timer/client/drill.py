@@ -26,6 +26,8 @@ from term_timer.protocol.frames import Kind
 class DrillScreen(SolveScreen):
     """What a solver sees of a drill."""
 
+    noun = 'Rep'
+
     def header_line(
             self, drill: dict[str, Any], times: int, duration: int,
     ) -> None:

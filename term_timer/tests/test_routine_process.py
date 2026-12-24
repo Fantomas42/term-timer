@@ -98,7 +98,7 @@ class TestRoutine(RoutineTestCase):
     def test_one_cube(self) -> None:
         """Its state goes along, whoever followed it."""
         terminal = self.routine(SOLVE, DRILL, DAILY, SOLVE, cubed=True)
-        terminal.wait('Scramble #1:')
+        terminal.wait('Solve #1   scrambling')
         self.solve_on_cube(terminal, SCRAMBLE)
 
         terminal.wait('Routine 2/4: Drill')
@@ -106,13 +106,13 @@ class TestRoutine(RoutineTestCase):
         self.cube.turn(SEXY)
 
         terminal.wait('Routine 3/4: Daily')
-        terminal.wait('Scramble #1:', count=2)
+        terminal.wait('Attempt #1   scrambling')
         # The drill left the cube unsolved
         self.cube.turn(UNDO)
         self.solve_on_cube(terminal, daily_scramble(3, DAY))
 
         terminal.wait('Routine 4/4: Solve')
-        terminal.wait('Scramble #1:', count=3)
+        terminal.wait('Solve #1   scrambling')
         self.solve_on_cube(terminal, SCRAMBLE)
         terminal.wait('Routine complete')
         self.end(terminal)
@@ -199,7 +199,7 @@ class TestLosses(RoutineTestCase):
         for key, code in (('m', 0), ('q', 1)):
             with self.subTest(key):
                 terminal = self.routine(SOLVE, DAILY, cubed=True)
-                terminal.wait('Scramble #1:')
+                terminal.wait('Solve #1   scrambling')
                 self.cube.turn(SCRAMBLE)
                 terminal.wait('ready to be solved')
                 self.cube.lose()

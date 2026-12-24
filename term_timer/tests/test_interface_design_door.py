@@ -132,7 +132,6 @@ class TestCodes(unittest.TestCase):
         """The displays redrawn in place go through the door."""
         with patch('sys.stdout', Watched()) as output:
             Terminal.clear_line(full=False)
-            Terminal.back(3)
             Terminal.clear_line(full=True)
             Terminal.set_title('x')
             with Terminal.hidden_cursor():
@@ -140,7 +139,7 @@ class TestCodes(unittest.TestCase):
 
         self.assertEqual(
             output.getvalue(),
-            f'\r\b\b\b\r{ " " * 100 }\r\x1b]0;x\x07\x1b[?25l\x1b[?25h',
+            f'\r\r{ " " * 100 }\r\x1b]0;x\x07\x1b[?25l\x1b[?25h',
         )
 
     def test_threads(self) -> None:
