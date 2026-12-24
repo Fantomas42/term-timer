@@ -26,7 +26,7 @@ dependencies = [
     "textual==6.6.0",
     "bleak==1.1.0",
     "Jinja2==3.1.6",
-    "bottle==0.13.3",
+    "bottle==0.13.5",
     "cryptography==50.0.0",
     "cubing_algs>=1.0.21",
     "rtoml>=0.12.0",
