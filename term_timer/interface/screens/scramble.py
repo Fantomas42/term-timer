@@ -344,15 +344,19 @@ def draw_moves(theme: TerminalTheme, view: Applying) -> Text:
 
 def draw_applied(
         applied: str, theme: TerminalTheme, width: int, *,
-        complete: bool = False,
+        rotation: str = '', complete: bool = False,
 ) -> list[Text]:
     """
-    Write the moves applied so far.
+    Write the moves applied so far, each under the one asked.
+
+    The rotation is only recalled, no cube telling whether it was done: its
+    colours, one an axis, are not those of the moves.
 
     Args:
         applied: The moves, with the tags of the theme.
         theme: The theme to take the colours from.
         width: Columns available.
+        rotation: The one opening the scramble, empty for none.
         complete: Whether the cube is scrambled.
 
     Returns:
@@ -364,7 +368,14 @@ def draw_applied(
         paint(
             theme, ('Cube scrambled and ready to be solved!', 'bold good'),
             (' Start solving to launch the timer.', 'dim'),
-        ) if complete else markup(theme, applied),
+        ) if complete else paint(
+            theme,
+            *(
+                (f'{ move } ', f'bold rotation_{ move[0] }')
+                for move in rotation.split()
+            ),
+            markup(theme, applied),
+        ),
         width, 'applied',
     )
 
@@ -394,7 +405,8 @@ def draw_applying(
     body = row(theme, 'Scramble', draw_moves(theme, view), space, 'scramble')
     if view.followed and (view.outcome is None or view.complete):
         body += draw_applied(
-            view.applied, theme, space, complete=view.complete,
+            view.applied, theme, space,
+            rotation=view.rotation, complete=view.complete,
         )
         if not view.complete:
             body += row(

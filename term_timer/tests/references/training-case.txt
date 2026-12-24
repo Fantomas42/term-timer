@@ -12,7 +12,7 @@ Focus       Review · 6 due (3 relearning)
 
 Solution    z2 U R U R' U' F2  View ↗
 Scramble    z2 R U' F2
-Applied     R
+Applied     z2 R
             ━━━━━━━━━━──────────────────── 1/3
 Apply the scramble
 === 100 columns
@@ -26,7 +26,7 @@ Apply the scramble
 │
 │ Solution    z2 U R U R' U' F2  View ↗
 │ Scramble    z2 R U' F2
-│ Applied     R
+│ Applied     z2 R
 │             ━━━━━━━━━━──────────────────── 1/3
 │ Apply the scramble
 === 140 columns
@@ -40,7 +40,7 @@ Apply the scramble
 │
 │ Solution    z2 U R U R' U' F2  View ↗
 │ Scramble    z2 R U' F2
-│ Applied     R
+│ Applied     z2 R
 │             ━━━━━━━━━━──────────────────── 1/3
 │ Apply the scramble
 === styles, 100 columns
@@ -54,6 +54,6 @@ Apply the scramble
   8 accent[│]
   9 accent[│] solution[Solution] bold rotation[z2] bold underline pre-auf[U] bold underline sexy-move[R U R' U'] bold text[F2] link[View] dim[↗]
  10 accent[│] scramble[Scramble] bold rotation[z2] dim[R] bold underline accent[U'] bold moves[F2]
- 11 accent[│] applied[Applied] text[R]
+ 11 accent[│] applied[Applied] bold rotation_z[z2] text[R]
  12 accent[│] applied[━] faint[─] dim[1/3]
  13 accent[│] consign[Apply the scramble]

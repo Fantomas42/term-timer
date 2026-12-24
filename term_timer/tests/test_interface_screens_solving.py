@@ -66,14 +66,14 @@ class TestApplying(ScreenTestCase):
         """Every state keeps the scramble whole, at every width."""
         view = Applying(
             'Solve #1', MOVES * 5, 'z2', 'Apply it', picture(), followed=True,
-            done=2, applied='[text]R[/text] [bold bad]✕ L[/bold bad]',
+            done=2, applied='[text]R[/text] [bold bad]L[/bold bad]',
         )
         for state, wanted, missing in (
-                (view, ('2/25', '✕ L', 'Apply it', 'scrambling'), ()),
+                (view, ('2/25', 'z2 R L', 'Apply it', 'scrambling'), ()),
                 (
                     view._replace(complete=True, outcome='scrambled'),
                     ('ready to be solved!', ' scrambled '),
-                    ('2/25', '✕', 'Apply it'),
+                    ('2/25', 'z2 R L', 'Apply it'),
                 ),
                 (
                     view._replace(outcome='skipped'), (' skipped ',),
@@ -152,6 +152,53 @@ class TestApplying(ScreenTestCase):
             )
             for text in texts.values():
                 self.assertIn(wanted, text)
+        for text in self.draw_all(
+                partial(draw_applied, '[text]R[/text]', rotation='z2'),
+        ).values():
+            self.assertIn('Applied     z2 R', text)
+
+    def test_applied_under_scramble(self) -> None:
+        """A move applied is right under the one asked, rotation included."""
+        moves = MOVES * 5
+        theme = current_theme()
+        for rotation in ('', 'z2', "x y'"):
+            view = Applying(
+                'Solve #1', moves, rotation, followed=True, done=len(moves),
+                applied=' '.join(f'[text]{ move }[/text]' for move in moves),
+            )
+            for width in (50, 60, 100, 140):
+                with self.subTest(rotation=rotation, width=width):
+                    text = '\n'.join(
+                        line.plain.rstrip(' │')
+                        for line in draw_applying(view, None, theme, width)
+                    )
+                    asked, applied = text.split('Scramble')[1].split('Applied')
+                    self.assertEqual(
+                        applied.partition('━')[0].split('\n')[:-1],
+                        [
+                            line if index else f' { line }'
+                            for index, line in enumerate(
+                                asked.split('\n')[:-1],
+                            )
+                        ],
+                    )
+
+    def test_rotation_colours(self) -> None:
+        """No cube tells the rotation: applied, it has colours of its own."""
+        theme = current_theme()
+        view = Applying('Solve #1', MOVES, "x y' z2", followed=True)
+        lines = draw_applying(view, None, theme, 100)
+        asked = [line for line in lines if 'Scramble' in line.plain]
+        applied = [line for line in lines if 'Applied' in line.plain]
+        for move in ('x', "y'", 'z2'):
+            with self.subTest(move=move):
+                self.assertEqual(
+                    style_of(asked, move).color, theme.style('rotation').color,
+                )
+                self.assertEqual(
+                    style_of(applied, move).color,
+                    theme.style(f'rotation_{ move[0] }').color,
+                )
 
     def test_file(self) -> None:
         """The scramble is on one line, the cube face by face."""

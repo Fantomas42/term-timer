@@ -346,8 +346,8 @@ class SolveScreen(  # ruff: ignore[too-many-public-methods]
         """
         Color the moves applied, from what the scramble expects.
 
-        The first mistake has its sign too: the right face turned the
-        wrong way, or another one. Half of a double move is none.
+        The right face turned the wrong way has its sign too, after it to
+        keep it under the one expected. Half of a double move is no mistake.
 
         Args:
             applied: The moves, in the frame of the solver.
@@ -367,17 +367,14 @@ class SolveScreen(  # ruff: ignore[too-many-public-methods]
             style = 'bold text' if last else 'text'
             sign = ''
             if tone or move != expected:
-                former = tone
                 tone = (
-                    'caution' if not former and expected[0] == move[0]
+                    'caution' if not tone and expected[0] == move[0]
                     else 'bad'
                 )
                 style = f'bold { tone }'
-                if tone and tone != former and not (
-                        last and tone == 'caution' and expected.is_double
-                ):
-                    sign = hold(LIGHTS[tone][0])
-            parts.append(f'[{ style }]{ sign }{ move }[/{ style }]')
+                if tone == 'caution' and not (last and expected.is_double):
+                    sign = hold(f' { LIGHTS[tone][0].strip() }')
+            parts.append(f'[{ style }]{ move }{ sign }[/{ style }]')
 
         return ' '.join(parts)
 

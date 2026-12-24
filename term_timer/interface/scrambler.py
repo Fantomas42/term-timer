@@ -179,7 +179,11 @@ class Scrambler:
 
         """
         if self.applying is None:
-            SCREEN.live(partial(draw_applied, out, complete=is_complete))
+            SCREEN.live(partial(
+                draw_applied, out,
+                rotation=str(self.cube_orientation_moves),
+                complete=is_complete,
+            ))
             return
 
         self.applying = self.applying._replace(

@@ -340,7 +340,7 @@ def attempt_cases() -> dict[str, Draw]:
     applying = Applying(
         'Solve #1', solving.MOVES * 5, 'z2', 'Apply the scramble',
         solving.picture(), followed=True, done=2,
-        applied='[text]R[/text] [bold bad]✕ L[/bold bad]',
+        applied='[text]R U[/text] [bold caution]F ▲[/bold caution]',
     )
     scramble = Solve(0, SECOND, "F R U R' U' F' " * 4).scramble
     cube = VCube()

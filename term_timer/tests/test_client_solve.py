@@ -411,8 +411,8 @@ class TestScreen(unittest.TestCase):
                 HARD_SPACE, ' ',
             ),
             '[text]R[/text] [text]U[/text] '
-            '[bold caution]▲ R[/bold caution] '
-            '[bold bad]✕ F[/bold bad] [bold bad]D[/bold bad]',
+            '[bold caution]R ▲[/bold caution] '
+            '[bold bad]F[/bold bad] [bold bad]D[/bold bad]',
         )
 
     def test_color_of_the_last_move(self) -> None:
@@ -423,8 +423,8 @@ class TestScreen(unittest.TestCase):
                 ('R', '[bold text]R[/bold text]'),
                 ('R U', '[text]R[/text] [bold caution]U[/bold caution]'),
                 ('R U2', '[text]R[/text] [bold text]U2[/bold text]'),
-                # Told once
-                ('U2 F', '[bold bad]✕ U2[/bold bad] [bold bad]F[/bold bad]'),
+                # The colour is enough for another face
+                ('U2 F', '[bold bad]U2[/bold bad] [bold bad]F[/bold bad]'),
                 ('', ''),
         ):
             with self.subTest(moves):

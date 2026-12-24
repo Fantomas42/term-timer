@@ -12,7 +12,7 @@
 
 Scramble    z2 R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2
             B R U F' D2 B
-Applied     R ✕ L
+Applied     z2 R U F ▲
             ━━──────────────────────────── 2/25
 Apply the scramble
 === 100 columns
@@ -28,7 +28,7 @@ Apply the scramble
 │           F  L  D  100%
 │
 │ Scramble    z2 R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B
-│ Applied     R ✕ L
+│ Applied     z2 R U F ▲
 │             ━━──────────────────────────── 2/25
 │ Apply the scramble
 === 140 columns
@@ -44,7 +44,7 @@ Apply the scramble
 │           F  L  D  100%
 │
 │ Scramble    z2 R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B
-│ Applied     R ✕ L
+│ Applied     z2 R U F ▲
 │             ━━──────────────────────────── 2/25
 │ Apply the scramble
 === styles, 100 columns
@@ -60,6 +60,6 @@ Apply the scramble
  10 accent[│] bold scrambled[100%]
  11 accent[│]
  12 accent[│] scramble[Scramble] bold rotation[z2] dim[R U] bold underline accent[F'] bold moves[D2] bold moves[B] bold moves[R] bold moves[U] bold moves[F'] bold moves[D2] bold moves[B] bold moves[R] bold moves[U] bold moves[F'] bold moves[D2] bold moves[B] bold moves[R] bold moves[U] bold moves[F'] bold moves[D2] bold moves[B] bold moves[R] bold moves[U] bold moves[F'] bold moves[D2] bold moves[B]
- 13 accent[│] applied[Applied] text[R] bold bad[✕ L]
+ 13 accent[│] applied[Applied] bold rotation_z[z2] text[R U] bold caution[F ▲]
  14 accent[│] applied[━] faint[─] dim[2/25]
  15 accent[│] consign[Apply the scramble]
