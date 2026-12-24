@@ -3,8 +3,10 @@ import ipaddress
 import os
 import threading
 import webbrowser
+from functools import partial
 from http import HTTPStatus
 from typing import Any
+from typing import Literal
 from urllib.parse import urlsplit
 from wsgiref.simple_server import WSGIRequestHandler
 
@@ -17,10 +19,18 @@ from bottle import redirect
 from bottle import request
 from bottle import response
 from bottle import static_file
+from rich.text import Text
 
 from term_timer.constants import STATIC_DIRECTORY
 from term_timer.constants import TEMPLATES_DIRECTORY
-from term_timer.interface.console import console
+from term_timer.formatter import sanitize_markup_text
+from term_timer.interface.design.bricks.message import message
+from term_timer.interface.design.bricks.text import linked
+from term_timer.interface.design.bricks.text import paint
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.design.theme import TerminalTheme
+from term_timer.interface.screens.notice import notice
+from term_timer.interface.screens.notice import remark
 from term_timer.server.views import AcademyCaseAlgorithmsDebugView
 from term_timer.server.views import AcademyCaseView
 from term_timer.server.views import AcademyStepView
@@ -50,30 +60,50 @@ from term_timer.server.views import TrainingForecastView
 from term_timer.server.views import TrainingReviewView
 
 
+def draw_address(url: str, theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Tell where the pages are.
+
+    Args:
+        url: The address, which can be opened from there.
+        theme: The theme to take the colours from.
+        width: Columns available.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    return message(
+        theme, 'good',
+        paint(
+            theme, ('Term Timer server is listening on ', 'text'),
+            linked(theme, url, url),
+        ),
+        width,
+    )
+
+
 class RichHandler(WSGIRequestHandler):
-    """Custom WSGI request handler with Rich console logging."""
+    """Custom WSGI request handler, a line a request."""
 
     def log_request(self, code: int | str = '-', size: int | str = '-') -> None:
         """
-        Log HTTP request with colored Rich console output.
+        Tell a request, and whether it was served.
 
         Args:
             code: HTTP status code.
             size: Response size in bytes.
 
         """
-        klass = 'green'
-        if int(code) > 400:
-            klass = 'red'
+        kind: Literal['good', 'bad'] = 'bad' if int(code) > 400 else 'good'
 
-        message = (
-            f'[server][{ self.log_date_time_string() }][/server] '
-            f'[{ klass }]{ code!s }[/{ klass }] '
-            f'[result]{ self.requestline }[/result] '
-            f'[comment]{ size!s }[/comment]'
-        )
-
-        console.print(message)
+        SCREEN.present(*remark(
+            kind,
+            f'[dim]{ self.log_date_time_string() }[/dim] '
+            f'[{ kind }]{ code!s }[/{ kind }] '
+            f'[text]{ sanitize_markup_text(self.requestline) }[/text] '
+            f'[comment]{ size!s }[/comment]',
+        ))
 
 
 class Server:
@@ -95,11 +125,11 @@ class Server:
 
         if not os.getenv('BOTTLE_CHILD'):
             url = f'http://{ host }:{ port }/'
-            console.print(
-                '[server]Term Timer server is listening on [/server]'
-                f'[localhost][link={ url }]{ url }[/link][/localhost]',
+            SCREEN.present(
+                partial(draw_address, url),
+                lambda: [f'Term Timer server is listening on { url }'],
             )
-            console.print('Hit Ctrl-C to quit.', style='comment')
+            SCREEN.present(*notice('none', 'Hit Ctrl-C to quit.'))
 
             # Open browser in a separate thread
             def open_browser() -> None:

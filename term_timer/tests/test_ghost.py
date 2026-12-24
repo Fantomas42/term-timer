@@ -9,14 +9,12 @@ from typing import Any
 from unittest.mock import patch
 
 from rich.console import Console as RichConsole
-from rich.theme import Theme
 
 from term_timer.arguments import get_parser
 from term_timer.client import review as review_mod
 from term_timer.client.consultation import ConsultationError
 from term_timer.in_out import scramble_to_key
 from term_timer.interface import stats as stats_mod
-from term_timer.interface.console import theme as console_theme
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.sounds import STEP_AHEAD_FUNDAMENTAL
 from term_timer.interface.sounds import STEP_BEHIND_FUNDAMENTAL
@@ -363,7 +361,7 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
             directory=self.solves,
         )
         recorder = RichConsole(
-            record=True, width=120, theme=Theme(console_theme),
+            record=True, width=120,
         )
         with (
                 patch.object(review_mod, 'SCREEN', Screen(recorder)),

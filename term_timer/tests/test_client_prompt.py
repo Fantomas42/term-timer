@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 from term_timer.arguments import get_parser
 from term_timer.client.screen import SolveScreen
 from term_timer.constants import COMMANDS
+from term_timer.interface.design.screen import SCREEN
 
 
 def build_screen(*, bluetooth: bool = False) -> SolveScreen:
@@ -62,7 +63,7 @@ class TestSaveLine(unittest.TestCase):
         ):
             with self.subTest(retry=retry, cubed=cubed):
                 screen = build_screen(bluetooth=cubed)
-                with screen.console.capture() as capture:
+                with SCREEN.console.capture() as capture:
                     screen.settle_line(offered(retry=retry, cubed=cubed))
                 self.assertEqual(capture.get(), '')
                 self.assertEqual(screen.save_commands[2], tokens)
@@ -82,12 +83,12 @@ class TestCommandsHelp(unittest.TestCase):
         """
         screen = build_screen(bluetooth=bluetooth)
 
-        with screen.console.capture():
+        with SCREEN.console.capture():
             screen.settle_line(offered(cubed=bluetooth))
 
         tokens = screen.save_commands[2]
 
-        with screen.console.capture() as capture:
+        with SCREEN.console.capture() as capture:
             screen.commands_help(tokens)
 
         return tokens, capture.get()
@@ -140,7 +141,7 @@ class TestCommandsHelp(unittest.TestCase):
         """An empty prompt has no table to unfold, not an empty one."""
         screen = build_screen()
 
-        with screen.console.capture() as capture:
+        with SCREEN.console.capture() as capture:
             screen.commands_help([])
 
         self.assertEqual(capture.get(), '')

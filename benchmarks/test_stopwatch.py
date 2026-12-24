@@ -14,7 +14,6 @@ from collections.abc import Iterator
 import pytest
 from cubing_algs.vcube import VCube
 from pytest_benchmark.fixture import BenchmarkFixture
-from rich.console import Console as RichConsole
 
 from benchmarks.harness import METHOD
 from benchmarks.harness import ORIENTATION
@@ -36,19 +35,19 @@ STEPS = 6
 
 
 @pytest.fixture
-def terminal() -> Iterator[RichConsole]:
+def terminal() -> Iterator[None]:
     """
     Send the terminal output, Rich's and the cursor moves, to /dev/null.
 
     Yields:
-        A console rendering like the application one, in truecolor.
+        None, for the duration of a benchmark.
 
     """
-    with session_terminal() as console:
-        yield console
+    with session_terminal():
+        yield
 
 
-def drawn_screen(console: RichConsole) -> SolveScreen:
+def drawn_screen() -> SolveScreen:
     """
     Build a screen whose stopwatch line is already drawn.
 
@@ -56,27 +55,25 @@ def drawn_screen(console: RichConsole) -> SolveScreen:
         The screen, one frame displayed.
 
     """
-    screen = build_screen(console)
+    screen = build_screen()
     screen.print_timer(ELAPSED, 'timer_10')
 
     return screen
 
 
-def test_timer_frame(
-        benchmark: BenchmarkFixture, terminal: RichConsole,
-) -> None:
+@pytest.mark.usefixtures('terminal')
+def test_timer_frame(benchmark: BenchmarkFixture) -> None:
     """A frame of the running time, the cost paid at every refresh."""
-    screen = drawn_screen(terminal)
+    screen = drawn_screen()
     clock = itertools.count(ELAPSED, 33_000_000)
 
     benchmark(lambda: screen.print_timer(next(clock) % MINUTE, 'timer_10'))
 
 
-def test_step_line(
-        benchmark: BenchmarkFixture, terminal: RichConsole,
-) -> None:
+@pytest.mark.usefixtures('terminal')
+def test_step_line(benchmark: BenchmarkFixture) -> None:
     """A step done, raced against a ghost: the whole frame drawn again."""
-    screen = drawn_screen(terminal)
+    screen = drawn_screen()
     screen.init_step_tracking()
     clock = itertools.count(ELAPSED, 33_000_000)
 

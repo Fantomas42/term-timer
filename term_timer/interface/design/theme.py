@@ -44,17 +44,6 @@ def read_source() -> dict[str, Any]:
     return dict(rtoml.load(THEME_FILE))
 
 
-def former_styles() -> dict[str, str]:
-    """
-    Give the styles of the screens not redrawn yet, backgrounds included.
-
-    Returns:
-        The Rich style of each name.
-
-    """
-    return dict(read_source()['former'])
-
-
 def theme_titles() -> dict[str, str]:
     """
     List the themes that can be chosen.

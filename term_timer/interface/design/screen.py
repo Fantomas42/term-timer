@@ -896,7 +896,7 @@ class Region(io.TextIOBase):  # ruff: ignore[too-many-public-methods]
         )
 
 
-class Screen:
+class Screen:  # ruff: ignore[too-many-public-methods]
     """What is written to the terminal, one write at a time."""
 
     def __init__(self, console: Console | None = None) -> None:
@@ -1080,7 +1080,11 @@ class Screen:
                 self.command(CURSOR_OFF)
 
     def show(
-            self, lines: Iterable[Content], *, aside: bool = False,
+            self,
+            lines: Iterable[Content],
+            *,
+            aside: bool = False,
+            end: str = '\n',
     ) -> None:
         """
         Write lines, the terminal folding none of them.
@@ -1088,6 +1092,7 @@ class Screen:
         Args:
             lines: Lines of the bricks, or of the plain text.
             aside: Whether they go to the error output.
+            end: What follows the last one.
 
         """
         console = self.notices if aside else self.console
@@ -1097,7 +1102,9 @@ class Screen:
         with self.lock:
             self.erase()
             if texts:
-                console.print(Text('\n').join(texts), soft_wrap=True)
+                console.print(
+                    Text('\n').join(texts), soft_wrap=True, end=end,
+                )
 
     def present(
             self,
@@ -1105,6 +1112,7 @@ class Screen:
             plain: Callable[[], Iterable[Content]],
             *,
             aside: bool = False,
+            end: str = '\n',
     ) -> None:
         """
         Show a screen, or the same data as plain text when redirected.
@@ -1114,14 +1122,43 @@ class Screen:
             plain: The plain text, which has no width.
             aside: Whether it goes to the error output, as what is told
                 besides the answer and would spoil a file.
+            end: What follows the last line.
 
         """
         drawing = self.notices.is_terminal if aside else self.drawing
         width = self.notices.width if aside else self.width
         self.show(
             draw(current_theme(), width) if drawing else plain(),
-            aside=aside,
+            aside=aside, end=end,
         )
+
+    def ask(
+            self,
+            draw: Callable[[TerminalTheme, int], Iterable[Content]],
+            plain: Callable[[], Iterable[Content]],
+    ) -> str:
+        """
+        Ask a question, and wait for the line typed after it.
+
+        On the error output when the other one is redirected: it would be
+        waited for without having been read.
+
+        Args:
+            draw: The question, for a theme and a width.
+            plain: The question as plain text.
+
+        Returns:
+            The answer.
+
+        """
+        aside = not self.drawing
+        self.present(
+            lambda theme, width: with_room(draw(theme, width)),
+            lambda: with_room(plain()),
+            aside=aside, end='',
+        )
+
+        return input()
 
     @contextmanager
     def waiting(self, content: Content) -> Generator[None]:
@@ -1236,6 +1273,22 @@ class Screen:
                     stream.write('\a')
                     stream.flush()
                     return
+
+
+def with_room(lines: Iterable[Content]) -> list[Content]:
+    """
+    Leave a space after a question, for what is typed.
+
+    Args:
+        lines: The lines of the question.
+
+    Returns:
+        The same lines, the last one being ready for the answer.
+
+    """
+    *above, last = lines
+
+    return [*above, Text.assemble(last, ' ')]
 
 
 def over_line(draw: Drawing, width: int, clock: str = '') -> str:

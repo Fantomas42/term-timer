@@ -13,11 +13,9 @@ from unittest.mock import patch
 from cubing_algs.vcube import VCube
 from rich.console import Console
 from rich.style import Style
-from rich.theme import Theme
 
 from term_timer.constants import SECOND
 from term_timer.doctor import DiagnosticSeverity
-from term_timer.interface.console import theme as console_theme
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.report import SolveReporter
 from term_timer.interface.screens.analysis import draw_analysis
@@ -39,7 +37,6 @@ from term_timer.interface.screens.solve_graphs import draw_graphs
 from term_timer.interface.screens.solve_graphs import plain_graphs
 from term_timer.interface.screens.solve_graphs import timed_moves
 from term_timer.interface.screens.solve_graphs import turned_rows
-from term_timer.printer import print_cube_scrambled
 from term_timer.solve import Solve
 from term_timer.tests import test_solve_32
 from term_timer.tests import test_solve_54
@@ -618,21 +615,6 @@ class TestScrambled(ScreenTestCase):
                 self.assertRegex(last, r'\d%')
                 self.assertIs(last.endswith(' EO'), marked)
 
-    def test_redirected(self) -> None:
-        """A file gets the letters of the cube, and no colour."""
-        output = StringIO()
-        solve = Solve(1, SECOND, 'R U')
-        cube = VCube()
-        cube.rotate(solve.scramble)
-        with patch(
-                'term_timer.printer.SCREEN',
-                Screen(Console(file=output, width=80)),
-        ):
-            print_cube_scrambled(cube, 'auto', solve.scramble)
-
-        self.assertNotIn('\x1b', output.getvalue())
-        self.assertIn('%', output.getvalue())
-
 
 class TestDetailCommand(CommandTestCase):
     """The command, and what follows a solve."""
@@ -650,7 +632,7 @@ class TestDetailCommand(CommandTestCase):
         output = StringIO()
         console = Console(
             file=output, force_terminal=bool(width), width=width or 80,
-            color_system=None, highlighter=None, theme=Theme(console_theme),
+            color_system=None, highlighter=None,
         )
         with (
                 patch('term_timer.interface.stats.SCREEN', Screen(console)),
@@ -681,9 +663,7 @@ class TestDetailCommand(CommandTestCase):
             show_time_graph=False, show_tps_graph=False,
             show_fluency_graph=False, show_recognition_graph=False,
             show_highlights=False, show_doctor=False, free_play=False,
-            counter=7, console=Console(
-                file=StringIO(), theme=Theme(console_theme),
-            ),
+            counter=7,
         )))
         parts = {
             'show_reconstruction': ('Orientation', 'Orientation'),

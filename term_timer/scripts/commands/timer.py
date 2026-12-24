@@ -7,7 +7,8 @@ from term_timer.client.request import session_request
 from term_timer.client.solve import SolveClient
 from term_timer.exceptions import ReplayError
 from term_timer.in_out import load_scrambles
-from term_timer.interface.console import console
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.notice import notice
 
 
 async def timer(options: Namespace) -> int:
@@ -26,16 +27,16 @@ async def timer(options: Namespace) -> int:
         try:
             replay = load_replay(options.replay)
         except ReplayError as error:
-            console.print('😱', str(error), style='warning')
+            SCREEN.present(*notice('bad', str(error)))
             return 1
         scrambles = [solve['scramble'] for solve in replay['solves']]
     elif options.scrambles_file:
         path = Path(options.scrambles_file)
         scrambles = [str(moves) for moves in load_scrambles(path)]
         if not scrambles:
-            console.print(
-                f'🤔 No scrambles in { path.name }.', style='warning',
-            )
+            SCREEN.present(*notice(
+                'caution', f'No scrambles in { path.name }.',
+            ))
             return 0
         session = '-'.join(
             part for part in (session, f'scrambles-{ path.stem }')

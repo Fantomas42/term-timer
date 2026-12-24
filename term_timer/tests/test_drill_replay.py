@@ -26,7 +26,7 @@ from term_timer.daemon.drill import DrillSession
 from term_timer.daemon.options import read_request
 from term_timer.daemon.session import Party
 from term_timer.daemon.settings import Settings
-from term_timer.interface.console import console
+from term_timer.interface.design.screen import SCREEN
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import Kind
@@ -148,7 +148,7 @@ class Replay:
         client.snapshot = {'session.info': client.info}
 
         with (
-                console.capture() as capture,
+                SCREEN.console.capture() as capture,
                 patch.object(client.screen, 'clear_line'),
                 patch.object(client.screen, 'start_stopwatch'),
                 patch.object(client, 'inspect'),

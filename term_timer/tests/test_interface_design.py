@@ -15,8 +15,6 @@ from rich.color import Color
 from rich.console import Console
 from rich.text import Text
 
-from term_timer.config import UI_CONFIG
-from term_timer.interface.console import theme as console_theme
 from term_timer.interface.design.__main__ import color_page
 from term_timer.interface.design.__main__ import main
 from term_timer.interface.design.theme import MINIMUM_CONTRAST
@@ -24,14 +22,13 @@ from term_timer.interface.design.theme import ROLES
 from term_timer.interface.design.theme import THEME_FILE
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.design.theme import find_theme
-from term_timer.interface.design.theme import former_styles
 from term_timer.interface.design.theme import read_source
 from term_timer.interface.design.theme import readable
 from term_timer.interface.design.theme import theme_titles
 from term_timer.server.design import DesignTheme
 
-# The styles as they were before they moved to theme.toml: never
-# regenerate this file from the code
+# The styles before there were themes, whose names are the keys of [ui] in
+# the files of the users: never regenerate this file from the code
 FORMER_STYLES = Path(__file__).parent / 'replays' / 'former_styles.json'
 
 NEW_KEYS = {
@@ -55,31 +52,17 @@ def text_colour(theme: TerminalTheme, name: str) -> str:
     return color.get_truecolor().hex
 
 
-class TestFormerStyles(unittest.TestCase):
-    """The screens not redrawn yet look the way they did."""
-
-    def test_every_style(self) -> None:
-        """Each of the 157 styles is the one of before, in the same order."""
-        former = json.loads(FORMER_STYLES.read_text('utf-8'))
-
-        self.assertEqual(len(former), 157)
-        self.assertEqual(list(former_styles()), list(former))
-        for name, style in former.items():
-            with self.subTest(name=name):
-                self.assertEqual(former_styles()[name], style)
-
-    def test_console_theme(self) -> None:
-        """The console still paints with them, under the choices of [ui]."""
-        self.assertEqual(console_theme, {**former_styles(), **UI_CONFIG})
+class TestNames(unittest.TestCase):
+    """The names a user may have written in ``[ui]``."""
 
     def test_every_name_is_kept(self) -> None:
         """No former name is lost, the new ones being the expected ones."""
-        self.assertEqual(
-            set(TerminalTheme('', {})) - set(former_styles()), NEW_KEYS,
-        )
-        self.assertEqual(
-            set(former_styles()) - set(TerminalTheme('', {})), set(),
-        )
+        former = set(json.loads(FORMER_STYLES.read_text('utf-8')))
+        names = set(TerminalTheme('', {}))
+
+        self.assertEqual(len(former), 157)
+        self.assertEqual(names - former, NEW_KEYS)
+        self.assertEqual(former - names, set())
 
 
 class TestThemes(unittest.TestCase):

@@ -5,6 +5,7 @@ from argparse import Namespace
 from collections import deque
 from contextlib import AbstractContextManager
 from contextlib import ExitStack
+from contextlib import contextmanager
 from contextlib import nullcontext
 from functools import partial
 from typing import TYPE_CHECKING
@@ -21,7 +22,6 @@ from term_timer.client.footer import Footer
 from term_timer.constants import DNF
 from term_timer.formatter import format_time
 from term_timer.interface.commands import CommandPrompt
-from term_timer.interface.console import Console
 from term_timer.interface.cube import Orienter
 from term_timer.interface.design.bricks.message import LIGHTS
 from term_timer.interface.design.bricks.message import MessageKind
@@ -39,13 +39,13 @@ from term_timer.interface.screens.result import read_result
 from term_timer.interface.screens.running import Step
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.interface.stopwatch import StopWatch
-from term_timer.interface.terminal import Terminal
 from term_timer.logger import spawn
 from term_timer.methods import get_method_analyser
 
 if TYPE_CHECKING:
     import asyncio
     from collections.abc import Callable
+    from collections.abc import Generator
     from collections.abc import Iterable
 
     from term_timer.bluetooth.interface import BluetoothInterface
@@ -55,6 +55,9 @@ if TYPE_CHECKING:
     from term_timer.solve import Solve
 
 logger = logging.getLogger(__name__)
+
+# Columns wiped by a full clear, whatever was written there
+LINE_WIDTH: Final = 100
 
 # Commands of the prompt, by the verdict the daemon takes. The ones
 # ending the session go with the verdict they add an end to.
@@ -68,8 +71,6 @@ PROMPTED: Final = (
 
 
 class SolveScreen(  # ruff: ignore[too-many-public-methods]
-        Terminal,
-        Console,
         Orienter,
         StopWatch,
         Inspecter,
@@ -147,6 +148,39 @@ class SolveScreen(  # ruff: ignore[too-many-public-methods]
             )
 
     # What runs by itself
+
+    @staticmethod
+    @contextmanager
+    def hidden_cursor() -> 'Generator[None]':
+        """
+        Hide the cursor for as long as something is redrawn in place.
+
+        Yields:
+            None, the cursor being there again whatever happens.
+
+        """
+        SCREEN.cursor(visible=False)
+        try:
+            yield
+        finally:
+            SCREEN.cursor(visible=True)
+
+    @staticmethod
+    def clear_line(*, full: bool) -> None:
+        """
+        Clear what is redrawn in place.
+
+        During a session it is the living block. Elsewhere it is the line
+        the cursor is on, if there is a terminal.
+
+        Args:
+            full: Whether to blank it, and not only to go back to its start.
+
+        """
+        if SCREEN.region or not SCREEN.drawing:
+            SCREEN.live(None)
+        else:
+            SCREEN.restart_line(blank=LINE_WIDTH if full else 0)
 
     def hide_cursor(self) -> None:
         """Hide the cursor until the display changes."""
@@ -445,26 +479,22 @@ class SolveScreen(  # ruff: ignore[too-many-public-methods]
         else:
             self.write_lines(*notice(kind, sentence, command))
 
+    @staticmethod
     def write_lines(
-            self,
             draw: 'Callable[[TerminalTheme, int], Iterable[Content]]',
             plain: 'Callable[[], Iterable[Content]]',
     ) -> None:
         """
-        Write a screen on the console of this one.
+        Write among the lines of the session.
 
-        Not by the door: a screen may have a console of its own.
+        A client drawing its own way has only this to redefine.
 
         Args:
             draw: The screen, for a theme and a width.
             plain: The same data as plain text.
 
         """
-        for line in (
-                draw(current_theme(), self.console.width)
-                if self.console.is_terminal else plain()
-        ):
-            self.console.print(line, markup=False, soft_wrap=True)
+        SCREEN.present(draw, plain)
 
     def verdict_line(
             self, message: str, style: MessageKind = 'caution',

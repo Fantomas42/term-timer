@@ -118,8 +118,8 @@ def test_raced_moves(benchmark: BenchmarkFixture) -> None:
 
 def test_scramble_moves(benchmark: BenchmarkFixture) -> None:
     """The 20 moves of the scramble, its progress redrawn at every move."""
-    with session_terminal() as console:
-        screen = build_screen(console)
+    with session_terminal():
+        screen = build_screen()
         screen.show_cube = True
         screen.bluetooth_interface = MagicMock()
         scrambled = VCube()

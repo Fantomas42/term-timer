@@ -331,6 +331,10 @@ def load_scrambles(path: Path) -> list[Algorithm]:
     - term-timer format: "Scramble #1: MOVES // HTM"
     - Plain format: "MOVES" (one per line)
 
+    A line starting with "//" is a comment, as the ones holding the cubes
+    of ``term-timer scramble --show-cube``: their letters are those of
+    moves.
+
     Args:
         path: Path to the file containing scrambles.
 
@@ -348,7 +352,7 @@ def load_scrambles(path: Path) -> list[Algorithm]:
     for raw_line in content.splitlines():
         line = raw_line.strip()
 
-        if not line:
+        if not line or line.startswith('//'):
             continue
 
         moves_str = line

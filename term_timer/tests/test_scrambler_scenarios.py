@@ -336,7 +336,7 @@ class TestIssueBTDeltaInconsistency(unittest.TestCase):
     def test_percentage_diverges_between_delta_and_wca_scramble(self) -> None:
         """
         The facelets-scrambled percentage of the WCA scramble (used in
-        print_cube_scrambled) differs from the percentage of the delta
+        draw_scrambled) differs from the percentage of the delta
         (what the user actually executes). This demonstrates the display
         inconsistency introduced by not updating self.scramble.
 

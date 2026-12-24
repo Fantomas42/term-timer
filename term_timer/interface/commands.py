@@ -31,7 +31,7 @@ class CommandPrompt:
                 draw: Callable[[TerminalTheme, int], Iterable[Text]],
                 plain: Callable[[], Iterable[str]],
         ) -> None:
-            """Write a screen on the console of the class."""
+            """Write among the lines of the session."""
             ...
 
     def __init__(self) -> None:

@@ -195,6 +195,24 @@ about to forget them.
 - **Browse** sessions and solve details in an interactive Textual TUI
 - **Serve** rich HTML reports of your solves locally
 
+### Colors & output
+
+- Three themes: **Nuit**, the default one, **Dracula**, and **Papier** for a
+  terminal with a light background. Choose yours in `term-timer config`, or
+  in your configuration file, where any color can be changed too:
+
+  ```toml
+  [display]
+  theme = "papier"
+
+  [ui]
+  ao5 = "#0087af"
+  ```
+
+- `NO_COLOR` is respected
+- Redirected to a file or to another program, a command writes plain text:
+  no color, no frame, every column
+
 ### Data ownership & interoperability
 
 - Everything is stored as **plain JSON** on your disk

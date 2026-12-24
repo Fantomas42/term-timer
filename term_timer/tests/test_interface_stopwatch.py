@@ -6,20 +6,22 @@ import unittest
 from unittest.mock import patch
 
 import term_timer.interface.stopwatch as stopwatch_mod
+from term_timer.client.screen import SolveScreen
 from term_timer.constants import SECOND
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.screens.running import Step
 from term_timer.interface.stopwatch import StopWatch
-from term_timer.interface.terminal import Terminal
 
 # Seconds between two frames, stretched so that a test sees a wait
 SLOW_REFRESH = 0.5
 
 
-class LoneStopWatch(StopWatch, Terminal):
-    """Minimal StopWatch harness with terminal helpers for rendering tests."""
+class LoneStopWatch(StopWatch):
+    """A stopwatch without the rest of the screen."""
 
     attempt = 'Solve #1'
+    clear_line = staticmethod(SolveScreen.clear_line)
+    hidden_cursor = staticmethod(SolveScreen.hidden_cursor)
 
 
 class TestFrames(unittest.TestCase):

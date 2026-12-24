@@ -57,7 +57,7 @@ class StopWatch:
             """What the attempt under way is called."""
             ...
 
-        # Methods from Terminal mixin
+        # Methods of the class using the mixin
         def clear_line(self, *, full: bool) -> None:
             """Clear the current terminal line."""
             ...

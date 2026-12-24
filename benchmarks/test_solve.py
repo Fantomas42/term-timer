@@ -7,17 +7,14 @@ Run them with:
     pytest benchmarks --no-cov --benchmark-autosave
     pytest benchmarks --no-cov --benchmark-compare
 """
-import os
-from contextlib import redirect_stdout
-from pathlib import Path
 
 import pytest
 from pytest_benchmark.fixture import BenchmarkFixture
-from rich.console import Console as RichConsole
 
 from benchmarks.harness import SOLUTION_TIME
 from benchmarks.harness import build_screen
 from benchmarks.harness import build_solve
+from benchmarks.harness import session_terminal
 from term_timer.constants import SECOND
 from term_timer.daemon.report import broken_records
 from term_timer.daemon.report import stats_report
@@ -71,13 +68,8 @@ def test_analysis(benchmark: BenchmarkFixture) -> None:
 
 def test_solve_line(benchmark: BenchmarkFixture) -> None:
     """The whole report: analysis, doctor, highlights and statistics."""
-    with (
-        Path(os.devnull).open('w', encoding='utf-8') as null,
-        redirect_stdout(null),
-    ):
-        screen = build_screen(
-            RichConsole(file=null, force_terminal=True, width=120),
-        )
+    with session_terminal():
+        screen = build_screen()
 
         def report(solves: list[Solve]) -> None:
             records = [

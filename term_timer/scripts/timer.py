@@ -9,10 +9,10 @@ from term_timer.banner import show_banner
 from term_timer.config import ASYNCIO_DEBUG
 from term_timer.config import DEBUG
 from term_timer.config import DISPLAY_BANNER
-from term_timer.interface.console import error_console
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.design.screen import piped
 from term_timer.interface.design.theme import current_theme
+from term_timer.interface.screens.notice import notice
 from term_timer.logger import LOGGING_PATH
 from term_timer.logger import configure_logging
 from term_timer.panic import install_panic
@@ -86,8 +86,8 @@ def start() -> int:
     ):
         show_banner(BANNER_MODES[command])
 
-    if notice := current_theme().notice:
-        error_console.print(notice, style='caution', markup=False)
+    if unknown := current_theme().notice:
+        SCREEN.present(*notice('caution', unknown), aside=True)
 
     try:
         return run_command(command, options)

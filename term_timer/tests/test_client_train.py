@@ -18,7 +18,6 @@ from term_timer.client.train import TrainClient
 from term_timer.constants import DNF
 from term_timer.constants import SECOND
 from term_timer.constants import SolveFlag
-from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.design.theme import current_theme
 from term_timer.solve import Solve
@@ -139,7 +138,7 @@ class TestTrainClient(unittest.IsolatedAsyncioTestCase):
     async def test_state_pool_drained(self) -> None:
         """A session without any case left says why it ends."""
         client = build_client('-e', 'new')
-        with console.capture() as capture:
+        with SCREEN.console.capture() as capture:
             await client.on_end({'reason': 'completed'})
         self.assertIn(
             'No case left in state "new" for CFOP/OLL.', capture.get(),
@@ -270,7 +269,7 @@ class TestTrainClient(unittest.IsolatedAsyncioTestCase):
                 client.state = 'saving'
                 client.pending, client.shown = solve(1.5), True
                 client.given = given
-                with console.capture() as capture:
+                with SCREEN.console.capture() as capture:
                     await client.on_train({
                         'case': '27', 'rating': name,
                         'card': card if name else None,

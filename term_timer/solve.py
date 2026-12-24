@@ -823,20 +823,6 @@ class Solve:  # ruff: ignore[too-many-public-methods]
 
         return parts
 
-    @cached_property
-    def report_line(self) -> str:
-        """
-        Spell the sum up of the solve on a line.
-
-        Returns:
-            Rich-formatted string, empty without the moves.
-
-        """
-        return ' '.join(
-            f'[{ style }]{ text }[/{ style }]'
-            for text, style in self.report_parts
-        )
-
     def reconstruction_step_text(
             self,
             step: StepSummary,

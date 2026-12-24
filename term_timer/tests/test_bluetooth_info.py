@@ -436,8 +436,8 @@ class TestConsumerPartialHardware(unittest.IsolatedAsyncioTestCase):
         with (
                 patch('term_timer.scripts.bluetooth_info.SOUND_PLAYER'),
                 patch(
-                    'term_timer.scripts.bluetooth_info.Terminal',
-                ) as terminal,
+                    'term_timer.scripts.bluetooth_info.SCREEN',
+                ) as screen,
         ):
             await consumer_cb(
                 queue,
@@ -447,7 +447,7 @@ class TestConsumerPartialHardware(unittest.IsolatedAsyncioTestCase):
                 orientation_faces='UF',
             )
 
-        return [call.args[0] for call in terminal.set_title.call_args_list]
+        return [call.args[0] for call in screen.title.call_args_list]
 
     @staticmethod
     def hardware_event(**fields: str | bool) -> EventDict:

@@ -10,6 +10,7 @@ from collections.abc import Callable
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
@@ -104,10 +105,17 @@ class TestLoadDevice(unittest.TestCase):
         """Returns False, with a hint, when the import finds no PortAudio."""
         player = SoundPlayer()
         buf = Watched()
+        load = builtins.__import__
 
-        with patch('sys.stdout', buf), patch.object(
-            builtins, '__import__',
-            side_effect=OSError('PortAudio library not found'),
+        def refuse(name: str, *args: Any) -> object:  # ruff: ignore[any-type]
+            if name == 'sounddevice':
+                msg = 'PortAudio library not found'
+                raise OSError(msg)
+            return load(name, *args)
+
+        with (
+                patch('sys.stderr', buf),
+                patch.object(builtins, '__import__', refuse),
         ):
             result = player.load_device()
 

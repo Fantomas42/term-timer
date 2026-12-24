@@ -1,22 +1,27 @@
 """Changes of the solves shown to the user, and series of scrambles."""
 from datetime import UTC
 from datetime import datetime
+from functools import partial
 from random import Random
 from typing import TYPE_CHECKING
 
 from term_timer.client.writing import SolveWriter
 from term_timer.client.writing import WritingError
 from term_timer.constants import SolveFlagInput
-from term_timer.formatter import format_flag
 from term_timer.formatter import format_float
-from term_timer.formatter import format_time
-from term_timer.formatter import sanitize_markup_text
-from term_timer.interface.console import console
-from term_timer.printer import print_cube_scrambled
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.notice import notice
+from term_timer.interface.screens.scramble import Numbered
+from term_timer.interface.screens.scramble import draw_numbered
+from term_timer.interface.screens.scramble import plain_numbered
+from term_timer.interface.screens.scramble import scrambling
+from term_timer.interface.screens.summary import draw_summary
+from term_timer.interface.screens.summary import plain_summary
 from term_timer.scrambler import scrambler
 from term_timer.solve import Solve
 
 if TYPE_CHECKING:
+    from term_timer.interface.design.bricks.message import MessageKind
     from term_timer.solve import SolveData
 
 
@@ -67,10 +72,9 @@ class SolveManager:
         try:
             data = self.stack[index]
         except IndexError:
-            console.print(
-                f'Invalid solve #{ self.solve_id }',
-                style='warning',
-            )
+            SCREEN.present(*notice(
+                'bad', f'Invalid solve #{ self.solve_id }',
+            ))
             return None
 
         return Solve(
@@ -104,7 +108,7 @@ class SolveManager:
             )
         except WritingError as error:
             self.failed = True
-            console.print(f'😱 { error }', style='warning', markup=False)
+            SCREEN.present(*notice('bad', str(error)))
             return False
 
         return True
@@ -114,27 +118,16 @@ class SolveManager:
         if self.solve is None:
             return
 
-        date = self.solve.datetime.astimezone().strftime('%Y-%m-%d %H:%M')
-
-        header = (
-            f'[localhost][link={ self.solve.link_term_timer }]'
-            f'Solve #{ self.solve_id}'
-            '[/link][/localhost]'
+        title = f'Solve #{ self.solve_id }'
+        SCREEN.present(
+            partial(draw_summary, title, self.solve),
+            partial(plain_summary, title, self.solve),
         )
-
-        console.print(
-            header,
-            f'[time]{ format_time(self.solve.time) }[/time]',
-            f'[date]{ date }[/date]',
-            format_flag(self.solve.flag),
-        )
-        if self.solve.advanced:
-            console.print(self.solve.report_line)
 
     @staticmethod
     def confirm(text: str) -> bool:
         """
-        Display solve details and prompt user for confirmation.
+        Ask the user for a confirmation.
 
         Args:
             text: The confirmation question to display.
@@ -143,9 +136,18 @@ class SolveManager:
             True if user confirms with 'y', False otherwise.
 
         """
-        confirm = console.input(f'[confirm]{ text } (y/N)[/confirm] ')
+        return SCREEN.ask(*notice('caution', f'{ text } (y/N)')) == 'y'
 
-        return confirm == 'y'
+    def tell(self, kind: 'MessageKind', sentence: str) -> None:
+        """
+        Say what became of the solve.
+
+        Args:
+            kind: What the light tells.
+            sentence: What comes after its number.
+
+        """
+        SCREEN.present(*notice(kind, f'Solve #{ self.solve_id } { sentence }'))
 
     def update_flag(self, flag: SolveFlagInput, *, yes: bool = False) -> None:
         """
@@ -160,10 +162,10 @@ class SolveManager:
             return
 
         if self.solve.advanced:
-            console.print(
-                f'Solve #{ self.solve_id } flag cannot be edited: '
+            self.tell(
+                'bad',
+                'flag cannot be edited: '
                 'the recorded moves are authoritative',
-                style='warning',
             )
             return
 
@@ -174,15 +176,9 @@ class SolveManager:
                     self.solve, 'solves.edit',
                     flag='' if flag == 'OK' else flag,
             ):
-                console.print(
-                    f'Solve #{ self.solve_id } flag updated',
-                    style='success',
-                )
+                self.tell('good', 'flag updated')
         else:
-            console.print(
-                f'Solve #{ self.solve_id } flag untouched',
-                style='caution',
-            )
+            self.tell('none', 'flag untouched')
 
     def update_comment(self, comment: str, *, yes: bool = False) -> None:
         """
@@ -198,18 +194,12 @@ class SolveManager:
 
         if yes or self.confirm(
                 'Are you sure to update the comment to '
-                f'"{ sanitize_markup_text(comment) }" ?',
+                f'"{ comment }" ?',
         ):
             if self.write(self.solve, 'solves.edit', comment=comment):
-                console.print(
-                    f'Solve #{ self.solve_id } comment updated',
-                    style='success',
-                )
+                self.tell('good', 'comment updated')
         else:
-            console.print(
-                f'Solve #{ self.solve_id } comment untouched',
-                style='caution',
-            )
+            self.tell('none', 'comment untouched')
 
     def delete(self) -> None:
         """Permanently delete the solve after user confirmation."""
@@ -220,15 +210,9 @@ class SolveManager:
                 'Are you sure you want to permanently delete this solve ?',
         ):
             if self.write(self.solve, 'solves.delete'):
-                console.print(
-                    f'Solve #{ self.solve_id } deleted',
-                    style='success',
-                )
+                self.tell('good', 'deleted')
         else:
-            console.print(
-                f'Solve #{ self.solve_id } untouched',
-                style='caution',
-            )
+            self.tell('none', 'untouched')
 
 
 class ScrambleManager:
@@ -300,8 +284,8 @@ class ScrambleManager:
         """
         Generate and display scrambles in terminal format.
 
-        For each scramble, displays the move sequence and optionally shows
-        the cube visualization with scrambled percentage (3x3x3 only).
+        For each scramble, displays the move sequence and how much of the
+        cube it scrambles, and optionally shows the cube.
         """
         for counter in range(self.scrambles):
             scramble, cube = scrambler(
@@ -312,30 +296,17 @@ class ScrambleManager:
                 edges_oriented=self.edges_oriented,
                 rng=self.rng,
             )
-            scramble_line = (
-                f'[scramble]Scramble #{ counter + 1 }:[/scramble] '
-                f'[moves]{ scramble }[/moves] '
-                f'[comment]// { scramble.metrics.htm } HTM[/comment]'
+            done = scrambling(scramble, self.cube_size)
+            view = Numbered(
+                counter + 1, scramble,
+                done._replace(
+                    edges_oriented=done.edges_oriented or self.edges_oriented,
+                ),
+                cube if self.show_cube else None,
             )
-
-            if not self.show_cube:
-                scrambled_percent = (
-                    scramble.impacts(
-                        self.cube_size,
-                    ).facelets_scrambled_percent * 100
-                )
-                scramble_line += (
-                    f' [comment]{ format_float(scrambled_percent) }%[/comment]'
-                )
-                if self.edges_oriented:
-                    scramble_line += (
-                        ' [comment]EO[/comment]'
-                    )
-
-            console.print(scramble_line)
-
-            if self.show_cube:
-                print_cube_scrambled(cube, 'UF', scramble)
+            SCREEN.present(
+                partial(draw_numbered, view), partial(plain_numbered, view),
+            )
 
     def run_markdown(self) -> None:
         """
@@ -432,4 +403,4 @@ class ScrambleManager:
                 output_lines.append('')
 
         # Print the complete markdown document
-        print('\n'.join(output_lines))  # ruff: ignore[print]
+        SCREEN.write('\n'.join((*output_lines, '')))

@@ -10,9 +10,9 @@ from term_timer.bluetooth.interface import BluetoothInterface
 from term_timer.config import CubeDevice
 from term_timer.constants import BLUETOOTH_RESET_CONFIRMATION_TIMEOUT
 from term_timer.exceptions import CubeNotFoundError
-from term_timer.interface.console import console
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.notice import notice
 from term_timer.interface.sounds import SOUND_PLAYER
-from term_timer.interface.terminal import Terminal
 
 if TYPE_CHECKING:
     from argparse import Namespace
@@ -69,23 +69,16 @@ async def find_address(
 
     """
     if cube.address:
-        console.print(
-            '[bluetooth]📡Bluetooth:[/bluetooth] '
-            f'Connecting to [b]{ cube.display_name }[/b]...',
-            end='',
-        )
         return cube.address
 
-    console.print(
-        '[bluetooth]📡Bluetooth:[/bluetooth] '
-        'Scanning for Bluetooth cube for '
-        f'{ bluetooth_interface.scan_timeout }s...',
-        end='',
-    )
-    device = await bluetooth_interface.scan(
-        filter_name,
-        cube.scan_addresses,
-    )
+    with SCREEN.waiting(
+            'Scanning for a Bluetooth cube for '
+            f'{ bluetooth_interface.scan_timeout }s...',
+    ):
+        device = await bluetooth_interface.scan(
+            filter_name,
+            cube.scan_addresses,
+        )
 
     return device.address if device else cube.address
 
@@ -110,22 +103,18 @@ async def reset(options: Namespace) -> int:
 
     try:
         address = await find_address(bluetooth_interface, cube, filter_name)
-        await bluetooth_interface.__aenter__(
-            address, use_gyroscope=False,
-        )
+        with SCREEN.waiting(
+                f'Connecting to { cube.display_name or address }...'
+                if address else 'Scanning for a Bluetooth cube...',
+        ):
+            await bluetooth_interface.__aenter__(
+                address, use_gyroscope=False,
+            )
     except CubeNotFoundError:
-        Terminal.clear_line(full=True)
-        console.print(
-            '[bluetooth]😥Bluetooth:[/bluetooth] '
-            '[warning]No Bluetooth cube could be found.[/warning]',
-        )
+        SCREEN.present(*notice('bad', 'No Bluetooth cube could be found.'))
         return 1
 
-    Terminal.clear_line(full=True)
-    console.print(
-        '[bluetooth]🔗Bluetooth:[/bluetooth] '
-        'Cube connected, sending reset...',
-    )
+    SCREEN.present(*notice('good', 'Cube connected, sending reset...'))
 
     await bluetooth_interface.send_command('REQUEST_RESET')
 
@@ -137,22 +126,17 @@ async def reset(options: Namespace) -> int:
         if not result:
             await bluetooth_interface.__aexit__(None, None, None)
             SOUND_PLAYER.solve_failed()
-            console.print(
-                '[bluetooth]😥Bluetooth:[/bluetooth] '
-                '[warning]Cube did not confirm the reset.[/warning]'
-                if result is None else
-                '[bluetooth]😥Bluetooth:[/bluetooth] '
-                '[warning]Cube refused the reset.[/warning]',
-            )
+            SCREEN.present(*notice(
+                'bad',
+                'Cube did not confirm the reset.' if result is None
+                else 'Cube refused the reset.',
+            ))
             return 1
 
     SOUND_PLAYER.solve_success()
 
     await bluetooth_interface.__aexit__(None, None, None)
 
-    console.print(
-        '[bluetooth]✅Bluetooth:[/bluetooth] '
-        'Cube reset successfully.',
-    )
+    SCREEN.present(*notice('good', 'Cube reset successfully.'))
 
     return 0

@@ -546,16 +546,16 @@ class ShowBannerTestCase(unittest.TestCase):
 
     def test_banner_is_printed(self) -> None:
         """Test the banner is printed at the width of the console."""
-        with mock.patch('term_timer.banner.console') as console:
-            console.width = 60
+        with mock.patch('term_timer.banner.SCREEN') as screen:
+            screen.width = 60
             show_banner(mode='training', hour=18.5)
-        console.print.assert_called_once()
-        banner = console.print.call_args.args[0]
+        screen.show.assert_called_once()
+        banner, = screen.show.call_args.args[0]
         self.assertEqual(len(banner.plain.split('\n')[0]), WORD_WIDTH)
 
     def test_nothing_is_printed_on_a_narrow_console(self) -> None:
         """Test a console too narrow for the word stays empty."""
-        with mock.patch('term_timer.banner.console') as console:
-            console.width = WORD_WIDTH - 1
+        with mock.patch('term_timer.banner.SCREEN') as screen:
+            screen.width = WORD_WIDTH - 1
             show_banner(mode='training', hour=18.5)
-        self.assertEqual(console.print.call_count, 0)
+        self.assertEqual(screen.show.call_count, 0)

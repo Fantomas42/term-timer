@@ -9,7 +9,7 @@ from term_timer.arguments import get_arguments
 from term_timer.client import drill as drill_module
 from term_timer.client.drill import DrillClient
 from term_timer.client.request import drill_request
-from term_timer.interface.console import console
+from term_timer.interface.design.screen import SCREEN
 
 REPS = [
     {'algorithm': 'R U', 'htm': 2, 'time': time, 'tps': 2.5, 'fluency': 0,
@@ -83,7 +83,7 @@ class TestDrillClient(unittest.IsolatedAsyncioTestCase):
         ):
             with self.subTest(arguments):
                 client = build_client(*arguments)
-                with console.capture() as capture:
+                with SCREEN.console.capture() as capture:
                     self.assertTrue(client.announce())
                     await client.connect_cube()
                 self.assertEqual(capture.get().splitlines(), [
@@ -94,7 +94,7 @@ class TestDrillClient(unittest.IsolatedAsyncioTestCase):
     async def test_reps(self) -> None:
         """The titles are written once, a wrong move under the reps."""
         client = build_client()
-        with console.capture() as capture:
+        with SCREEN.console.capture() as capture:
             for rep, delta in zip(REPS, (None, -100_000_000), strict=True):
                 client.stats = {'delta': delta}
                 await client.on_drill(rep)
@@ -139,7 +139,7 @@ class TestDrillClient(unittest.IsolatedAsyncioTestCase):
                 client.reps = REPS[:reps]
                 client.chained = chained
                 client.options.show_stats = show_stats
-                with console.capture() as capture:
+                with SCREEN.console.capture() as capture:
                     await client.summarize()
                 self.assertIs('# drill, R U, summary' in capture.get(), shown)
 

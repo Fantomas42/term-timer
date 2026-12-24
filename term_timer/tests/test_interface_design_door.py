@@ -17,10 +17,12 @@ from unittest.mock import patch
 
 from rich.text import Text
 
+from term_timer.client.screen import SolveScreen
+from term_timer.interface.design.screen import CODES
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.design.screen import piped
 from term_timer.interface.design.theme import TerminalTheme
-from term_timer.interface.terminal import Terminal
+from term_timer.interface.screens.notice import notice
 from term_timer.tests.terminal import PROGRAM
 from term_timer.tests.terminal import ROOT
 from term_timer.tests.terminal import PseudoTerminal
@@ -85,6 +87,26 @@ class TestShow(unittest.TestCase):
             self.assertIn(expected, output.getvalue())
             self.assertEqual('\x1b[' in output.getvalue(), 'dr' in expected)
 
+    def test_ask(self) -> None:
+        """A question is read where someone watches, its answer after it."""
+        question = notice('caution', 'Sure ? (y/N)')
+        for output, error, expected in (
+                (Watched(), Watched(), ('▲ Sure ? (y/N) ', '')),
+                (StringIO(), Watched(), ('', '▲ Sure ? (y/N) ')),
+                (StringIO(), StringIO(), ('', 'Sure ? (y/N) ')),
+        ):
+            with (
+                    streams(output, error) as screen,
+                    patch('sys.stdin', StringIO('y\nn\n')),
+            ):
+                self.assertEqual(screen.ask(*question), 'y')
+            self.assertEqual(
+                tuple(
+                    CODES.sub('', stream.getvalue())
+                    for stream in (output, error)
+                ), expected,
+            )
+
 
 class TestCodes(unittest.TestCase):
     """The bell, the title and the cursor."""
@@ -129,17 +151,18 @@ class TestCodes(unittest.TestCase):
         self.assertEqual(error.getvalue(), '\a')
 
     def test_lines(self) -> None:
-        """The displays redrawn in place go through the door."""
-        with patch('sys.stdout', Watched()) as output:
-            Terminal.clear_line(full=False)
-            Terminal.clear_line(full=True)
-            Terminal.set_title('x')
-            with Terminal.hidden_cursor():
-                pass
+        """What is redrawn without a pinned bar goes through the door."""
+        with streams(Watched(), StringIO()) as screen:
+            with patch('term_timer.client.screen.SCREEN', screen):
+                SolveScreen.clear_line(full=False)
+                SolveScreen.clear_line(full=True)
+                with SolveScreen.hidden_cursor():
+                    pass
+            output = sys.stdout
 
+        assert isinstance(output, StringIO)  # ruff: ignore[assert]
         self.assertEqual(
-            output.getvalue(),
-            f'\r\r{ " " * 100 }\r\x1b]0;x\x07\x1b[?25l\x1b[?25h',
+            output.getvalue(), f'\r\r{ " " * 100 }\r\x1b[?25l\x1b[?25h',
         )
 
     def test_threads(self) -> None:
@@ -375,7 +398,7 @@ class TestPipe(ProgramTestCase):
 
 
 class TestEntryPoint(ProgramTestCase):
-    """The commands not redrawn yet, redirected."""
+    """What the entry point writes by itself, redirected."""
 
     def scramble(self, **variables: str) -> str:
         """

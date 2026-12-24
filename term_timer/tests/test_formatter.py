@@ -13,9 +13,7 @@ from fsrs import Card
 from fsrs import State
 from rich.text import Text
 
-from term_timer.constants import DNF
 from term_timer.constants import MS_TO_NS_FACTOR
-from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.formatter import clean_url
 from term_timer.formatter import format_alg_aufs
@@ -28,12 +26,10 @@ from term_timer.formatter import format_cube_db_url
 from term_timer.formatter import format_delta
 from term_timer.formatter import format_duration
 from term_timer.formatter import format_edge
-from term_timer.formatter import format_flag
 from term_timer.formatter import format_float
 from term_timer.formatter import format_grade
 from term_timer.formatter import format_metric
 from term_timer.formatter import format_relative_delay
-from term_timer.formatter import format_score
 from term_timer.formatter import format_session_name
 from term_timer.formatter import format_term_timer_session_url
 from term_timer.formatter import format_time
@@ -289,54 +285,6 @@ class TestFormatDelta(unittest.TestCase):
         self.assertEqual(format_delta(delta_ns), expected)
 
 
-class TestFormatScore(unittest.TestCase):
-    """Tests for format_score function."""
-
-    def test_format_score_high(self) -> None:
-        """Test format score high."""
-        result = format_score(16.5)
-        self.assertEqual(result, '[green]16.50[/green]')
-
-    def test_format_score_medium(self) -> None:
-        """Test format score medium."""
-        result = format_score(10.0)
-        self.assertEqual(result, '[orange]10.00[/orange]')
-
-    def test_format_score_low(self) -> None:
-        """Test format score low."""
-        result = format_score(5.0)
-        self.assertEqual(result, '[red]5.00[/red]')
-
-    def test_format_score_boundary_fourteen(self) -> None:
-        """Test format score boundary fourteen."""
-        result = format_score(14.0)
-        self.assertEqual(result, '[green]14.00[/green]')
-        result = format_score(13.99)
-        self.assertEqual(result, '[orange]13.99[/orange]')
-
-    def test_format_score_boundary_eight(self) -> None:
-        """Test format score boundary eight."""
-        result = format_score(8.0)
-        self.assertEqual(result, '[orange]8.00[/orange]')
-        result = format_score(7.99)
-        self.assertEqual(result, '[red]7.99[/red]')
-
-    def test_format_score_zero(self) -> None:
-        """Test format score zero."""
-        result = format_score(0.0)
-        self.assertEqual(result, '[red]0.00[/red]')
-
-    def test_format_score_negative(self) -> None:
-        """Test format score negative."""
-        result = format_score(-2.5)
-        self.assertEqual(result, '[red]-2.50[/red]')
-
-    def test_format_score_very_high(self) -> None:
-        """Test format score very high."""
-        result = format_score(25.0)
-        self.assertEqual(result, '[green]25.00[/green]')
-
-
 class TestFormatGrade(unittest.TestCase):
     """Tests for format_grade function."""
 
@@ -402,25 +350,6 @@ class TestFormatGrade(unittest.TestCase):
         self.assertEqual(format_grade(7.99), 'D')
         self.assertEqual(format_grade(5.99), 'E')
         self.assertEqual(format_grade(3.99), 'F')
-
-
-class TestFormatFlag(unittest.TestCase):
-    """Tests for format_flag function."""
-
-    def test_format_flag_dnf(self) -> None:
-        """Test format flag dnf."""
-        result = format_flag(DNF)
-        self.assertEqual(result, '[dnf]DNF[/dnf]')
-
-    def test_format_flag_plus_two(self) -> None:
-        """Test format flag plus two."""
-        result = format_flag(PLUS_TWO)
-        self.assertEqual(result, '[plus-two]+2[/plus-two]')
-
-    def test_format_flag_empty(self) -> None:
-        """Test format flag empty."""
-        result = format_flag('')
-        self.assertEqual(result, '[result][/result]')
 
 
 class TestFsrsStateLabel(unittest.TestCase):

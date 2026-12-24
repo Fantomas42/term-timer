@@ -7,7 +7,6 @@ milliseconds, which the event loop of a session cannot afford. That
 thread is also the one importing sounddevice, so that a silent command
 never loads PortAudio.
 """
-# ruff: file-ignore[print]
 import atexit
 import logging
 import math
@@ -24,6 +23,7 @@ import numpy as np
 
 from term_timer.config import TIMER_SOUND
 from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.notice import notice
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -131,7 +131,10 @@ class SoundPlayer:  # ruff: ignore[too-many-public-methods]
         try:
             import sounddevice  # ruff: ignore[import-outside-top-level]
         except OSError:
-            print('No PortAudio installed. Try install libportaudio2 package.')
+            SCREEN.present(*notice(
+                'caution',
+                'No PortAudio installed. Try install libportaudio2 package.',
+            ), aside=True)
             return False
         try:
             sounddevice.query_devices(kind='output')
@@ -754,30 +757,34 @@ if __name__ == '__main__':
         SOUND_PLAYER.start()
         SOUND_PLAYER.ready.wait()
         if not SOUND_PLAYER.available:
-            print('No audio device found, using terminal bell fallback.')
+            SCREEN.show([
+                'No audio device found, using terminal bell fallback.',
+            ])
 
     if len(sys.argv) > 1:
         name = sys.argv[1]
         if name not in sounds:
-            print(f'Unknown sound: {name!r}')
-            print(f'Available: {", ".join(sounds)}')
+            SCREEN.show([f'Unknown sound: {name!r}'])
+            SCREEN.show([f'Available: {", ".join(sounds)}'])
             sys.exit(1)
         method = getattr(SOUND_PLAYER, name)
-        print(f'Playing: {name} (Ctrl+C to quit)')
+        SCREEN.show([f'Playing: {name} (Ctrl+C to quit)'])
         try:
             while True:
                 method()
                 time.sleep(1.5)
         except KeyboardInterrupt:
-            print('\nDone.')
+            SCREEN.show(['', 'Done.'])
     else:
-        print(f'Playing all sounds: {", ".join(sounds)} (Ctrl+C to quit)')
+        SCREEN.show([
+            f'Playing all sounds: {", ".join(sounds)} (Ctrl+C to quit)',
+        ])
         try:
             while True:
                 for name in sounds:
-                    print(f'  {name}')
+                    SCREEN.show([f'  {name}'])
                     getattr(SOUND_PLAYER, name)()
                     time.sleep(1.5)
                 time.sleep(1.0)
         except KeyboardInterrupt:
-            print('\nDone.')
+            SCREEN.show(['', 'Done.'])

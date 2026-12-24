@@ -175,9 +175,8 @@ class TestResultScreen(ScreenTestCase):
             self.assertIn(text, texts)
         self.assertRegex(texts[-1], '^Grade [A-FS]')
         theme = TerminalTheme('nuit', {})
-        for text, name in solve.report_parts:
+        for _, name in solve.report_parts:
             self.assertIn(name, theme)
-            self.assertIn(f'[{ name }]{ text }[/{ name }]', solve.report_line)
 
 
 class TestCommandsScreen(ScreenTestCase):

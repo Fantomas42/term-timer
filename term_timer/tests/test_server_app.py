@@ -3,14 +3,17 @@
 import contextlib
 import unittest
 from http import HTTPStatus
+from io import StringIO
 from typing import Any
 from unittest.mock import Mock
 from unittest.mock import patch
 
 from bottle import Bottle
 from cubing_algs.algorithm import Algorithm
+from rich.console import Console
 
 from term_timer.constants import SECOND
+from term_timer.interface.design.screen import Screen
 from term_timer.server.app import RichHandler
 from term_timer.server.app import Server
 from term_timer.server.filters import BLOCK_REGEX
@@ -69,37 +72,29 @@ class TestRichHandler(unittest.TestCase):
         self.handler = RichHandler.__new__(RichHandler)
         self.handler.requestline = ''
 
-    @patch('term_timer.server.app.console')
-    def test_log_request_success_code(self, mock_console: Mock) -> None:
-        """Test log request success code."""
-        self.handler.requestline = 'GET /test HTTP/1.1'
-        self.handler.log_request(200, 1024)
-
-        mock_console.print.assert_called_once()
-        call_args = mock_console.print.call_args[0][0]
-        self.assertIn('[green]200[/green]', call_args)
-        self.assertIn('GET /test HTTP/1.1', call_args)
-        self.assertIn('1024', call_args)
-
-    @patch('term_timer.server.app.console')
-    def test_log_request_error_code(self, mock_console: Mock) -> None:
-        """Test log request error code."""
-        self.handler.requestline = 'GET /error HTTP/1.1'
-        self.handler.log_request(404, 512)
-
-        mock_console.print.assert_called_once()
-        call_args = mock_console.print.call_args[0][0]
-        self.assertIn('[red]404[/red]', call_args)
-
-    @patch('term_timer.server.app.console')
-    def test_log_request_http_status_object(self, mock_console: Mock) -> None:
-        """Test log request http status object."""
-        self.handler.requestline = 'GET /status HTTP/1.1'
-        self.handler.log_request(HTTPStatus.OK, 256)
-
-        mock_console.print.assert_called_once()
-        call_args = mock_console.print.call_args[0][0]
-        self.assertIn('[green]200[/green]', call_args)
+    def test_log_request(self) -> None:
+        """A request is told whole, its light being the one of its code."""
+        for code, light in (
+                (200, '●'), (HTTPStatus.OK, '●'), (404, '✕'),
+                (HTTPStatus.NOT_FOUND, '✕'),
+        ):
+            self.handler.requestline = 'GET /[b]a[/b] HTTP/1.1'
+            for terminal in (True, False):
+                output = StringIO()
+                with (
+                        self.subTest(code=code, terminal=terminal),
+                        patch('term_timer.server.app.SCREEN', Screen(Console(
+                            file=output, force_terminal=terminal, width=100,
+                            color_system=None,
+                        ))),
+                ):
+                    self.handler.log_request(code, 1024)
+                    self.assertRegex(
+                        output.getvalue(),
+                        rf'^{ f"{ light } " if terminal else "" }\S.*'
+                        rf' { int(code) } '
+                        r'GET /\[b\]a\[/b\] HTTP/1\.1 1024\n$',
+                    )
 
 
 class TestView(unittest.TestCase):
@@ -592,8 +587,8 @@ class TestServer(unittest.TestCase):
         self.server = Server()
 
     @patch.dict('os.environ', {}, clear=True)
-    @patch('term_timer.server.app.console')
-    def test_run_server(self, mock_console: Mock) -> None:
+    @patch('term_timer.server.app.SCREEN')
+    def test_run_server(self, screen: Mock) -> None:
         """Test run server."""
         mock_app = Mock()
         mock_app.run = Mock()
@@ -612,11 +607,11 @@ class TestServer(unittest.TestCase):
             )
 
             # Should print startup messages
-            self.assertEqual(mock_console.print.call_count, 2)
+            self.assertEqual(screen.present.call_count, 2)
 
     @patch.dict('os.environ', {'BOTTLE_CHILD': '1'})
-    @patch('term_timer.server.app.console')
-    def test_run_server_bottle_child(self, mock_console: Mock) -> None:
+    @patch('term_timer.server.app.SCREEN')
+    def test_run_server_bottle_child(self, screen: Mock) -> None:
         """Test run server bottle child."""
         mock_app = Mock()
         mock_app.run = Mock()
@@ -625,7 +620,7 @@ class TestServer(unittest.TestCase):
             self.server.run_server('127.0.0.1', 8080, debug=True)
 
             # Should not print startup messages when BOTTLE_CHILD is set
-            mock_console.print.assert_not_called()
+            screen.present.assert_not_called()
 
     def test_create_app(self) -> None:
         """Test create app."""

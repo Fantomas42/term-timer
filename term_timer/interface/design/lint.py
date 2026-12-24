@@ -7,22 +7,17 @@ Lint of the screens: what goes round the design system.
 - no frame nor rule drawn by hand: the bricks have them;
 - no table, panel or graph of another library.
 
-What was there before the design system is a debt, counted by file and by
-rule in debt.toml. A count can neither grow, nor shrink without being
-updated there: it only goes down.
+A file that draws apart is exempted here, with its reason.
 """
 import ast
 import re
-from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 from typing import Final
 from typing import Literal
 from typing import NamedTuple
 
-import rtoml
 from rich.errors import StyleSyntaxError
 from rich.style import Style
 
@@ -31,8 +26,6 @@ from term_timer.interface.design.theme import TerminalTheme
 Rule = Literal['colour', 'style', 'code', 'write', 'frame', 'import']
 
 PACKAGE: Final = Path(__file__).parents[2]
-
-DEBT_FILE: Final = Path(__file__).with_name('debt.toml')
 
 # What draws nothing in the terminal, or does it with Textual
 APART: Final = (
@@ -196,24 +189,15 @@ def documentation(tree: ast.Module) -> frozenset[int]:
 class ScreenLint:
     """Check the code against the rules of the design system."""
 
-    def __init__(
-            self,
-            package: Path = PACKAGE,
-            debt: dict[str, dict[str, int]] | None = None,
-    ) -> None:
+    def __init__(self, package: Path = PACKAGE) -> None:
         """
         Locate the files to check.
 
         Args:
             package: Root of the package.
-            debt: Count left in each file for each rule, the one of
-                debt.toml by default.
 
         """
         self.package = package
-        self.debt: dict[str, dict[str, int]] = (
-            rtoml.load(DEBT_FILE) if debt is None else debt
-        )
         # Without the choices of the user: what is checked is the code
         self.theme = TerminalTheme('', {})
 
@@ -250,7 +234,7 @@ class ScreenLint:
 
     def check(self, name: str, source: str) -> list[Violation]:
         """
-        Check a file, its debt being left aside.
+        Check a file.
 
         Args:
             name: Its path in the package.
@@ -429,39 +413,15 @@ class ScreenLint:
 
     def run(self) -> list[str]:
         """
-        Check every file, and compare what is found with the debt.
+        Check every file.
 
         Returns:
             What has to be changed, a line each.
 
         """
-        messages: list[str] = []
-        modules = self.modules()
-        for name in modules:
-            source = (self.package / name).read_text(encoding='utf-8')
-            violations = self.check(name, source)
-            allowed: dict[Any, int] = self.debt.get(name, {})
-            counts = Counter(one.rule for one in violations)
-            for rule in sorted({*counts, *allowed}):
-                count, former = counts[rule], allowed.get(rule, 0)
-                if count > former:
-                    messages.extend(
-                        str(one) for one in violations if one.rule == rule
-                    )
-                    if former:
-                        messages.append(
-                            f'{ name }: { rule }: { count } instead of'
-                            f' { former }, one of the lines above is new',
-                        )
-                elif count < former:
-                    messages.append(
-                        f'{ name }: { rule }: { count } left, update'
-                        f' { DEBT_FILE.name } which says { former }',
-                    )
-
-        messages.extend(
-            f'{ name }: no such file, remove it from { DEBT_FILE.name }'
-            for name in sorted(self.debt.keys() - set(modules))
-        )
-
-        return messages
+        return [
+            str(violation) for name in self.modules()
+            for violation in self.check(
+                name, (self.package / name).read_text(encoding='utf-8'),
+            )
+        ]

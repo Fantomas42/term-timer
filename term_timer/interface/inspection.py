@@ -23,7 +23,7 @@ class Inspecter:
     """Mixin providing inspection countdown functionality for timed solves."""
 
     if TYPE_CHECKING:
-        # Methods from Terminal mixin
+        # Methods of the class using the mixin
         def clear_line(self, *, full: bool) -> None:
             """Clear the current terminal line."""
             ...

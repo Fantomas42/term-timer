@@ -22,6 +22,8 @@ from cubing_algs.transform.timing import untime_moves
 from cubing_algs.transform.translate import translate_moves
 from cubing_algs.transform.translate import translate_pov_moves
 from cubing_algs.vcube import VCube
+from rich.console import Console
+from rich.theme import Theme
 
 from term_timer.argparser import ArgumentParser
 from term_timer.arguments import ORIENTATIONS_SORTED
@@ -44,15 +46,20 @@ from term_timer.constants import SECOND
 from term_timer.exceptions import CubeNotFoundError
 from term_timer.formatter import format_alg_moves
 from term_timer.formatter import format_alg_triggers
-from term_timer.interface.console import console
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.design.theme import current_theme
 from term_timer.interface.sounds import SOUND_PLAYER
-from term_timer.interface.terminal import Terminal
 from term_timer.orientation import get_orientation_moves
 from term_timer.transform import humanize_moves
 from term_timer.transform import prettify_moves
 from term_timer.triggers import DEFAULT_TRIGGERS
 
 logger = logging.getLogger(__name__)
+
+# Colours the moves of the log, by the tags of formatter.py
+console = Console(highlighter=None, theme=Theme({
+    name: current_theme().style(name) for name in current_theme()
+}))
 
 LEVEL_COLORS: Final = {
     'DEBUG': '\033[36m',
@@ -490,7 +497,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
                     )
                     if key in hardware_info
                 )
-                Terminal.set_title(f'{ hardware } - { battery }')
+                SCREEN.title(f'{ hardware } - { battery }')
 
             elif event_name == 'battery':
                 event = cast('BatteryEventDict', event)
@@ -500,7 +507,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
                     ' (charging)' if event['charging_state'] else '',
                 )
                 battery = f'{ event["level"] }%'
-                Terminal.set_title(f'{ hardware } - { battery }')
+                SCREEN.title(f'{ hardware } - { battery }')
 
             elif event_name == 'facelets':
                 event = cast('FaceletsEventDict', event)

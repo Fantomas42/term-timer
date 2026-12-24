@@ -1,4 +1,4 @@
-"""Tests for the lint of the screens, and for the debt it counts."""
+"""Tests for the lint of the screens."""
 import tempfile
 import unittest
 from contextlib import redirect_stderr
@@ -7,13 +7,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from term_timer.interface.design.__main__ import main
-from term_timer.interface.design.lint import APART
 from term_timer.interface.design.lint import EXEMPT
 from term_timer.interface.design.lint import PACKAGE
 from term_timer.interface.design.lint import RULES
 from term_timer.interface.design.lint import ScreenLint
-from term_timer.interface.design.theme import TerminalTheme
-from term_timer.interface.design.theme import former_styles
 
 # For each rule, what is refused and what is not
 SAMPLES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -99,7 +96,7 @@ SAMPLES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 class TestRules(unittest.TestCase):
     """Each rule, on what it refuses and on what it does not."""
 
-    lint = ScreenLint(debt={})
+    lint = ScreenLint()
 
     def rules(self, source: str, name: str = 'interface/x.py') -> set[str]:
         """
@@ -148,59 +145,25 @@ class TestRules(unittest.TestCase):
             self.assertTrue((PACKAGE / name).exists(), name)
             self.assertNotEqual(exemption.reason, '')
 
-    def test_former_styles(self) -> None:
-        """The names of the screens not redrawn yet are all known."""
-        theme = TerminalTheme('', {})
-        for name in former_styles():
-            self.assertIn(name, theme)
 
+class TestRun(unittest.TestCase):
+    """The whole package."""
 
-class TestDebt(unittest.TestCase):
-    """The count of what was there before."""
-
-    @staticmethod
-    def run_lint(**debt: int) -> list[str]:
-        """
-        Check a package of a single file, which writes twice.
-
-        Returns:
-            The messages.
-
-        """
+    def test_messages(self) -> None:
+        """Every violation is told, but the ones of what draws apart."""
         with tempfile.TemporaryDirectory() as directory:
             package = Path(directory)
-            (package / 'old.py').write_text('print(1)\nprint(2)\n', 'utf-8')
+            (package / 'new.py').write_text('print(1)\nprint(2)\n', 'utf-8')
             (package / 'tests').mkdir()
             (package / 'tests' / 'test_x.py').write_text(
                 'print(1)\n', 'utf-8',
             )
-            return ScreenLint(package, {'old.py': debt}).run()
+            messages = ScreenLint(package).run()
 
-    def test_counted(self) -> None:
-        """A debt neither grows, nor shrinks without being updated."""
-        self.assertEqual(self.run_lint(write=2), [])
-        self.assertEqual(self.run_lint(), [
-            'old.py:1: write: print, use the door',
-            'old.py:2: write: print, use the door',
+        self.assertEqual(messages, [
+            'new.py:1: write: print, use the door',
+            'new.py:2: write: print, use the door',
         ])
-        self.assertIn('2 instead of 1', self.run_lint(write=1)[-1])
-        self.assertEqual(
-            self.run_lint(write=3),
-            ['old.py: write: 2 left, update debt.toml which says 3'],
-        )
-        # A rule does not pay for another one
-        self.assertEqual(len(self.run_lint(write=2, colour=1)), 1)
-
-    def test_missing_file(self) -> None:
-        """The debt of a file that is gone goes with it."""
-        with tempfile.TemporaryDirectory() as directory:
-            messages = ScreenLint(
-                Path(directory), {'old.py': {'write': 1}},
-            ).run()
-
-        self.assertEqual(
-            messages, ['old.py: no such file, remove it from debt.toml'],
-        )
 
     def test_package(self) -> None:
         """The code of the application holds, and the command says so."""
@@ -218,13 +181,6 @@ class TestDebt(unittest.TestCase):
             code = main(['lint'])
 
         self.assertEqual((code, error.getvalue()), (1, 'x.py: y\n'))
-
-    def test_what_is_left(self) -> None:
-        """The debt is for screens, and none is new to the design system."""
-        for name, counts in ScreenLint().debt.items():
-            self.assertFalse(name.startswith((*APART, 'interface/design/')))
-            self.assertLessEqual(set(counts), RULES)
-            self.assertGreater(min(counts.values()), 0)
 
 
 if __name__ == '__main__':

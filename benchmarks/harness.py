@@ -22,7 +22,6 @@ from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.transform.translate import translate_moves
 from rich.console import Console as RichConsole
-from rich.theme import Theme
 
 from term_timer.arguments import get_parser
 from term_timer.bluetooth.replay import parse_timed_moves
@@ -33,7 +32,6 @@ from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.engine.session import SessionEngine
 from term_timer.engine.session import SessionOptions
 from term_timer.engine.steps import GhostSplits
-from term_timer.interface.console import theme
 from term_timer.interface.design.screen import SCREEN
 from term_timer.solve import Solve
 
@@ -74,12 +72,12 @@ class NullTerminal(io.TextIOWrapper):
 
 
 @contextmanager
-def session_terminal() -> Generator[RichConsole]:
+def session_terminal() -> Generator[None]:
     """
     Open a session in a terminal going nowhere, its keys and bar pinned.
 
     Yields:
-        A console rendering like the application one, in truecolor.
+        None, for the duration of the session, drawn in truecolor.
 
     """
     options = get_parser().parse_args(['solve'])
@@ -94,21 +92,12 @@ def session_terminal() -> Generator[RichConsole]:
         )),
         SCREEN.session(footer.draw),
     ):
-        yield RichConsole(
-            force_terminal=True,
-            color_system='truecolor',
-            highlighter=None,
-            theme=Theme(theme),
-            width=120,
-        )
+        yield
 
 
-def build_screen(console: RichConsole) -> SolveScreen:
+def build_screen() -> SolveScreen:
     """
     Build the screen of a session, showing all it can but the graphs.
-
-    Args:
-        console: Where it is drawn.
 
     Returns:
         The screen, the recorded solve being its next one.
@@ -128,7 +117,6 @@ def build_screen(console: RichConsole) -> SolveScreen:
     options.show_cube = False
 
     screen = SolveScreen(options)
-    screen.console = console
     screen.scramble = parse_moves(SCRAMBLE)
     screen.scramble_oriented = translate_moves(
         screen.cube_orientation_moves,

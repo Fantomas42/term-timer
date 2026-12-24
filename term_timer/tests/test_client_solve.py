@@ -34,8 +34,8 @@ from term_timer.config import USE_GYROSCOPE
 from term_timer.constants import SECOND
 from term_timer.engine.cube import FollowedCube
 from term_timer.engine.progress import ScrambleProgress
-from term_timer.interface.console import console
 from term_timer.interface.design.bricks.text import HARD_SPACE
+from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.design.theme import current_theme
 from term_timer.interface.screens.result import Figures
 from term_timer.interface.screens.running import draw_running
@@ -459,7 +459,7 @@ class TestScreen(unittest.TestCase):
                 target.rotate(scramble)
                 cube = FollowedCube(SOLVED)
 
-                with console.capture():
+                with SCREEN.console.capture():
                     for index, move in enumerate(moves.split()):
                         cube.follow(move)
                         progress.follow(Move(f'{ move }@{ index * 1000 }'))
@@ -557,7 +557,7 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
                 client.daemon.request = AsyncMock(  # type: ignore[method-assign]
                     side_effect=ProtocolError(code, 'No space left'),
                 )
-                with console.capture() as capture:
+                with SCREEN.console.capture() as capture:
                     await client.ask('attempt.settle')
                 self.assertEqual('No space left' in capture.get(), said)
 
@@ -622,7 +622,7 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(client.pending.final_time, 10 ** 9)
         with (
-                console.capture(),
+                SCREEN.console.capture(),
                 patch('term_timer.client.solve.SOUND_PLAYER'),
         ):
             await client.on_solve({'flag': '+2'})
@@ -636,7 +636,7 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
         client.pending = client.build_solve(
             {'date': 1, 'time': 10 ** 9, 'scramble': 'R'}, 4,
         )
-        with console.capture() as capture:
+        with SCREEN.console.capture() as capture:
             await client.on_cancel({'counter': 4, 'reason': 'deleted'})
         self.assertIn('deleted elsewhere', capture.get())
         self.assertEqual((client.attempts, client.scrambles_used), (1, 1))
@@ -660,14 +660,15 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
             client.pending = client.build_solve(
                 {**data, 'flag': stopped}, 4,
             )
-            client.screen.console = Console(
+            console = Console(
                 width=80, force_terminal=True, color_system=None,
                 file=StringIO(),
             )
             with (
                     self.subTest(stopped=stopped, flag=flag),
                     patch('term_timer.client.solve.SOUND_PLAYER'),
-                    client.screen.console.capture() as capture,
+                    patch.object(SCREEN, 'console', console),
+                    console.capture() as capture,
             ):
                 await client.on_solve({**data, 'flag': flag})
             self.assertEqual(capture.get().strip(), words)
@@ -683,7 +684,7 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
             with (
                     self.subTest(reason),
                     patch('term_timer.client.solve.SOUND_PLAYER') as sounds,
-                    console.capture() as capture,
+                    SCREEN.console.capture() as capture,
             ):
                 await client.on_cancel({'counter': 4, 'reason': reason})
             self.assertEqual(capture.get().strip(), words)
@@ -737,7 +738,7 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
     def test_free_play_announced(self) -> None:
         """Whoever plays for free is told that nothing is kept."""
         for arguments, said in (((), False), (('-f',), True)):
-            with self.subTest(arguments), console.capture() as capture:
+            with self.subTest(arguments), SCREEN.console.capture() as capture:
                 self.assertTrue(build_client(*arguments).announce())
             self.assertEqual('will not be recorded' in capture.get(), said)
 
@@ -746,7 +747,7 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
         client = build_client()
         with (
                 patch('term_timer.client.solve.SOUND_PLAYER') as sounds,
-                console.capture() as capture,
+                SCREEN.console.capture() as capture,
         ):
             await client.on_cube_lost()
         sounds.cube_disconnected.assert_called_once_with()
@@ -783,7 +784,7 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
         client.daemon.request = AsyncMock(  # type: ignore[method-assign]
             side_effect=DaemonGoneError('gone'),
         )
-        with console.capture() as capture:
+        with SCREEN.console.capture() as capture:
             self.assertEqual(await client.earlier_solves(), [])
         self.assertIn('out of reach', capture.get())
 

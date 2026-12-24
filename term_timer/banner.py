@@ -11,7 +11,7 @@ from rich.style import Style
 from rich.text import Text
 
 from term_timer import __version__
-from term_timer.interface.console import console
+from term_timer.interface.design.screen import SCREEN
 
 GIT_DIR = Path(__file__).resolve().parent.parent / '.git'
 SHORT_HASH_LENGTH = 7
@@ -539,7 +539,7 @@ def show_banner(
         mode: str | None = None, hour: float | None = None,
 ) -> None:
     """
-    Display the splash screen banner on the console.
+    Display the splash screen banner on the terminal.
 
     Nothing is displayed on a terminal too narrow for the word.
 
@@ -549,6 +549,6 @@ def show_banner(
             included (default: current local time).
 
     """
-    banner = get_banner(mode=mode, hour=hour, width=console.width)
+    banner = get_banner(mode=mode, hour=hour, width=SCREEN.width)
     if banner is not None:
-        console.print(banner)
+        SCREEN.show([banner])

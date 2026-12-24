@@ -9,13 +9,11 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 from rich.console import Console as RichConsole
-from rich.theme import Theme
 
 from term_timer.arguments import get_parser
 from term_timer.client import review as review_mod
 from term_timer.client.request import parse_date
 from term_timer.interface import stats as stats_mod
-from term_timer.interface.console import theme as console_theme
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.scripts.commands import daily as daily_mod
@@ -104,7 +102,7 @@ class TestDailyReview(unittest.TestCase):
 
         """
         recorder = RichConsole(
-            record=True, width=120, theme=Theme(console_theme),
+            record=True, width=120,
         )
         options = self.parse(*args)
         with (

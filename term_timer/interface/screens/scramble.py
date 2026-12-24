@@ -20,6 +20,7 @@ from term_timer.interface.design.bricks.table import Column
 from term_timer.interface.design.bricks.text import hold
 from term_timer.interface.design.bricks.text import markup
 from term_timer.interface.design.bricks.text import paint
+from term_timer.interface.design.bricks.text import wrap
 from term_timer.interface.design.plain import plain_heading
 from term_timer.interface.design.plain import plain_sheet
 from term_timer.interface.design.plain import plain_table
@@ -138,6 +139,79 @@ def plain_cube(state: VCube) -> list[str]:
     ]
 
     return plain_table([Column(name) for name in FACE_ORDER], rows)
+
+
+class Numbered(NamedTuple):
+    """
+    A scramble of a series, made to be done elsewhere.
+
+    Attributes:
+        rank: Its place in the series.
+        moves: The scramble.
+        done: How much it scrambles the cube.
+        state: The cube, scrambled, None to leave it out.
+
+    """
+
+    rank: int
+    moves: Algorithm
+    done: Scrambling
+    state: VCube | None = None
+
+    @property
+    def remark(self) -> str:
+        """What is told after the moves, as a comment of them."""
+        share, edges_oriented = self.done
+        marked = ' EO' if edges_oriented else ''
+
+        return f'// { self.moves.metrics.htm } HTM { share }{ marked }'
+
+
+def draw_numbered(
+        view: Numbered, theme: TerminalTheme, width: int,
+) -> list[Text]:
+    """
+    Draw a scramble of a series, and the cube under it.
+
+    Args:
+        view: The scramble.
+        theme: The theme to take the colours from.
+        width: Columns available.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    lines = wrap(paint(
+        theme, (hold(f'Scramble #{ view.rank }:'), 'scramble'), ' ',
+        (str(view.moves), 'bold moves'), ' ',
+        (hold(view.remark), 'comment'),
+    ), width)
+    if view.state:
+        lines += cube(view.state, width, orientation='UF')
+
+    return lines
+
+
+def plain_numbered(view: Numbered) -> list[str]:
+    """
+    Write a scramble for a file, which ``solve`` can read again.
+
+    Args:
+        view: The scramble.
+
+    Returns:
+        The scramble on a line, those of the cube being comments: their
+        letters are those of moves.
+
+    """
+    return [
+        f'Scramble #{ view.rank }: { view.moves } { view.remark }',
+        *(
+            f'// { line }'
+            for line in (plain_cube(view.state) if view.state else ())
+        ),
+    ]
 
 
 class Picture(NamedTuple):

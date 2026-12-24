@@ -11,8 +11,8 @@ from term_timer.client.consultation import ConsultationError
 from term_timer.client.consultation import converted_solves
 from term_timer.client.consultation import stored_solves
 from term_timer.client.writing import SolveWriter
-from term_timer.interface.console import console
-from term_timer.interface.console import error_console
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.notice import notice
 from term_timer.manage import ScrambleManager
 from term_timer.manage import SolveManager
 
@@ -58,7 +58,7 @@ def change_solves(command: str, options: Namespace) -> int:
             read_session(options.cube, options.session, name),
         )
     except ConsultationError as error:
-        console.print(f'😱 { error }', style='warning', markup=False)
+        SCREEN.present(*notice('bad', str(error)))
         return 1
 
     writer = SolveWriter(name)
@@ -123,14 +123,14 @@ def import_solves(source: str) -> int:
             path=str(Path(source).absolute()),
         ))
     except ConsultationError as error:
-        error_console.print(f'😱 { error }', style='warning', markup=False)
+        SCREEN.present(*notice('bad', str(error)), aside=True)
         return 1
 
     if not answer['recognised']:
-        console.print('Invalid export format', style='warning')
+        SCREEN.present(*notice('bad', 'Invalid export format'), aside=True)
         return 1
 
-    print(json.dumps(solves, indent=1))  # ruff: ignore[print]
+    SCREEN.write(f'{ json.dumps(solves, indent=1) }\n')
 
     return 0
 
@@ -152,16 +152,16 @@ def merge_sessions(paths: list[str]) -> int:
             paths=[str(Path(path).absolute()) for path in paths],
         ))
     except ConsultationError as error:
-        error_console.print(f'😱 { error }', style='warning', markup=False)
+        SCREEN.present(*notice('bad', str(error)), aside=True)
         return 1
 
     for rank in answer['missing']:
-        console.print(
-            f'Invalid solve file "{ Path(paths[rank]) }"',
-            style='warning',
+        SCREEN.present(
+            *notice('bad', f'Invalid solve file "{ Path(paths[rank]) }"'),
+            aside=True,
         )
 
-    print(json.dumps(solves, indent=1))  # ruff: ignore[print]
+    SCREEN.write(f'{ json.dumps(solves, indent=1) }\n')
 
     return 0
 
@@ -181,10 +181,9 @@ def manage(command: str, options: Namespace) -> int:
         return merge_sessions(options.sessions)
 
     if command == 'edit' and not options.flag and not options.comment:
-        console.print(
-            '🤔 Nothing to edit, use --flag or --comment at least.',
-            style='warning',
-        )
+        SCREEN.present(*notice(
+            'caution', 'Nothing to edit, use --flag or --comment at least.',
+        ))
         return 0
 
     if command in {'edit', 'delete'}:

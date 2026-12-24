@@ -6,11 +6,15 @@ from argparse import Namespace
 from dataclasses import dataclass
 from datetime import UTC
 from datetime import datetime
+from io import StringIO
 from typing import TYPE_CHECKING
 from typing import Self
 from unittest import mock
 
+from rich.console import Console
+
 from term_timer.config import CubeDevice
+from term_timer.interface.design.screen import Screen
 from term_timer.scripts.commands.reset import reset
 
 if TYPE_CHECKING:
@@ -134,12 +138,12 @@ class TestResetCommand(unittest.IsolatedAsyncioTestCase):
             *,
             confirms_reset: bool,
             on_send: Callable[[CubeQueue], None] | None = None,
-    ) -> tuple[int, mock.MagicMock]:
+    ) -> tuple[int, str]:
         """
         Run the reset command against a faked Bluetooth interface.
 
         Returns:
-            The exit code and the mocked console the command printed to.
+            The exit code, and what is written of it.
 
         """
         def factory(queue: CubeQueue) -> FakeBluetoothInterface:
@@ -147,6 +151,7 @@ class TestResetCommand(unittest.IsolatedAsyncioTestCase):
                 queue, confirms_reset=confirms_reset, on_send=on_send,
             )
 
+        output = StringIO()
         with (
                 mock.patch(
                     'term_timer.scripts.commands.reset.BluetoothInterface',
@@ -156,59 +161,56 @@ class TestResetCommand(unittest.IsolatedAsyncioTestCase):
                     'term_timer.scripts.commands.reset.SOUND_PLAYER',
                 ),
                 mock.patch(
-                    'term_timer.scripts.commands.reset.console',
-                ) as printer,
+                    'term_timer.scripts.commands.reset.SCREEN',
+                    Screen(Console(file=output)),
+                ),
         ):
             code = await reset(reset_options())
 
-        return code, printer
+        return code, output.getvalue()
 
     async def test_driver_without_confirmation_succeeds(self) -> None:
         """A driver unable to confirm keeps today's immediate success."""
-        code, printer = await self.run_reset(confirms_reset=False)
+        code, output = await self.run_reset(confirms_reset=False)
 
         self.assertEqual(code, 0)
-        self.assertIn(
-            'reset successfully', str(printer.print.call_args.args),
-        )
+        self.assertIn('reset successfully', output)
 
     async def test_driver_confirms_successful_reset(self) -> None:
         """A `reset` event with a truthy result reports success."""
         def on_send(queue: CubeQueue) -> None:
             queue.put_nowait(reset_event(1))
 
-        code, printer = await self.run_reset(
+        code, output = await self.run_reset(
             confirms_reset=True, on_send=on_send,
         )
 
         self.assertEqual(code, 0)
-        self.assertIn(
-            'reset successfully', str(printer.print.call_args.args),
-        )
+        self.assertIn('reset successfully', output)
 
     async def test_driver_confirms_refused_reset(self) -> None:
         """A `reset` event with a falsy result is reported as a refusal."""
         def on_send(queue: CubeQueue) -> None:
             queue.put_nowait(reset_event(0))
 
-        code, printer = await self.run_reset(
+        code, output = await self.run_reset(
             confirms_reset=True, on_send=on_send,
         )
 
         self.assertEqual(code, 1)
-        self.assertIn('refused', str(printer.print.call_args.args))
+        self.assertIn('refused', output)
 
     async def test_driver_confirms_but_link_drops(self) -> None:
         """A disconnect sentinel before any `reset` event is a failure."""
         def on_send(queue: CubeQueue) -> None:
             queue.put_nowait(None)
 
-        code, printer = await self.run_reset(
+        code, output = await self.run_reset(
             confirms_reset=True, on_send=on_send,
         )
 
         self.assertEqual(code, 1)
-        self.assertIn('did not confirm', str(printer.print.call_args.args))
+        self.assertIn('did not confirm', output)
 
     async def test_driver_confirms_but_times_out(self) -> None:
         """No event at all before the timeout is a failure."""
@@ -217,7 +219,7 @@ class TestResetCommand(unittest.IsolatedAsyncioTestCase):
                 'BLUETOOTH_RESET_CONFIRMATION_TIMEOUT',
                 0.05,
         ):
-            code, printer = await self.run_reset(confirms_reset=True)
+            code, output = await self.run_reset(confirms_reset=True)
 
         self.assertEqual(code, 1)
-        self.assertIn('did not confirm', str(printer.print.call_args.args))
+        self.assertIn('did not confirm', output)

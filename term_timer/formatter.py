@@ -29,9 +29,7 @@ from term_timer.constants import FLUENCY_STEP_LOW_THRESHOLD
 from term_timer.constants import FLUENCY_STEP_MEDIUM_THRESHOLD
 from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import PAUSE_FACTOR
-from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
-from term_timer.constants import SolveFlag
 from term_timer.methods.annotations import StepSummary
 from term_timer.methods.base import get_step_config
 from term_timer.triggers import TRIGGERS_REGEX
@@ -216,22 +214,6 @@ def score_tone(score: float) -> str:
     return 'green'
 
 
-def format_score(score: float) -> str:
-    """
-    Format solve score with color coding based on quality.
-
-    Args:
-        score: Numeric solve score to format.
-
-    Returns:
-        Formatted score string with Rich markup for color coding.
-
-    """
-    style = score_tone(score)
-
-    return f'[{ style }]{ score:.2f}[/{ style }]'
-
-
 def format_grade(score: float) -> str:  # ruff: ignore[too-many-return-statements]
     """
     Convert numeric score to letter grade.
@@ -262,26 +244,6 @@ def format_grade(score: float) -> str:  # ruff: ignore[too-many-return-statement
     if score >= 4:
         return 'E'
     return 'F'
-
-
-def format_flag(flag: SolveFlag) -> str:
-    """
-    Format flag from his value.
-
-    Args:
-        flag: Flag value to format.
-
-    Returns:
-        Flag value formatted.
-
-    """
-    flag_klass = 'result'
-    if flag == DNF:
-        flag_klass = 'dnf'
-    if flag == PLUS_TWO:
-        flag_klass = 'plus-two'
-
-    return f'[{ flag_klass }]{ flag }[/{ flag_klass }]'
 
 
 def fsrs_state_label(card: 'Card') -> tuple[str, str]:
@@ -358,26 +320,6 @@ def fluency_tone(fluency: int, *, step: bool = False) -> str:
     if fluency >= low:
         return 'caution'
     return 'warning'
-
-
-def format_fluency(fluency: int) -> str:
-    """
-    Format the fluency score of a whole solve.
-
-    Args:
-        fluency: Fluency value to format.
-
-    Returns:
-        Fluency value formatted.
-
-    """
-    fluency_klass = fluency_tone(fluency)
-
-    return (
-        f'[{ fluency_klass }]'
-        f'{ fluency }% Fluency'
-        f'[/{ fluency_klass }]'
-    )
 
 
 def format_metric(metric_name: str, value: float) -> str:
