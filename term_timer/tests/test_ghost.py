@@ -195,7 +195,8 @@ class TestGhostSounds(unittest.TestCase):
         player.available = False
 
         buf = Watched()
-        with patch('sys.stdout', buf):
+        with patch('term_timer.interface.sounds.TIMER_SOUND', new='audio'), \
+                patch('sys.stdout', buf):
             player.solve_step_ahead()
             player.solve_step_behind()
 

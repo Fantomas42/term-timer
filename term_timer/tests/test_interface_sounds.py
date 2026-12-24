@@ -17,6 +17,7 @@ from unittest.mock import patch
 import numpy as np
 
 import term_timer.interface.sounds as sounds_mod
+from term_timer.config import TIMER_SOUND
 from term_timer.interface.sounds import SoundPlayer
 from term_timer.interface.sounds import Tone
 from term_timer.tests.terminal import Watched
@@ -56,6 +57,14 @@ def fake_device(mock_sd: MagicMock) -> Generator[SoundPlayer]:
             player.drain()
 
 
+class TestSilentSuite(unittest.TestCase):
+    """The suite never plays a sound, whatever the config of the user."""
+
+    def test_sounds_are_off(self) -> None:
+        """A test forgetting to silence the sounds stays silent."""
+        self.assertEqual(TIMER_SOUND, 'off')
+
+
 class TestSoundPlayerFallback(unittest.TestCase):
     """SoundPlayer falls back to terminal bell when audio is unavailable."""
 
@@ -67,7 +76,8 @@ class TestSoundPlayerFallback(unittest.TestCase):
         methods = ('metronome_tick', 'solve_step', 'solve_scrambled',
                    'cube_connected', 'solve_success')
         buf = Watched()
-        with patch('sys.stdout', buf):
+        with patch.object(sounds_mod, 'TIMER_SOUND', new='audio'), \
+                patch('sys.stdout', buf):
             for method in methods:
                 getattr(player, method)()
 
