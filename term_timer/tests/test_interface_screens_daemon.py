@@ -152,9 +152,7 @@ class TestDaemonScreen(ScreenTestCase):
                     'observer', 'pilot + cube', *follows,
             ):
                 self.assertIn(word, text, width)
-            # Next to the client, or under it
-            self.assertEqual('Follows' in text, width >= 104, width)
-            self.assertEqual('↳ cube.*' in text, width < 104, width)
+            self.assertIn('↳ cube.*', text, width)
             if width >= 100:
                 self.assertIn('GAN i4 [x]', text)
                 self.assertIn(LONG_NAME, text)

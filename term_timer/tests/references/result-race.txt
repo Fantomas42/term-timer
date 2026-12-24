@@ -13,11 +13,11 @@ Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM
 │ Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM  11 pauses  Grade B                           │
 ╰───────────────────────────────────────────────────────────────────────────────────── Analysis ↗ ─╯
 === 140 columns
-╭─ ● Solve #7 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── WIN ─╮
-│ Duration    00:27.000  -6.00  Mo3 00:32.000  Ao5 DNF  Ao7 01:01:40.000                                                                   │
-│ Ghost       00:28.000  WIN -1.00                                                                                                         │
-│ Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM  11 pauses  Grade B                                                                   │
-╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Analysis ↗ ─╯
+╭─ ● Solve #7 ─────────────────────────────────────────────────────────────────────────────── WIN ─╮
+│ Duration    00:27.000  -6.00  Mo3 00:32.000  Ao5 DNF  Ao7 01:01:40.000                           │
+│ Ghost       00:28.000  WIN -1.00                                                                 │
+│ Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM  11 pauses  Grade B                           │
+╰───────────────────────────────────────────────────────────────────────────────────── Analysis ↗ ─╯
 === styles, 100 columns
   1 good[╭─] good[●] bold text[Solve #7] good[─] bold good[WIN] good[─╮]
   2 good[│] duration[Duration] bold text[00:27.000] good[-6.00] mo3[Mo3 00:32.000] ao5[Ao5 DNF] average[Ao7 01:01:40.000] good[│]

@@ -22,6 +22,9 @@ type Content = str | Text
 # Width of a screen under which frames lose their sides and keys their gesture
 STANDARD_WIDTH: Final = 80
 
+# Width of a screen past which a compact one has nothing more to show
+COMPACT_WIDTH: Final = 100
+
 ELLIPSIS: Final = '…'
 
 # A space where a line is never folded, unless it is wider than the screen.

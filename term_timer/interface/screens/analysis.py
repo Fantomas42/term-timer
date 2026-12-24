@@ -1,6 +1,7 @@
 """Screen of the solve just done: how it went, and what to work on."""
 from rich.text import Text
 
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.frame import section
@@ -36,6 +37,7 @@ def draw_analysis(
         The lines, none wider than asked, none when nothing is to be shown.
 
     """
+    width = compact(width)
     if solve.method_applied is None:
         return []
 

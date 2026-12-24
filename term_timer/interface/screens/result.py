@@ -13,6 +13,7 @@ from term_timer.constants import SECOND
 from term_timer.constants import SolveFlag
 from term_timer.formatter import format_duration
 from term_timer.formatter import format_time
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.row import row
@@ -396,6 +397,7 @@ def draw_result(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     first = [duration(result)]
     if result.delta:
         first.append([gap(result.delta)])
@@ -546,6 +548,7 @@ def draw_commands(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     columns, rows = command_table(tokens, cubed=cubed, nothing=NOTHING)
     colours = ('text', 'bold key', 'bold step')
     body = table(

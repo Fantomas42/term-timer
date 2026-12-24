@@ -10,6 +10,7 @@ from term_timer.formatter import format_time
 from term_timer.interface.design.bricks.bar import bar
 from term_timer.interface.design.bricks.beside import beside
 from term_timer.interface.design.bricks.curve import Series
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.frame import section
@@ -136,6 +137,7 @@ def draw_drill(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     return frame(
         theme,
         paint(theme, ('Drill ', 'bold text'), (view.algorithm, 'text')),
@@ -399,6 +401,7 @@ def draw_drill_summary(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     room = inner(width)
     # By hand no rep has a fluency
     shown = len(SUMMARY_COLUMNS) - (not stats.mean_fluency)

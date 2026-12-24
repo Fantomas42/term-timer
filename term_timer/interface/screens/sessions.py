@@ -13,6 +13,7 @@ from term_timer.formatter import format_term_timer_session_url
 from term_timer.formatter import format_time
 from term_timer.formatter import local_date
 from term_timer.formatter import plural
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.table import Column
@@ -53,6 +54,7 @@ def draw_cube(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     narrow = width < STANDARD_WIDTH
     # The century leaves when room is short
     start = 2 if narrow else 0

@@ -15,12 +15,12 @@
 │    —  70a24605        DNF        12  R U R' U'                                                   │
 ╰───────────────────────────────────────── 2 scrambles · # in session soir · term-timer ghost KEY ─╯
 === 140 columns
-╭─ ● Ghost library 3x3x3 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│    #  Key         To beat  Attempts  Scramble                                                                                            │
-│ ─────────────────────────────────────────────────────────────────────────────────────                                                    │
-│ #500  79ea1405  00:26.000         4  F R' F' U' D2 B' L F U' F L' U F2 U' F2 B2 L2 D2                                                    │
-│    —  70a24605        DNF        12  R U R' U'                                                                                           │
-╰───────────────────────────────────────────────────────────────────────────────── 2 scrambles · # in session soir · term-timer ghost KEY ─╯
+╭─ ● Ghost library 3x3x3 ──────────────────────────────────────────────────────────────────────────╮
+│    #  Key         To beat  Attempts  Scramble                                                    │
+│ ─────────────────────────────────────────────────────────────────────────────────────            │
+│ #500  79ea1405  00:26.000         4  F R' F' U' D2 B' L F U' F L' U F2 U' F2 B2 L2 D2            │
+│    —  70a24605        DNF        12  R U R' U'                                                   │
+╰───────────────────────────────────────── 2 scrambles · # in session soir · term-timer ghost KEY ─╯
 === styles, 100 columns
   1 accent[╭─] ghost[●] bold text[Ghost library] dim[3x3x3] accent[─╮]
   2 accent[│] dim[#] dim[Key] dim[To beat] dim[Attempts] dim[Scramble] accent[│]

@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 from rich.text import Text
 
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.message import message
@@ -24,12 +25,8 @@ from term_timer.interface.screens.detail import plain_blocks
 
 RESTART: Final = 'term-timer daemon restart'
 
-# Width from which what a client follows is next to it, and not under it
-FOLLOWS_WIDTH: Final = 104
-
-# Columns the free texts can be folded down to
+# Columns the name of a client or of a cube can be folded down to
 NARROWEST_NAME: Final = 10
-NARROWEST_FOLLOWS: Final = 30
 
 KIND_COLOURS: Final = {
     'solve': 'solve',
@@ -249,10 +246,9 @@ def draw_sessions(
 
 def draw_clients(
         clients: list[ClientRow], theme: TerminalTheme, width: int,
-        *, wide: bool,
 ) -> list[Text]:
     """
-    Draw the clients, what each one follows being next to it or under it.
+    Draw the clients, what each one follows being under it.
 
     Returns:
         The lines, none wider than asked.
@@ -261,7 +257,6 @@ def draw_clients(
     columns = [
         Column('Id'), Column('Client', fold=NARROWEST_NAME),
         Column('Version'), Column('Since'), Column('Role'),
-        *([Column('Follows', fold=NARROWEST_FOLLOWS)] if wide else []),
     ]
     rows: list[list[Content] | Under] = []
     for client in clients:
@@ -274,9 +269,8 @@ def draw_clients(
             cell(theme, client.version),
             cell(theme, hold(client.since)),
             role or cell(theme, ''),
-            *([cell(theme, client.follows, 'dim')] if wide else []),
         ])
-        if client.follows and not wide:
+        if client.follows:
             rows.append(Under(
                 paint(theme, ('↳ ', 'faint'), (client.follows, 'dim')), 4,
             ))
@@ -299,6 +293,7 @@ def draw_daemon(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     colour = 'caution' if view.outdated else 'good'
     room = inner(width)
 
@@ -313,9 +308,7 @@ def draw_daemon(
     if view.sessions:
         body += [Text(), *draw_sessions(view.sessions, theme, room)]
     if view.clients:
-        body += [Text(), *draw_clients(
-            view.clients, theme, room, wide=width >= FOLLOWS_WIDTH,
-        )]
+        body += [Text(), *draw_clients(view.clients, theme, room)]
     if view.outdated:
         body += [Text(), *message(
             theme, 'caution',

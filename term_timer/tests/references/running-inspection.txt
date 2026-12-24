@@ -9,7 +9,7 @@ Inspection  07.50
 === 140 columns
 ╭─ ● Inspection   caution under 3s, warning under 1s
 │ Inspection  07.50
-│ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────
+│ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────
 === styles, 100 columns
   1 accent[╭─ ●] bold text[Inspection] dim[caution under 3s, warning under 1s]
   2 accent[│] inspection[Inspection] bold accent[07.50]

@@ -7,6 +7,7 @@ from rich.text import Text
 
 from term_timer.formatter import plural
 from term_timer.interface.design.bricks.bar import bar
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.status import KIND_LABELS
@@ -54,6 +55,7 @@ def draw_routines(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     return frame(
         theme,
         paint(theme, ('Routines', 'bold text')),
@@ -132,6 +134,7 @@ def draw_step(step: StepRow, theme: TerminalTheme, width: int) -> list[Text]:
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     colour = next(
         (label for kind, label in KIND_LABELS.items() if kind == step.kind),
         'bad',

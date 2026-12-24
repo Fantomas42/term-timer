@@ -11,11 +11,11 @@ Version  0.2.0.dev0   Run by   systemd
 │ ▲ It runs an older code: term-timer daemon restart                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === 140 columns
-╭─ ● Daemon running for 2h 14m ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Pid      4011701      Version  0.2.0.dev0   Build    bea448250b   Run by   systemd                                                       │
-│                                                                                                                                          │
-│ ▲ It runs an older code: term-timer daemon restart                                                                                       │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● Daemon running for 2h 14m ────────────────────────────────────────────────────────────────────╮
+│ Pid      4011701      Version  0.2.0.dev0   Build    bea448250b   Run by   systemd               │
+│                                                                                                  │
+│ ▲ It runs an older code: term-timer daemon restart                                               │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === styles, 100 columns
   1 caution[╭─] caution[●] bold text[Daemon] dim[running for] caution[2h 14m] caution[─╮]
   2 caution[│] dim[Pid] text[4011701] dim[Version] text[0.2.0.dev0] dim[Build] text[bea448250b] dim[Run by] text[systemd] caution[│]

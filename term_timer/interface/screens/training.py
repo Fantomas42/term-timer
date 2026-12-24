@@ -19,6 +19,7 @@ from term_timer.fsrs.rating import TIME_SCALE
 from term_timer.fsrs.rating import TPS_SCALE
 from term_timer.fsrs.rating import RatingBreakdown
 from term_timer.interface.design.bricks.beside import beside
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.frame import section
@@ -265,6 +266,7 @@ def draw_session(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     return frame(
         theme,
         paint(theme, ('Training', 'bold text'), (f' { view.label }', 'dim')),
@@ -763,6 +765,7 @@ def draw_trained(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     room = inner(width)
     figures = view.result.figures
 
@@ -872,6 +875,7 @@ def draw_summary(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     room = inner(width)
     body = sheet(
         theme,

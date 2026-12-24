@@ -144,6 +144,25 @@ class TestApplying(ScreenTestCase):
                 len(draw_applying(closed, 3, theme, 100)), len(whole),
             )
 
+    def test_large_cube(self) -> None:
+        """A cube whose faces need the room is not made compact."""
+        theme = current_theme()
+        for size, widest in ((3, 100), (5, 100), (6, 160), (7, 160)):
+            for outcome in (None, 'scrambled'):
+                view = Applying(
+                    'Solve #1', MOVES, picture=picture(size), outcome=outcome,
+                )
+                with self.subTest(size=size, outcome=outcome):
+                    self.assertEqual(
+                        draw_applying(view, None, theme, 160),
+                        draw_applying(view, None, theme, widest),
+                    )
+                    if outcome:
+                        self.assertEqual(
+                            draw_applying(view, None, theme, 160)[0].cell_len,
+                            widest,
+                        )
+
     def test_applied_alone(self) -> None:
         """Without a frame, the moves applied have a line of their own."""
         for complete, wanted in ((False, 'Applied     R'), (True, 'ready')):

@@ -18,15 +18,15 @@ Cube commands are two moves that undo each other.
 │ Cube commands are two moves that undo each other.                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === 140 columns
-╭─ ● Commands #7 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ Command             Keyboard  Cube                                                                                                       │
-│ ───────────────────────────────────────                                                                                                  │
-│ Set DNF & continue  d         —                                                                                                          │
-│ Discard & retry     r         —                                                                                                          │
-│ Save & quit         q/Esc     D                                                                                                          │
-│ Save & continue     any key   U R F L B                                                                                                  │
-│ Cube commands are two moves that undo each other.                                                                                        │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● Commands #7 ──────────────────────────────────────────────────────────────────────────────────╮
+│ Command             Keyboard  Cube                                                               │
+│ ───────────────────────────────────────                                                          │
+│ Set DNF & continue  d         —                                                                  │
+│ Discard & retry     r         —                                                                  │
+│ Save & quit         q/Esc     D                                                                  │
+│ Save & continue     any key   U R F L B                                                          │
+│ Cube commands are two moves that undo each other.                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === styles, 100 columns
   1 line[╭─] accent[●] bold text[Commands #7] line[─╮]
   2 line[│] dim[Command] dim[Keyboard] dim[Cube] line[│]

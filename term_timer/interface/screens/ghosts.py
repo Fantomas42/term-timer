@@ -9,6 +9,7 @@ from term_timer.annotations import GhostReport
 from term_timer.formatter import cube_name
 from term_timer.formatter import format_time
 from term_timer.formatter import plural
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.table import Column
@@ -56,6 +57,7 @@ def draw_ghosts(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     room = inner(width)
     rows = [
         [

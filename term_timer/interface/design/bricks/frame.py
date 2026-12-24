@@ -3,6 +3,7 @@ from collections.abc import Sequence
 
 from rich.text import Text
 
+from term_timer.interface.design.bricks.text import COMPACT_WIDTH
 from term_timer.interface.design.bricks.text import STANDARD_WIDTH
 from term_timer.interface.design.bricks.text import Content
 from term_timer.interface.design.bricks.text import align
@@ -16,6 +17,22 @@ SIDES = 4
 
 # Columns a rule needs besides a text: its ends, its spaces, one dash
 RULE = 7
+
+
+def compact(width: int) -> int:
+    """
+    Bound a screen which has no use of a large terminal.
+
+    Those of a session share this bound, their frames being aligned.
+
+    Args:
+        width: Columns of the terminal.
+
+    Returns:
+        The columns to draw it in.
+
+    """
+    return min(width, COMPACT_WIDTH)
 
 
 def inner(width: int, *, sides: bool | None = None) -> int:

@@ -30,20 +30,20 @@ Applied     Cube scrambled and ready to be solved! Start
 │ Applied     Cube scrambled and ready to be solved! Start solving to launch the timer.            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === 140 columns
-╭─ ● Solve #1 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────── scrambled ─╮
-│           B  R  F                                                                                                                        │
-│           U  U  U                                                                                                                        │
-│           U  R  R                                                                                                                        │
-│  U  F  F  R  D  D  B  B  D  R  U  L                                                                                                      │
-│  U  L  F  R  F  F  D  R  L  F  B  L                                                                                                      │
-│  U  R  R  U  B  B  L  L  L  F  B  L                                                                                                      │
-│           B  D  D                                                                                                                        │
-│           B  D  D                                                                                                                        │
-│           F  L  D  100%                                                                                                                  │
-│                                                                                                                                          │
-│ Scramble    z2 R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B                                                               │
-│ Applied     Cube scrambled and ready to be solved! Start solving to launch the timer.                                                    │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● Solve #1 ───────────────────────────────────────────────────────────────────────── scrambled ─╮
+│           B  R  F                                                                                │
+│           U  U  U                                                                                │
+│           U  R  R                                                                                │
+│  U  F  F  R  D  D  B  B  D  R  U  L                                                              │
+│  U  L  F  R  F  F  D  R  L  F  B  L                                                              │
+│  U  R  R  U  B  B  L  L  L  F  B  L                                                              │
+│           B  D  D                                                                                │
+│           B  D  D                                                                                │
+│           F  L  D  100%                                                                          │
+│                                                                                                  │
+│ Scramble    z2 R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B                       │
+│ Applied     Cube scrambled and ready to be solved! Start solving to launch the timer.            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === styles, 100 columns
   1 good[╭─] good[●] bold text[Solve #1] good[─] good[scrambled] good[─╮]
   2 good[│] good[│]

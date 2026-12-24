@@ -7,9 +7,9 @@ Reps        12     Time limit  1:30
 │ Reps        12     Time limit  1:30                                                              │
 ╰────────────────────────────────────────────── Execute the algorithm on the cube to time the rep ─╯
 === 140 columns
-╭─ ● Drill R U R' U' ────────────────────────────────────────────────────────────────────────────────────────────────────────────── 4 HTM ─╮
-│ Reps        12     Time limit  1:30                                                                                                      │
-╰────────────────────────────────────────────────────────────────────────────────────── Execute the algorithm on the cube to time the rep ─╯
+╭─ ● Drill R U R' U' ────────────────────────────────────────────────────────────────────── 4 HTM ─╮
+│ Reps        12     Time limit  1:30                                                              │
+╰────────────────────────────────────────────── Execute the algorithm on the cube to time the rep ─╯
 === styles, 100 columns
   1 line[╭─] driller[●] bold text[Drill] text[R U R' U'] line[─] htm[4 HTM] line[─╮]
   2 line[│] dim[Reps] text[12] dim[Time limit] text[1:30] line[│]

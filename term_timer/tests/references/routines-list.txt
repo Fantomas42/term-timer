@@ -15,13 +15,13 @@ evening     12  Slow practice
 │                 to lock the rhythm                                                               │
 ╰─────────────────────────────────────────────────────────── 2 routines · term-timer routine NAME ─╯
 === 140 columns
-╭─ ● Routines ──────────────────────────────────────────────────────────────────────────────────────── /home/someone/.term_timer/routines ─╮
-│ Name     Steps  Comment                                                                                                                  │
-│ ──────────────────────────────────                                                                                                       │
-│ daily        5                                                                                                                           │
-│ evening     12  Slow practice                                                                                                            │
-│                 to lock the rhythm                                                                                                       │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────── 2 routines · term-timer routine NAME ─╯
+╭─ ● Routines ──────────────────────────────────────────────── /home/someone/.term_timer/routines ─╮
+│ Name     Steps  Comment                                                                          │
+│ ──────────────────────────────────                                                               │
+│ daily        5                                                                                   │
+│ evening     12  Slow practice                                                                    │
+│                 to lock the rhythm                                                               │
+╰─────────────────────────────────────────────────────────── 2 routines · term-timer routine NAME ─╯
 === styles, 100 columns
   1 accent[╭─] accent[●] bold text[Routines] accent[─] dim[/home/someone/.term_timer/routines] accent[─╮]
   2 accent[│] dim[Name] dim[Steps] dim[Comment] accent[│]

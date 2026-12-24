@@ -47,29 +47,29 @@ more.
 │ Floored Again → Hard: clean, and a stability of 14 days or more.                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === 140 columns
-╭─ ● PLL Rb #1 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Hard ─╮
-│ Duration    00:03.000  -1.00  Ao5 00:04.000  Ao7 DNF  ↗                                                                                  │
-│ Record      💥 Best Ao5 00:04.000 -1.00 was 00:05.000                                                                                    │
-│ Executed    13 HTM  2 pauses                                                                                                             │
-│ OLL         R U R'                                                                                                                       │
-│ PLL         F U F' // +1 pre-AUF                                                                                                         │
-│ Rating      Hard  Relearning → Stable  review in 327 days                                                                                │
-│ Card        stability 326.9 days +173.6  difficulty 3.1 +0.2                                                                             │
-│                                                                                                                                          │
-│ How it was rated ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│         Value  Reference        Penalty                                                                                                  │
-│ ─────────────────────────────────────────────────────                                                                                    │
-│ TPS      4.41  ref 4.9, /1.5    +0.33                                                                                                    │
-│ Pauses      2  free 1, x0.25    +1.25                                                                                                    │
-│ Missed      0  x0.3             +0.00                                                                                                    │
-│ Time    3.63s  soft 5.5s, /2.0  +0.00                                                                                                    │
-│ QTM        16  solution 14      over solution → Again                                                                                    │
-│ Score    1.58                                                                                                                            │
-│      Easy            Good          Hard           Again                                                                                  │
-│ ───────────────┼──────────────┼─────────────┼──●────────────                                                                             │
-│               0.5             1            1.5                                                                                           │
-│ Floored Again → Hard: clean, and a stability of 14 days or more.                                                                         │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● PLL Rb #1 ───────────────────────────────────────────────────────────────────────────── Hard ─╮
+│ Duration    00:03.000  -1.00  Ao5 00:04.000  Ao7 DNF  ↗                                          │
+│ Record      💥 Best Ao5 00:04.000 -1.00 was 00:05.000                                            │
+│ Executed    13 HTM  2 pauses                                                                     │
+│ OLL         R U R'                                                                               │
+│ PLL         F U F' // +1 pre-AUF                                                                 │
+│ Rating      Hard  Relearning → Stable  review in 327 days                                        │
+│ Card        stability 326.9 days +173.6  difficulty 3.1 +0.2                                     │
+│                                                                                                  │
+│ How it was rated ─────────────────────────────────────────────────────────────────────────────── │
+│         Value  Reference        Penalty                                                          │
+│ ─────────────────────────────────────────────────────                                            │
+│ TPS      4.41  ref 4.9, /1.5    +0.33                                                            │
+│ Pauses      2  free 1, x0.25    +1.25                                                            │
+│ Missed      0  x0.3             +0.00                                                            │
+│ Time    3.63s  soft 5.5s, /2.0  +0.00                                                            │
+│ QTM        16  solution 14      over solution → Again                                            │
+│ Score    1.58                                                                                    │
+│      Easy            Good          Hard           Again                                          │
+│ ───────────────┼──────────────┼─────────────┼──●────────────                                     │
+│               0.5             1            1.5                                                   │
+│ Floored Again → Hard: clean, and a stability of 14 days or more.                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === styles, 100 columns
   1 hard[╭─] hard[●] bold text[PLL Rb #1] hard[─] bold hard[Hard] hard[─╮]
   2 hard[│] duration[Duration] bold text[00:03.000] good[-1.00] ao5[Ao5 00:04.000] average[Ao7 DNF] trend-up[↗] hard[│]

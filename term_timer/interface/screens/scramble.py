@@ -1,5 +1,6 @@
 """A cube scrambled, how much it is, and a scramble being applied."""
 from functools import lru_cache
+from typing import Final
 from typing import NamedTuple
 
 from cubing_algs.algorithm import Algorithm
@@ -11,6 +12,7 @@ from rich.text import Text
 from term_timer.formatter import format_float
 from term_timer.interface.design.bricks.bar import progress
 from term_timer.interface.design.bricks.cube import cube
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.frame import living_frame
@@ -31,6 +33,10 @@ from term_timer.interface.screens.training import CaseView
 from term_timer.interface.screens.training import draw_case
 from term_timer.interface.screens.training import draw_title
 from term_timer.interface.screens.training import plain_case
+
+# Size of the largest cube whose six faces hold side by side in a compact
+# screen
+LARGEST_COMPACT: Final = 5
 
 
 class Scrambling(NamedTuple):
@@ -397,6 +403,8 @@ def draw_applying(
         The lines, none wider than asked.
 
     """
+    if view.picture is None or view.picture.state.size <= LARGEST_COMPACT:
+        width = compact(width)
     space = inner(width)
     title = (
         draw_title(theme, view.title, view.case) if view.case

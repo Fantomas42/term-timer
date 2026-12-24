@@ -1,13 +1,21 @@
 """Tests comparing each screen to the way it was drawn when last read."""
+import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import ClassVar
+from typing import Final
 
 import term_timer.interface.screens
 from term_timer.tests.screen_references import COMMAND
 from term_timer.tests.screen_references import REFERENCES
 from term_timer.tests.screen_references import write_apart
+
+# Screens making use of all the columns there are, the others being compact
+WIDE: Final = frozenset({
+    'attempts', 'cases', 'daily', 'detail', 'doctor', 'findings', 'listing',
+    'reconstruction', 'solve_graphs', 'stats', 'trend',
+})
 
 
 def read_references(directory: Path) -> dict[str, str]:
@@ -65,6 +73,18 @@ class TestScreenReferences(unittest.TestCase):
         self.assertEqual(
             modules, {name.partition('-')[0] for name in self.expected},
         )
+
+    def test_compact(self) -> None:
+        """A screen has nothing to gain past 100 columns, or is a wide one."""
+        for name, content in self.drawn.items():
+            if name.partition('-')[0] in WIDE:
+                continue
+            drawings = dict(re.findall(
+                r'^=== (\d+) columns\n(.*?)(?=^===)', content,
+                re.MULTILINE | re.DOTALL,
+            ))
+            with self.subTest(name):
+                self.assertEqual(drawings['100'], drawings['140'])
 
 
 if __name__ == '__main__':

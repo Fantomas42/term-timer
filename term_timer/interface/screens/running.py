@@ -9,6 +9,7 @@ from term_timer.formatter import format_duration
 from term_timer.formatter import format_time
 from term_timer.interface.design.bricks.bar import FULL
 from term_timer.interface.design.bricks.bar import bar
+from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.frame import living_frame
@@ -139,6 +140,7 @@ def draw_inspection(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     room = inner(width)
     colour = inspection_colour(remaining)
 
@@ -298,6 +300,7 @@ def draw_running(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     title = paint(theme, (view.title, 'bold text'))
     body = step_lines(theme, view, inner(width)) if view.steps else []
 
