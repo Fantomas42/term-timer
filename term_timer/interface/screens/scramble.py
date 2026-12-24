@@ -26,6 +26,10 @@ from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.screens.race import draw_target
 from term_timer.interface.screens.race import spell_target
+from term_timer.interface.screens.training import CaseView
+from term_timer.interface.screens.training import draw_case
+from term_timer.interface.screens.training import draw_title
+from term_timer.interface.screens.training import plain_case
 
 
 class Scrambling(NamedTuple):
@@ -137,11 +141,21 @@ def plain_cube(state: VCube) -> list[str]:
 
 
 class Picture(NamedTuple):
-    """A cube to show next to its scramble."""
+    """
+    A cube to show next to its scramble.
+
+    Attributes:
+        state: The cube, scrambled.
+        done: How much it is, None to leave it out.
+        orientation: How it is held.
+        mode: Step it is drawn for, which only shows what matters of it.
+
+    """
 
     state: VCube
-    done: Scrambling
+    done: Scrambling | None
     orientation: CubeOrientation
+    mode: str = ''
 
 
 @lru_cache(maxsize=4)
@@ -160,7 +174,38 @@ def draw_picture(
         The lines, shared: the bricks copy what they lay out.
 
     """
-    return tuple(draw_cube(*picture, theme, width))
+    state, done, orientation, mode = picture
+    if done is None:
+        return tuple(cube(state, width, orientation=orientation, mode=mode))
+
+    return tuple(draw_cube(state, done, orientation, theme, width))
+
+
+@lru_cache(maxsize=4)
+def draw_head(
+        case: CaseView | None,
+        picture: Picture | None,
+        theme: TerminalTheme,
+        width: int,
+) -> tuple[Text, ...]:
+    """
+    Draw what is above a scramble, once for all its moves.
+
+    Args:
+        case: The case it leads to, None for a whole solve.
+        picture: The cube, None to leave it out.
+        theme: The theme to take the colours from.
+        width: Columns available.
+
+    Returns:
+        The lines, shared.
+
+    """
+    drawn = draw_picture(picture, theme, width) if picture else ()
+    if case:
+        return tuple(draw_case(case, drawn, theme, width))
+
+    return (*drawn, Text()) if drawn else ()
 
 
 class Applying(NamedTuple):
@@ -179,6 +224,7 @@ class Applying(NamedTuple):
         complete: Whether the cube is scrambled, whatever the way.
         outcome: What became of it, once nothing is applied any more.
         target: The time to beat, None when nothing is raced.
+        case: The case the scramble leads to, None for a whole solve.
 
     """
 
@@ -193,6 +239,7 @@ class Applying(NamedTuple):
     complete: bool = False
     outcome: str | None = None
     target: int | None = None
+    case: CaseView | None = None
 
 
 def draw_moves(theme: TerminalTheme, view: Applying) -> Text:
@@ -266,7 +313,10 @@ def draw_applying(
 
     """
     space = inner(width)
-    title = paint(theme, (view.title, 'bold text'))
+    title = (
+        draw_title(theme, view.title, view.case) if view.case
+        else paint(theme, (view.title, 'bold text'))
+    )
     body = row(theme, 'Scramble', draw_moves(theme, view), space, 'scramble')
     if view.followed and (view.outcome is None or view.complete):
         body += draw_applied(
@@ -281,12 +331,10 @@ def draw_applying(
                 space,
             )
 
-    picture = [
-        *draw_picture(view.picture, theme, space), Text(),
-    ] if view.picture else []
+    head = draw_head(view.case, view.picture, theme, space)
 
     if view.outcome is None:
-        def draw(*block: Text) -> list[Text]:
+        def draw(block: tuple[Text, ...]) -> list[Text]:
             return living_frame(
                 theme, title,
                 [*block, *body, paint(theme, (view.advice, 'consign'))],
@@ -294,13 +342,13 @@ def draw_applying(
                 state=draw_target(theme, view.target, 'scrambling', 'dim'),
             )
 
-        lines = draw(*picture)
-        if picture and room is not None and len(lines) > room:
-            return draw()
+        lines = draw(head)
+        if view.picture and room is not None and len(lines) > room:
+            return draw(draw_head(view.case, None, theme, space))
         return lines
 
     return frame(
-        theme, title, [*picture, *body], width,
+        theme, title, [*head, *body], width,
         colour='good' if view.complete else 'line',
         # A scramble left aside is no race
         state=draw_target(
@@ -325,7 +373,9 @@ def plain_applying(view: Applying) -> list[str]:
     sheet = [
         ('Scramble', f'{ view.rotation } { moves }'.strip()),
     ]
-    if view.picture:
+    if view.case:
+        sheet = [*plain_case(view.case), *sheet]
+    if view.picture and view.picture.done:
         share, edges_oriented = view.picture.done
         sheet.append(('Scrambled', f'{ share }{ " EO" * edges_oriented }'))
 

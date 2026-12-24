@@ -34,6 +34,8 @@ from term_timer.interface.design.bricks.keys import Key
 from term_timer.interface.design.bricks.keys import keys
 from term_timer.interface.design.bricks.message import message
 from term_timer.interface.design.bricks.row import row
+from term_timer.interface.design.bricks.scale import Band
+from term_timer.interface.design.bricks.scale import scale
 from term_timer.interface.design.bricks.sheet import sheet
 from term_timer.interface.design.bricks.solve_graph import Stretch
 from term_timer.interface.design.bricks.solve_graph import solve_graph
@@ -543,6 +545,24 @@ def draw_cube(theme: TerminalTheme, width: int) -> list[Text]:
     ]
 
 
+def draw_scale(theme: TerminalTheme, width: int) -> list[Text]:
+    """
+    Show the score of an attempt among the ratings.
+
+    Returns:
+        The lines.
+
+    """
+    return scale(
+        theme, 0.58,
+        [
+            Band('Easy', 'easy', 0.5), Band('Good', 'good', 1),
+            Band('Hard', 'hard', 1.5), Band('Again', 'again', 2),
+        ],
+        width,
+    )
+
+
 def draw_solve_graph(theme: TerminalTheme, width: int) -> list[Text]:
     """
     Show the turns per second along a solve, with a made up curve.
@@ -702,6 +722,11 @@ SPECIMENS: Final = (
         'Drawn by cubing_algs with the palette of [cube], in a line or'
         ' unfolded. Its faces are stacked when there is no room.',
         draw_cube,
+    ),
+    Specimen(
+        'Scale',
+        'A value among the bands it can fall in, told by its number too.',
+        draw_scale,
     ),
     Specimen(
         'Solve graph',

@@ -1,26 +1,32 @@
 """Tests for what is displayed of a training."""
 import unittest
+from datetime import UTC
+from datetime import datetime
 from datetime import timedelta
 from typing import Any
+from unittest.mock import patch
 
 from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
-from fsrs import Card
-from fsrs import Rating
 from fsrs import State
-from rich.console import Console as RichConsole
+from rich.text import Text
 
 from term_timer.client.request import complete_options
 from term_timer.client.train import TrainScreen
+from term_timer.config import CUBE_ORIENTATION
 from term_timer.constants import SECOND
 from term_timer.constants import TREND_MIN_TIMINGS
-from term_timer.fsrs.rating import RatingBreakdown
-from term_timer.fsrs.scheduler import FSRSScheduler
 from term_timer.fsrs.storage import CaseTraining
 from term_timer.fsrs.storage import Trainings
+from term_timer.interface.scrambler import Scrambler
+from term_timer.interface.training import card_view
+from term_timer.interface.training import case_view
 from term_timer.interface.training import cases_report
+from term_timer.interface.training import due_in
 from term_timer.interface.training import find_case
+from term_timer.interface.training import session_view
 from term_timer.interface.training import speed_trend
+from term_timer.interface.training import summary_view
 from term_timer.routine import training_options as step_options
 from term_timer.stats import Statistics
 from term_timer.tests.trainings import CARDLESS
@@ -46,19 +52,6 @@ def make_screen(**options: Any) -> TrainScreen:  # ruff: ignore[any-type]
     return TrainScreen(complete_options(line, 'cfop'))
 
 
-def trend_of(timings: list[int]) -> str:
-    """
-    Show how a case goes.
-
-    Returns:
-        The marker.
-
-    """
-    stats = Statistics(timings)
-
-    return speed_trend(stats.speed_trend, stats.peak_ratio)
-
-
 class TestSpeedTrend(unittest.TestCase):
     """The current average against the best one ever."""
 
@@ -66,15 +59,17 @@ class TestSpeedTrend(unittest.TestCase):
         """It holds its best level, comes near it, or loses it."""
         peak = [1000] * TREND_MIN_TIMINGS
         for timings, marker in (
-                (peak[1:], ''),
-                (peak, '↗'),
-                ([*peak, *[1080] * 5], '↗'),
-                ([*peak, *[1200] * 5], '→'),
-                ([*peak, *[1400] * 5], '↘ +40%'),
+                (peak[1:], ('', 'text')),
+                (peak, ('↗', 'trend-up')),
+                ([*peak, *[1080] * 5], ('↗', 'trend-up')),
+                ([*peak, *[1200] * 5], ('→', 'trend-flat')),
+                ([*peak, *[1400] * 5], ('↘ +40%', 'trend-down')),
         ):
             with self.subTest(marker, last=timings[-1]):
-                self.assertIn(marker, trend_of(timings))
-                self.assertEqual(bool(trend_of(timings)), bool(marker))
+                stats = Statistics(timings)
+                self.assertEqual(
+                    speed_trend(stats.speed_trend, stats.peak_ratio), marker,
+                )
 
 
 class TestCasesReport(unittest.TestCase):
@@ -141,45 +136,153 @@ class TestCasesReport(unittest.TestCase):
         self.assertFalse(report.cases[0].page)
 
 
+class TestCardView(unittest.TestCase):
+    """What is told of a card."""
+
+    def test_dates(self) -> None:
+        """The largest unit is told, a day being one of the calendar."""
+        now = datetime.now(UTC).astimezone().replace(hour=12, minute=0)
+        for delay, told in (
+                (timedelta(days=1), ('in 1 day', 'text')),
+                (timedelta(days=9), ('in 9 days', 'text')),
+                (timedelta(hours=13), ('in 1 day', 'text')),
+                (timedelta(hours=3), ('in 3 hours', 'text')),
+                (timedelta(minutes=59, seconds=30), ('in 1 hour', 'text')),
+                (timedelta(minutes=2), ('in 2 minutes', 'text')),
+                (timedelta(seconds=59), ('due now', 'caution')),
+                (-timedelta(seconds=59), ('due now', 'caution')),
+                (-timedelta(minutes=5), ('overdue 5 minutes', 'caution')),
+                (-timedelta(hours=2), ('overdue 2 hours', 'caution')),
+                (-timedelta(days=73), ('overdue 73 days', 'bad')),
+        ):
+            with self.subTest(delay=delay):
+                self.assertEqual(due_in(now + delay, now), told)
+
+    def test_states(self) -> None:
+        """A card being learnt tells its step, a late one its delay."""
+        cards = make_trainings().cases
+        for code, state, step in (
+                (LEARNING, 'Learning', '1/4'),
+                (RELEARNING, 'Relearning', '1/2'),
+                (REVIEW, 'Review', ''), (STABLE, 'Stable', ''),
+                (CARDLESS, 'New', ''),
+        ):
+            with self.subTest(state):
+                view = card_view(cards[code].fsrs_card)
+                self.assertEqual((view.state, view.step), (state, step))
+                self.assertEqual(bool(view.due), code != CARDLESS)
+
+
+class TestSession(unittest.TestCase):
+    """What a session trains."""
+
+    def test_selections(self) -> None:
+        """How the cases are chosen, and among how many, is told once."""
+        asked: dict[str, Any] = {
+            'filter': [], 'state': [], 'cases': [],
+            'oldest': 0, 'slowest': 0, 'random': 0, 'free_play': False,
+        }
+        cases: list[tuple[dict[str, Any], bool, list[tuple[str, str]]]] = [
+            ({}, True, [
+                ('Pool', '3 cases, 57 in all'),
+                ('Selection', 'spaced repetition'),
+            ]),
+            ({}, False, [
+                ('Pool', '3 cases, 57 in all'),
+                ('Selection', 'all of them'),
+            ]),
+            ({'filter': ['Dot'], 'state': ['review', 'new']}, True, [
+                ('Pool', '3 cases, 9 matching, 57 in all'),
+                ('Selection', 'spaced repetition'),
+                ('Filter', 'dot'), ('State', 'review & new'),
+            ]),
+            *(
+                ({name: value}, False, [
+                    ('Pool', '3 cases, 57 in all'), ('Selection', told),
+                ]) for name, value, told in (
+                    ('cases', ['27'], 'cases asked for'),
+                    ('oldest', 3, 'least practiced'),
+                    ('slowest', 3, 'slowest'),
+                    ('random', -1, 'random order'),
+                    ('random', 3, 'drawn at random'),
+                )
+            ),
+        ]
+        for options, scheduled, facts in cases:
+            with self.subTest(options=options, scheduled=scheduled):
+                view = session_view(
+                    'oll', {**asked, **options},
+                    {'cases': 3, 'matching': 9, 'total': 57},
+                    scheduled=scheduled,
+                )
+                self.assertEqual((view.label, view.facts), ('CFOP/OLL', facts))
+
+        view = session_view(
+            'cross', {**asked, 'free_play': True}, {}, scheduled=False,
+        )
+        self.assertEqual((view.label, view.free_play), ('CFOP/Cross', True))
+
+
+class TestCaseView(unittest.TestCase):
+    """How a case stands before an attempt."""
+
+    def test_averages(self) -> None:
+        """They are those of the times given, and nothing without them."""
+        case = find_case('oll', '27')
+        view = case_view(case, {'attempt': 1}, [])
+        self.assertEqual((view.best, view.ao5, view.ao12), (None, None, None))
+        self.assertEqual(view.solution, '')
+
+        view = case_view(case, {'attempt': 7}, [1000] * 6)
+        self.assertEqual(
+            (view.attempt, view.best, view.ao5, view.ao12),
+            (7, SECOND, SECOND, None),
+        )
+
+    def test_solution(self) -> None:
+        """Its moves are readable, and lead to a player."""
+        view = case_view(
+            find_case('oll', '27'), {'attempt': 1}, [], 'z2',
+            parse_moves("R U R' U R U2 R'"),
+        )
+        self.assertEqual(
+            Text.from_markup(view.solution).plain, "R U R' U R U2 R'",
+        )
+        self.assertIn('alg.cubing.net', view.solution_page)
+
+
+class TestSummary(unittest.TestCase):
+    """What a session was worth."""
+
+    def test_cases(self) -> None:
+        """A case has its own times, and its card as it is at the end."""
+        first, second = find_case('oll', '27'), find_case('oll', '21')
+        card = make_card(State.Review, timedelta(days=4))
+        view = summary_view(
+            'CFOP/OLL',
+            [(first, 2 * SECOND), (first, 4 * SECOND), (second, 9 * SECOND)],
+            {'27': card}, 1,
+        )
+        self.assertEqual(
+            (view.attempts, view.time, view.mean, view.best, view.worst),
+            (3, 15 * SECOND, 5 * SECOND, 2 * SECOND, 9 * SECOND),
+        )
+        self.assertEqual(
+            [
+                (case.name, case.attempts, case.mean, case.best)
+                for case in view.cases
+            ],
+            [
+                ('OLL 21', 1, 9 * SECOND, 9 * SECOND),
+                ('OLL 27', 2, 3 * SECOND, 2 * SECOND),
+            ],
+        )
+        self.assertIsNone(view.cases[0].card)
+        self.assertEqual(view.cases[1].card, card_view(card))
+
+
 class TestTrainScreen(unittest.TestCase):
-    """The lines of an attempt."""
-
-    BREAKDOWN = RatingBreakdown(
-        rating=Rating.Good, time_s=2.4, executed_qtm=11, missed_qtm=0,
-        pauses=1, tps=4.5, score=0.3, tps_ref=4.0, time_soft=2.0,
-        tps_pen=-0.1, pause_pen=0.0, missed_pen=0.0, time_pen=0.4,
-        reference_qtm=11,
-    )
-
-    @staticmethod
-    def shown(screen: TrainScreen, *lines: Any) -> str:  # ruff: ignore[any-type]
-        """
-        Draw lines.
-
-        Returns:
-            What is read.
-
-        """
-        assert isinstance(screen.console, RichConsole)  # ruff: ignore[assert]
-        with screen.console.capture() as capture:
-            for line, args, options in lines:
-                line(*args, **options)
-
-        return capture.get().replace('&\n', '& ')
-
-    def test_breakdown(self) -> None:
-        """It is only detailed when asked for."""
-        for explained in (False, True):
-            with self.subTest(explained=explained):
-                screen = make_screen(show_breakdown=explained)
-                output = self.shown(screen, (screen.fsrs_result_line, (
-                    find_case('oll', '27'), Rating.Good, None,
-                    FSRSScheduler().update_card(None, Rating.Good),
-                    self.BREAKDOWN,
-                ), {}))
-                self.assertIn('Good', output)
-                for label in ('TPS', 'Pauses', 'Missed'):
-                    self.assertIs(label in output, explained)
+    """What the screen of a training decides to show."""
 
     def test_ratings_in_the_help(self) -> None:
         """They are named when they do something."""
@@ -209,39 +312,41 @@ class TestTrainScreen(unittest.TestCase):
                 screen.card = card
                 screen.case_data = {'solution': "R U R'", 'attempt': 3}
                 screen.scramble = parse_moves("R U' R'")
-                output = self.shown(
-                    screen, (screen.start_line, (VCube(),), {}),
-                )
-                self.assertIs('Solution #' in output, given)
-                self.assertIn('OLL 27', output)
+                with patch.object(Scrambler, 'start_line') as start:
+                    screen.start_line(VCube())
+                self.assertEqual(bool(start.call_args.args[1].solution), given)
 
-    def test_session(self) -> None:
-        """What restricts the pool is said once."""
+    def test_focus(self) -> None:
+        """It is told when it changes only."""
         screen = make_screen()
-        asked = {
-            'filter': ['Dot'], 'state': ['review', 'new'], 'cases': [],
-            'oldest': 0, 'slowest': 0, 'random': 0, 'free_play': False,
+        data = {
+            'case': {'code': '27', 'solution': '', 'attempt': 1},
+            'card': None, 'index': 1, 'scramble': 'R', 'oriented': 'R',
+            'facelets': VCube().state, 'cube_size': 3,
         }
-        output = self.shown(screen, (screen.trainer_line, (
-            asked, {'cases': 3, 'matching': 3, 'total': 57},
-        ), {'scheduled': True}))
-        for text in ('3 ', 'CFOP/OLL', 'dot filter', 'review & new state'):
-            self.assertIn(text, output)
+        told = []
+        for name in ('Review', 'Review', 'Learning'):
+            screen.read_case(data, [])
+            with patch.object(Scrambler, 'start_line') as start:
+                screen.scramble_line({
+                    **data, 'focus': {'name': name, 'detail': '6 due'},
+                })
+            told.append(start.call_args.args[1].focus)
+        self.assertEqual(told, ['Review · 6 due', '', 'Learning · 6 due'])
 
-    def test_states(self) -> None:
-        """A card says when it is due."""
-        screen = make_screen()
-        cards = make_trainings().cases
-        for code, text in (
-                (LEARNING, 'Learning (1/'), (RELEARNING, 'Relearning (1/'),
-                (REVIEW, 'overdue'), (STABLE, 'Stable'),
-                (CARDLESS, 'New case'),
-        ):
-            with self.subTest(text):
-                card: Card | None = cards[code].fsrs_card
-                self.assertIn(text, self.shown(screen, (
-                    screen.fsrs_case_line, (find_case('oll', code), card), {},
-                )))
+    def test_picture(self) -> None:
+        """The cube is held as asked, and shows its step."""
+        for held, name in (('DF', 'DF'), ('auto', CUBE_ORIENTATION)):
+            with self.subTest(held):
+                screen = make_screen(orientation=held)
+                screen.scramble = parse_moves("R U R' U'")
+                cube = VCube()
+                cube.rotate(screen.scramble)
+                picture = screen.picture(cube)
+                self.assertEqual(picture.mode, 'oll')
+                self.assertEqual(
+                    picture.state.state, cube.oriented_copy(name).state,
+                )
 
 
 if __name__ == '__main__':

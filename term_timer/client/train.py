@@ -21,7 +21,6 @@ from cubing_algs.vcube import VCube
 from fsrs import Card
 from fsrs import Rating
 from fsrs import State
-from rich.markup import escape
 
 from term_timer.bluetooth.replay import ReplayPayload
 from term_timer.client.connection import DaemonGoneError
@@ -30,19 +29,39 @@ from term_timer.client.footer import Footer
 from term_timer.client.request import complete_options
 from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import SolveClient
+from term_timer.config import CUBE_ORIENTATION
 from term_timer.constants import DNF
+from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.engine.training import METHOD
 from term_timer.engine.training import STEP_CONFIGS
 from term_timer.engine.training import step_is_completed
-from term_timer.formatter import format_time
 from term_timer.fsrs.rating import RatingBreakdown
 from term_timer.in_out import trainings_from_data
 from term_timer.interface.cube import Orienter
+from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.screens.result import Figures
+from term_timer.interface.screens.result import Result
+from term_timer.interface.screens.result import read_result
+from term_timer.interface.screens.scramble import Picture
+from term_timer.interface.screens.training import CaseView
+from term_timer.interface.screens.training import Rated
+from term_timer.interface.screens.training import Trained
+from term_timer.interface.screens.training import draw_session
+from term_timer.interface.screens.training import draw_summary
+from term_timer.interface.screens.training import draw_trained
+from term_timer.interface.screens.training import plain_session
+from term_timer.interface.screens.training import plain_summary
+from term_timer.interface.screens.training import plain_trained
+from term_timer.interface.screens.training import rated_message
 from term_timer.interface.sounds import SOUND_PLAYER
-from term_timer.interface.stats import TrainerStatisticsReporter
-from term_timer.interface.training import TrainingReporter
+from term_timer.interface.training import card_view
+from term_timer.interface.training import case_view
+from term_timer.interface.training import executed_moves
+from term_timer.interface.training import execution
 from term_timer.interface.training import find_case
+from term_timer.interface.training import session_view
 from term_timer.interface.training import speed_trend
+from term_timer.interface.training import summary_view
 from term_timer.protocol.frames import TRAIN_TOPIC
 from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
@@ -106,7 +125,7 @@ class ReplayedCube(Orienter, CubeSource):
         return step_is_completed(self.step, facelets, self.orientation_faces)
 
 
-class TrainScreen(TrainingReporter, SolveScreen):
+class TrainScreen(SolveScreen):
     """What a solver sees and hears of a training."""
 
     noun = 'Training'
@@ -141,6 +160,12 @@ class TrainScreen(TrainingReporter, SolveScreen):
         # What the attempt deserves, as told by the daemon
         self.rating: dict[str, Any] = {}
         self.failed = False
+        # Times of the case before the attempt, in milliseconds
+        self.timings: list[int] = []
+        # Moves of the attempt, step by step
+        self.moves: list[tuple[str, str]] = []
+        # The focus to tell with the next case
+        self.news = ''
 
     @property
     def trained(self) -> Case:
@@ -157,6 +182,28 @@ class TrainScreen(TrainingReporter, SolveScreen):
 
         return self.case
 
+    @property
+    def attempt(self) -> str:
+        """What the attempt under way is called: by its case."""
+        if self.case is None:
+            return super().attempt
+
+        return f'{ self.case.name } #{ self.counter }'
+
+    def read_case(self, data: dict[str, Any], timings: list[int]) -> None:
+        """
+        Learn which case is trained.
+
+        Args:
+            data: The scramble and its case, as told by the daemon.
+            timings: The times of the case before the attempt.
+
+        """
+        self.case_data = data['case']
+        self.timings = timings
+        self.case = find_case(self.step, self.case_data['code'])
+        self.card = Card.from_dict(data['card']) if data['card'] else None
+
     def scramble_line(self, data: dict[str, Any]) -> None:
         """
         Show a case and its scramble.
@@ -165,29 +212,38 @@ class TrainScreen(TrainingReporter, SolveScreen):
             data: The scramble and its case, as told by the daemon.
 
         """
-        self.counter = data['index']
         focus = data.get('focus')
+        self.news = ''
         if focus and focus['name'] != self.focus:
             self.focus = focus['name']
-            self.fsrs_focus_line(focus)
-        if self.rated:
-            self.fsrs_case_line(self.trained, self.card)
+            self.news = f'{ focus["name"] } · { focus["detail"] }'
 
         super().scramble_line(data)
 
-    def read_case(self, data: dict[str, Any]) -> None:
+    def picture(self, cube: VCube) -> Picture:
         """
-        Learn which case is trained.
+        Choose how to show the cube: what matters of the step only.
 
         Args:
-            data: The scramble and its case, as told by the daemon.
+            cube: The cube once scrambled.
+
+        Returns:
+            What to draw of it.
 
         """
-        self.case_data = data['case']
-        self.case = find_case(self.step, self.case_data['code'])
-        self.card = Card.from_dict(data['card']) if data['card'] else None
+        orientation = self.orientation_faces
+        # What matters of the case is found by the moves leading to it
+        cube = VCube(
+            cube.state, size=cube.size, check=False,
+            history=str(self.scramble).split(),
+        ).oriented_copy(
+            CUBE_ORIENTATION if orientation == 'auto' else orientation,
+            full=True,
+        )
 
-    def start_line(self, cube: VCube) -> None:
+        return Picture(cube, None, '', self.definition.printer_mode)
+
+    def start_line(self, cube: VCube, case: CaseView | None = None) -> None:
         """
         Show the case to train.
 
@@ -196,27 +252,23 @@ class TrainScreen(TrainingReporter, SolveScreen):
 
         Args:
             cube: The cube once scrambled.
+            case: The case as it stands, read here when it is not given.
 
         """
-        # What matters of the case is found by the moves leading to it
-        cube = VCube(
-            cube.state, size=cube.size, check=False,
-            history=str(self.scramble).split(),
-        )
-
         learning = self.card is not None and self.card.state in {
             State.Learning, State.Relearning,
         }
-
-        self.training_line(
-            cube,
-            self.trained,
-            parse_moves(
-                self.case_data['solution'] if self.show_solution or learning
-                else '',
-            ),
-            self.case_data['attempt'],
+        case = case or case_view(
+            self.trained, self.case_data, self.timings,
+            str(self.cube_orientation_moves),
+            parse_moves(self.case_data['solution'])
+            if self.show_solution or learning else None,
+        )._replace(
+            card=card_view(self.card) if self.rated else None,
+            focus=self.news,
         )
+
+        super().start_line(cube, case)
 
     def result_line(
             self,
@@ -234,69 +286,81 @@ class TrainScreen(TrainingReporter, SolveScreen):
 
         """
         self.failed = solve.flag == DNF
-        duration = (
-            f'[duration]Duration #{ self.counter }:[/duration] '
-            f'[time]{ format_time(solve.time) }[/time] '
-        )
+        self.moves = []
+        view = Trained(Result(self.attempt, solve.time, solve.flag))
 
         if self.failed:
             SOUND_PLAYER.solve_failed()
-            self.console.print(f'{ duration }[dnf]DNF[/dnf]')
         else:
             SOUND_PLAYER.solve_step()
-            self.show_analysis(solve)
-            self.console.print(
-                duration + (
-                    '' if stats['delta'] is None else self.series_line(
-                        stats['delta'],
-                        [
-                            (row['kind'], row['size'], row['value'])
-                            for row in stats['series']
-                        ],
-                        suffix=speed_trend(
-                            stats['trend'], stats['peak_ratio'],
-                        ),
-                    )
-                ),
+            figures = self.show_analysis(solve)
+            view = Trained(
+                read_result(
+                    self.attempt, solve, stats, records, figures,
+                )._replace(projections=()),
+                trend=speed_trend(stats['trend'], stats['peak_ratio']),
+                moves=self.moves,
             )
-            for record in records:
-                self.print_record(
-                    record['kind'], record['value'], record['previous'],
-                )
-
         if self.rating:
-            self.preview_line()
+            breakdown = self.rating['breakdown'] if self.show_breakdown else {}
+            view = view._replace(rated=self.rate(
+                self.rating['name'], self.rating['card'],
+            )._replace(
+                applied=self.rating['applied'],
+                breakdown=RatingBreakdown(**{
+                    **breakdown, 'rating': Rating[breakdown['rating']],
+                }) if breakdown else None,
+            ))
+        if self.asked:
+            view = view._replace(question=(
+                'The attempt is rated by hand:' if solve.advanced
+                else 'Without a cube the attempt is rated by hand:'
+            ))
 
-    def analysis_line(self, solve: Solve) -> None:
+        SCREEN.present(
+            partial(draw_trained, view), partial(plain_trained, view),
+        )
+
+    @property
+    def asked(self) -> bool:
+        """Tell whether the solver has to rate the attempt."""
+        return (
+            self.rated and not self.failed
+            and not self.rating.get('applied', False)
+        )
+
+    def analysis_line(self, solve: Solve) -> Figures | None:
         """
-        Show how the case was executed, when its moves are known.
+        Read how the case was executed, when its moves are known.
 
         Args:
             solve: The attempt.
 
+        Returns:
+            Its figures, its moves being noted for the result.
+
         """
         if not solve.method_applied:
-            return
+            return None
 
-        label = f'Executed #{ self.counter }:'
-        self.console.print(
-            f'[analysis]{ label }[/analysis]', self.solve_stats_line(solve),
-        )
-        for line in self.solve_algo_lines(solve, len(label) + 1):
-            self.console.print(line)
+        self.moves = executed_moves(solve)
 
-    def preview_line(self) -> None:
-        """Show the rating the attempt deserves, and the card it makes."""
-        breakdown = self.rating['breakdown']
+        return Figures(execution(solve), '', '')
 
-        self.fsrs_result_line(
-            self.trained,
-            Rating[self.rating['name']],
-            self.card,
-            Card.from_dict(self.rating['card']),
-            breakdown and RatingBreakdown(**{
-                **breakdown, 'rating': Rating[breakdown['rating']],
-            }),
+    def rate(self, name: str, card: Any) -> Rated:  # ruff: ignore[any-type]
+        """
+        Compare the card of the case to the one a rating makes.
+
+        Args:
+            name: The rating.
+            card: The new card, as told by the daemon.
+
+        Returns:
+            What to show of them.
+
+        """
+        return Rated(
+            name, card_view(self.card), card_view(Card.from_dict(card)),
         )
 
     def settle_line(self, verdicts: list[str]) -> None:
@@ -314,7 +378,7 @@ class TrainScreen(TrainingReporter, SolveScreen):
             self.commands_line(title, lead, ['rate', *tokens])
 
 
-class TrainClient(SolveClient):
+class TrainClient(SolveClient):  # ruff: ignore[too-many-public-methods]
     """A training session, seen from a terminal."""
 
     kind = Kind.TRAIN
@@ -350,7 +414,11 @@ class TrainClient(SolveClient):
         # The rating the attempt was given here
         self.given = 0
         # Times of the cases trained, in nanoseconds
-        self.trained: list[tuple[str, Case, int]] = []
+        self.trained: list[tuple[Case, int]] = []
+        # Cases whose card was reviewed
+        self.reviewed: set[str] = set()
+        # Times of every case of the step, in milliseconds
+        self.timings: dict[str, list[int]] = {}
 
         self.handlers[TRAIN_TOPIC] = self.on_train
 
@@ -394,16 +462,57 @@ class TrainClient(SolveClient):
 
         """
         self.read_info()
-        self.screen.trainer_line(
-            self.request, self.info['pool'],
+        view = session_view(
+            self.request['step'], self.request, self.info['pool'],
             scheduled=(
                 self.screen.rated
                 and not self.request['cases']
                 and not self.request['random']
             ),
         )
+        self.screen.write_lines(
+            partial(draw_session, view), partial(plain_session, view),
+        )
 
         return True
+
+    async def arrive(self) -> None:
+        """Learn the times of the cases, then join the session."""
+        await self.learn()
+        await super().arrive()
+
+    async def learn(self) -> None:
+        """Read the times of every case, for those before the attempts."""
+        self.timings = {
+            code: case.timings
+            for code, case in (await self.read_cases()).items()
+        }
+
+    async def recall(self, case: dict[str, Any]) -> list[int]:
+        """
+        Find the times of a case before an attempt.
+
+        The rank of the attempt tells how many there are: those after them
+        are of an attempt taken back, or of this very one, saved already.
+
+        Args:
+            case: The case, as told by the daemon.
+
+        Returns:
+            The times in milliseconds, none when some are missing.
+
+        """
+        code, count = case['code'], case['attempt'] - 1
+        if (
+                len(self.timings.get(code, [])) < count
+                and not self.options.free_play
+        ):
+            # The case is trained elsewhere at the same time
+            await self.learn()
+
+        timings = self.timings.get(code, [])
+
+        return timings[:count] if len(timings) >= count else []
 
     def build_solve(  # ruff: ignore[unused-self]
             self, data: dict[str, Any], rank: int,
@@ -457,7 +566,10 @@ class TrainClient(SolveClient):
         """
         if solve.flag != DNF:
             case = self.screen.trained
-            self.trained.append((case.code, case, solve.time))
+            self.trained.append((case, solve.time))
+            self.timings[case.code] = [
+                *self.screen.timings, solve.time // MS_TO_NS_FACTOR,
+            ]
 
     def rate(self, char: str) -> dict[str, int]:
         """
@@ -487,7 +599,7 @@ class TrainClient(SolveClient):
 
         """
         await super().on_scramble(data)
-        self.screen.read_case(data)
+        self.screen.read_case(data, await self.recall(data['case']))
         if isinstance(self.cube, ReplayedCube):
             self.cube.show(data)
 
@@ -538,22 +650,25 @@ class TrainClient(SolveClient):
             return
 
         await self.screen.wipe()
+        if data['rating']:
+            self.reviewed.add(data['case'])
         if self.given and data['card']:
-            self.screen.fsrs_result_line(
-                self.screen.trained, Rating[data['rating']],
-                self.screen.card, Card.from_dict(data['card']),
+            self.screen.verdict_line(
+                rated_message(self.screen.rate(data['rating'], data['card'])),
+                'good',
             )
-        elif self.leaving:
-            self.screen.verdict_line('saved', 'good')
+        elif self.screen.failed:
+            self.screen.verdict_line('saved as DNF', 'bad')
+        else:
+            self.screen.verdict_line(
+                'saved, not rated' if self.screen.asked else 'saved', 'good',
+            )
         SOUND_PLAYER.save_confirmed()
 
     @property
     def retried_message(self) -> str:
         """What is said of an attempt made again."""
-        return (
-            'discarded, retrying case '
-            + escape(self.screen.trained.pretty_name)
-        )
+        return 'discarded, the same case comes back'
 
     @property
     def discarded_message(self) -> str:
@@ -562,8 +677,10 @@ class TrainClient(SolveClient):
 
     def exhausted(self) -> None:
         """Say that no case is left in the states asked for."""
-        self.screen.state_pool_drained_line(
-            [name.lower() for name in self.request['state']],
+        states = ' & '.join(name.lower() for name in self.request['state'])
+        self.screen.say(
+            f'No case left in state "{ states }"'
+            f' for { self.screen.definition.label }.', 'caution',
         )
 
     # Once it is over
@@ -576,16 +693,24 @@ class TrainClient(SolveClient):
         ):
             return
 
-        TrainerStatisticsReporter(
-            self.trained, await self.read_cases(),
-        ).print_summary()
+        view = summary_view(
+            self.screen.definition.label, self.trained,
+            {
+                code: case.fsrs_card
+                for code, case in (await self.read_cases()).items()
+            },
+            len(self.reviewed),
+        )
+        self.screen.write_lines(
+            partial(draw_summary, view), partial(plain_summary, view),
+        )
 
     async def read_cases(self) -> 'dict[str, CaseTraining]':
         """
-        Ask for the cards as they are after the session.
+        Ask how the cases of the step stand.
 
         Returns:
-            The cases trained, none when they are out of reach.
+            The cases of its file, none when they are out of reach.
 
         """
         if not self.sid:
@@ -593,12 +718,10 @@ class TrainClient(SolveClient):
 
         try:
             found = await self.daemon.request(
-                'trainings.list',
-                step=self.request['step'],
-                cases=sorted({code for code, *_ in self.trained}),
+                'trainings.list', step=self.request['step'],
             )
         except (DaemonGoneError, ProtocolError) as error:
-            logger.warning('No card: %s', error)
+            logger.warning('No training: %s', error)
             return {}
 
         return trainings_from_data(

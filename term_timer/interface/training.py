@@ -1,56 +1,52 @@
-"""What is displayed of a training: its cases, its cards, its attempts."""
+"""What is read of a training, for its screens to draw it."""
 import math
 from datetime import UTC
 from datetime import datetime
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Final
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_case
 from cubing_algs.cases import get_collection
 from cubing_algs.cases.case import Case
 from cubing_algs.transform.auf import remove_auf_moves
-from cubing_algs.vcube import VCube
-from fsrs import Rating
+from fsrs import State
 
 from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.engine.training import METHOD
 from term_timer.engine.training import STEP_CONFIGS
-from term_timer.engine.training import StepDef
+from term_timer.formatter import fluency_tone
 from term_timer.formatter import format_alg_aufs
 from term_timer.formatter import format_alg_cubing_url
 from term_timer.formatter import format_alg_moves
 from term_timer.formatter import format_alg_triggers
-from term_timer.formatter import format_fluency
 from term_timer.formatter import format_step_moves
 from term_timer.formatter import format_term_timer_case_url
 from term_timer.formatter import fsrs_state_label
-from term_timer.fsrs.rating import BAND_AGAIN
-from term_timer.fsrs.rating import BAND_EASY
-from term_timer.fsrs.rating import BAND_GOOD
-from term_timer.fsrs.rating import HIGH_STABILITY_FLOOR_DAYS
-from term_timer.fsrs.rating import MISSED_WEIGHT
-from term_timer.fsrs.rating import PAUSE_TOLERANCE
-from term_timer.fsrs.rating import PAUSE_WEIGHT
-from term_timer.fsrs.rating import TIME_SCALE
-from term_timer.fsrs.rating import TPS_SCALE
-from term_timer.fsrs.rating import RatingBreakdown
+from term_timer.formatter import plural
 from term_timer.fsrs.scheduler import LEARNING_STEPS
 from term_timer.fsrs.scheduler import RELEARNING_STEPS
 from term_timer.fsrs.storage import Trainings
+from term_timer.interface.screens.cases import TRENDS
 from term_timer.interface.screens.cases import CaseRow
 from term_timer.interface.screens.cases import CasesReport
 from term_timer.interface.screens.cases import StateRow
+from term_timer.interface.screens.training import CardView
+from term_timer.interface.screens.training import CaseSummary
+from term_timer.interface.screens.training import CaseView
+from term_timer.interface.screens.training import Session
+from term_timer.interface.screens.training import Summary
 from term_timer.methods.annotations import StepSummary
-from term_timer.printer import print_cube_trainer
 from term_timer.solve import Solve
 from term_timer.stats import Statistics
 from term_timer.triggers import DEFAULT_TRIGGERS
 
 if TYPE_CHECKING:
-    from cubing_algs.annotations import CubeOrientation
     from fsrs import Card
-    from rich.console import Console as RichConsole
+
+# Seconds
+MINUTE: Final = 60
 
 
 def find_case(step: str, code: str) -> Case:
@@ -75,9 +71,9 @@ def find_case(step: str, code: str) -> Case:
     )
 
 
-def speed_trend(trend: str, peak_ratio: float | None) -> str:
+def speed_trend(trend: str, peak_ratio: float | None) -> tuple[str, str]:
     """
-    Format the speed trend of a case against its peak performance.
+    Tell how the speed of a case goes, against its best level.
 
     Compares the current Ao5 to the best Ao12 ever achieved: at or
     near the peak the case is progressing or holding its best level,
@@ -90,18 +86,18 @@ def speed_trend(trend: str, peak_ratio: float | None) -> str:
         peak_ratio: Ratio of the current Ao5 over the best Ao12.
 
     Returns:
-        Rich-formatted trend marker, or empty string without a trend.
+        The sign, how much is lost on the best level, and the name of the
+        colour; an empty text without a trend.
 
     """
-    if trend == 'up':
-        return '[trend-up]↗[/trend-up]'
-    if trend == 'down':
-        ratio = peak_ratio or 1.0
-        return f'[trend-down]↘ +{ (ratio - 1) * 100:.0f}%[/trend-down]'
-    if trend == 'flat':
-        return '[trend-flat]→[/trend-flat]'
+    if not trend:
+        return '', 'text'
 
-    return ''
+    sign = TRENDS[trend]
+    if trend == 'down':
+        sign += f' +{ ((peak_ratio or 1.0) - 1) * 100:.0f}%'
+
+    return sign, f'trend-{ trend }'
 
 
 def timing(average: int) -> int | None:
@@ -177,684 +173,337 @@ def cases_report(
     return CasesReport(definition.label, rows, states)
 
 
-class TrainingReporter:
+# What is told of a session, of a card and of an attempt
+
+
+def restrict(pool: dict[str, int], count: int) -> str:
     """
-    Mixin displaying a case to train, then what was made of it.
+    Tell how many cases are trained, out of how many.
 
-    What is displayed is chosen by the attributes, set by the class using
-    the mixin.
+    Args:
+        pool: How many cases there are.
+        count: How many matched the restrictions.
+
+    Returns:
+        The words.
+
     """
+    words = [plural(pool['cases'], 'case')]
+    if count != pool['cases']:
+        words.append(f'{ count } matching')
+    if pool['total'] != pool['cases']:
+        words.append(f'{ pool["total"] } in all')
 
-    # Step trained
-    definition: StepDef = STEP_CONFIGS['oll']
-    show_cube: bool
-    show_breakdown: bool = False
+    return ', '.join(words)
 
-    if TYPE_CHECKING:
-        # Attributes from Console mixin
-        console: RichConsole
 
-        # Attributes from Orienter mixin
-        orientation_faces: CubeOrientation
+def session_view(
+        step: str, asked: dict[str, Any], pool: dict[str, int], *,
+        scheduled: bool,
+) -> Session:
+    """
+    Tell what a session trains, and what restricts it.
 
-        # Attributes from Scrambler mixin
-        counter: int
-        scramble_oriented: Algorithm
+    Args:
+        step: The step trained.
+        asked: The options of the session, as the daemon takes them.
+        pool: How many cases it goes through.
+        scheduled: Whether FSRS chooses the cases.
 
-        # Properties from Orienter mixin
-        @property
-        def cube_orientation_moves(self) -> Algorithm:
-            """The cube orientation moves from the Orienter mixin."""
-            ...
+    Returns:
+        What to show of it.
 
-        def commands_line(
-                self, title: str, lead: str, tokens: list[str],
-        ) -> None:
-            """Display a prompt, from the CommandPrompt mixin."""
-            ...
-
-    @staticmethod
-    def trainer_suffix(
-            filters: list[str], states: list[str], pool: dict[str, int],
-    ) -> str:
-        """
-        Build the pool recap of the training summary.
-
-        Args:
-            filters: Families and groups the cases are taken in.
-            states: States of the cards they are taken in.
-            pool: How many cases there are.
-
-        Returns:
-            The restrictions applied to the pool and the case counts
-
-        """
-        restrictions: list[str] = []
-
-        if filters:
-            filter_label = ' & '.join(filters)
-            filter_plural = 's' if len(filters) > 1 else ''
-            restrictions.append(f'{ filter_label } filter{ filter_plural }')
-
-        if states:
-            state_label = ' & '.join(states)
-            restrictions.append(f'{ state_label } state')
-
-        if not restrictions:
-            return f' ({ pool["total"] } total)'
-
-        return (
-            f' ({ ", ".join(restrictions) },'
-            f' { pool["matching"] } matching,'
-            f' { pool["total"] } total)'
+    """
+    definition = STEP_CONFIGS[step]
+    free_play = asked['free_play']
+    if definition.training_case is not None:
+        return Session(
+            definition.label,
+            [('Selection', 'a new scramble each time')], free_play,
         )
 
-    def state_pool_drained_line(self, states: list[str]) -> None:
-        """
-        Display that every case left the states the session wanted.
+    if asked['cases']:
+        selection = 'cases asked for'
+    elif asked['oldest'] > 0:
+        selection = 'least practiced'
+    elif asked['slowest'] > 0:
+        selection = 'slowest'
+    elif asked['random'] == -1:
+        selection = 'random order'
+    elif asked['random'] > 0:
+        selection = 'drawn at random'
+    elif scheduled:
+        selection = 'spaced repetition'
+    else:
+        selection = 'all of them'
 
-        Args:
-            states: The states.
+    facts = [('Pool', ''), ('Selection', selection)]
+    restricted = False
+    for label, name in (('Filter', 'filter'), ('State', 'state')):
+        if asked[name]:
+            restricted = True
+            facts.append(
+                (label, ' & '.join(word.lower() for word in asked[name])),
+            )
+    facts[0] = ('Pool', restrict(
+        pool, pool['matching'] if restricted else pool['cases'],
+    ))
 
-        """
-        states_label = ' & '.join(states)
-        self.console.print(
-            f'No case left in state "{ states_label }"'
-            f' for { self.definition.label }',
-            style='warning',
+    return Session(definition.label, facts, free_play)
+
+
+def due_in(due: datetime, now: datetime) -> tuple[str, str]:
+    """
+    Tell when a card comes back.
+
+    Args:
+        due: Its date.
+        now: The current one.
+
+    Returns:
+        How long it is, in days, or else in hours or in minutes, and the
+        name of its colour.
+
+    """
+    days = (due.astimezone().date() - now.astimezone().date()).days
+    if days > 0:
+        return f'in { plural(days, "day") }', 'text'
+    if days < 0:
+        return f'overdue { plural(-days, "day") }', 'bad'
+
+    seconds = (due - now).total_seconds()
+    if abs(seconds) < MINUTE:
+        return 'due now', 'caution'
+
+    hours, minutes = divmod(math.ceil(abs(seconds) / MINUTE), 60)
+    span = plural(hours, 'hour') if hours else plural(minutes, 'minute')
+
+    return (
+        (f'in { span }', 'text') if seconds > 0
+        else (f'overdue { span }', 'caution')
+    )
+
+
+def card_view(card: 'Card | None') -> CardView:
+    """
+    Read a card.
+
+    Args:
+        card: The card, None for a case never rated.
+
+    Returns:
+        What to show of it.
+
+    """
+    if card is None:
+        return CardView()
+
+    steps = (
+        RELEARNING_STEPS if card.state == State.Relearning else LEARNING_STEPS
+    )
+    due, urgency = due_in(card.due, datetime.now(UTC))
+
+    return CardView(
+        fsrs_state_label(card)[0],
+        '' if card.step is None else f'{ card.step + 1 }/{ len(steps) }',
+        due, urgency, card.stability, card.difficulty,
+    )
+
+
+def solution_tags(solution: Algorithm) -> str:
+    """
+    Colour the solution of a case.
+
+    Args:
+        solution: The solution.
+
+    Returns:
+        Its moves, with the tags of the theme.
+
+    """
+    return format_alg_triggers(
+        format_alg_moves(
+            format_alg_aufs(str(solution), pre_auf=True, post_auf=True),
+        ),
+        DEFAULT_TRIGGERS,
+    )
+
+
+def case_view(
+        case: Case,
+        data: dict[str, Any],
+        timings: list[int],
+        rotation: str = '',
+        solution: Algorithm | None = None,
+) -> CaseView:
+    """
+    Tell how a case stands before an attempt.
+
+    Args:
+        case: The case.
+        data: What the daemon says of it.
+        timings: Its times before the attempt, in milliseconds.
+        rotation: How to hold the cube first.
+        solution: Its solution, None or empty to keep it back.
+
+    Returns:
+        What to show of it, its card being left out.
+
+    """
+    stats = Statistics(timings)
+    view = CaseView(
+        case.name, case.aliases[0] if case.aliases else '',
+        format_term_timer_case_url(case),
+        attempt=data['attempt'],
+        best=timing(stats.best) if timings else None,
+        ao5=timing(stats.ao5), ao12=timing(stats.ao12),
+        trend=speed_trend(stats.speed_trend, stats.peak_ratio),
+        rotation=rotation,
+    )
+    if not solution:
+        return view
+
+    return view._replace(
+        solution=solution_tags(solution),
+        solution_page=format_alg_cubing_url(
+            f'Solution for { case.name }'.replace(' ', '%20'),
+            rotation, str(solution),
+        ) + '&type=alg',
+    )
+
+
+def execution(solve: Solve) -> list[tuple[str, str]]:
+    """
+    Sum up how a case was turned.
+
+    Args:
+        solve: The attempt, made on a cube.
+
+    Returns:
+        Each figure and the name of its colour.
+
+    """
+    parts = [
+        (f'{ solve.reconstruction.metrics.htm } HTM', 'htm'),
+        (f'{ solve.tps:.2f} TPS', 'tps'),
+    ]
+    if solve.fluency > 0:
+        parts.append(
+            (f'{ solve.fluency }% fluency', fluency_tone(solve.fluency)),
         )
-
-    def trainer_line(
-            self, asked: dict[str, Any], pool: dict[str, int],
-            *, scheduled: bool,
-    ) -> None:
-        """
-        Display training summary.
-
-        Args:
-            asked: The options of the session, as the daemon takes them.
-            pool: How many cases it goes through.
-            scheduled: Whether FSRS chooses the cases.
-
-        """
-        if self.definition.training_case is not None:
-            self.console.print(
-                f'Training on { self.definition.label }',
-                style='trainer',
-            )
-            return
-
-        n = pool['cases']
-        plural = 's' if n > 1 else ''
-        label = self.definition.label
-        filters = [name.lower() for name in asked['filter']]
-        states = [name.lower() for name in asked['state']]
-        restricted = bool(filters or states)
-        suffix = self.trainer_suffix(filters, states, pool)
-
-        if asked['cases']:
-            msg = (
-                f'Training on { n } selected case{ plural } on { label }'
-                f'{ suffix if states else "" }'
-            )
-        elif asked['oldest'] > 0:
-            msg = (
-                f'Training on the { n } least practiced'
-                f' case{ plural } on { label }{ suffix }'
-            )
-        elif asked['slowest'] > 0:
-            msg = (
-                f'Training on the { n } slowest'
-                f' case{ plural } on { label }{ suffix }'
-            )
-        elif asked['random'] == -1:
-            msg = (
-                f'Training on all { n } case{ plural } on { label }'
-                f' in random order{ suffix if restricted else "" }'
-            )
-        elif asked['random'] > 0:
-            msg = (
-                f'Training on { n } randomly selected'
-                f' case{ plural } on { label }{ suffix }'
-            )
-        elif scheduled:
-            msg = (
-                f'Training on all { n } case{ plural } on { label }'
-                f' with spaced repetition{ suffix if restricted else "" }'
-            )
-        else:
-            msg = (
-                f'Training on all { n } case{ plural } on { label }'
-                f'{ suffix if restricted else "" }'
-            )
-
-        if asked['free_play']:
-            msg += ' (free play)'
-
-        self.console.print(msg, style='trainer')
-
-    def fsrs_focus_line(self, focus: dict[str, str]) -> None:
-        """
-        Display what the session is about.
-
-        Args:
-            focus: Its name, and its detail.
-
-        """
-        mc = 10 + len(str(self.counter))
-
-        self.console.print(
-            f'[fsrs-focus]{ "🎯Training".ljust(mc - 1) }:[/fsrs-focus] '
-            f'[context]{ focus["name"] } - { focus["detail"] }[/context]',
+    if solve.all_missed_moves:
+        parts.append(
+            (f'{ solve.all_missed_moves } missed QTM', 'exec-overhead'),
         )
+    if solve.execution_pauses:
+        parts.append((plural(solve.execution_pauses, 'pause'), 'caution'))
+    if solve.rotations:
+        parts.append((plural(solve.rotations, 'rotation'), 'caution'))
 
-    def fsrs_case_line(  # ruff: ignore[too-many-locals]
-            self, selected_case: Case, card: 'Card | None',
-    ) -> None:
-        """Display FSRS card state, metrics, due date and delta."""
-        mc = 10 + len(str(self.counter))
-        name = selected_case.name.center(mc)
+    return parts
 
-        if card is None:
-            self.console.print(
-                f'[fsrs-case]{ name }:[/fsrs-case] '
-                '[new]New case evaluation[/new]',
-            )
-            return
 
-        state_label, state_klass = fsrs_state_label(card)
+def step_moves(solve: Solve, step: StepSummary) -> str:
+    """
+    Write the moves of a step, and what they have too much.
 
-        if card.step is not None:
-            total_steps = (
-                len(RELEARNING_STEPS)
-                if card.state.name == 'Relearning'
-                else len(LEARNING_STEPS)
-            )
-            state_str = (
-                f'[{ state_klass }]{ state_label }'
-                f' ({ card.step + 1 }/{ total_steps })'
-                f'[/{ state_klass }]'
-            )
-        else:
-            state_str = (
-                f'[{ state_klass }]{ state_label }[/{ state_klass }]'
-            )
+    Args:
+        solve: The attempt.
+        step: The step, which has moves.
 
-        metrics_str = ''
-        if card.stability is not None:
-            metrics_str = (
-                f' (S:{ card.stability:.1f}d '
-                f'D:{ card.difficulty:.1f})'
-            )
+    Returns:
+        The moves with the tags of the theme, then the turns of the last
+        layer round the case and the moves over the shortest solution.
 
-        due = card.due.astimezone()
-        now = datetime.now(UTC).astimezone()
-        delta_days = (due.date() - now.date()).days
-
-        if delta_days < 0:
-            n = abs(delta_days)
-            s = 's' if n > 1 else ''
-            delta_str = f'{ n } day{ s } ago'
-            due_str = f' [warning]overdue { delta_str }[/warning]'
-
-        elif delta_days == 0:
-            delta_minutes = int((due - now).total_seconds() / 60)
-            if delta_minutes > 0:
-                h, m = divmod(
-                    math.ceil((due - now).total_seconds() / 60), 60,
-                )
-                hm = f'{ h } hours' if h > 0 else f'{ m } minutes'
-                due_str = f' in { hm }'
-            elif delta_minutes < 0:
-                h, m = divmod(
-                    math.ceil((now - due).total_seconds() / 60), 60,
-                )
-                hm = f'{ h } hours' if h > 0 else f'{ m } minutes'
-                due_str = f' [caution]overdue { hm } ago[/caution]'
-            else:
-                due_str = ' [caution]due now[/caution]'
-
-        else:
-            due_str = (
-                f' in { delta_days }'
-                f' day{ "s" if delta_days > 1 else "" }'
-            )
-
-        self.console.print(
-            f'[fsrs-case]{ name }:[/fsrs-case] '
-            f'{ state_str }{ due_str }{ metrics_str }',
+    """
+    notes = [
+        f'+{ turns } { name }'
+        for turns, name in zip(
+            step['aufs'], ('pre-AUF', 'post-AUF'), strict=True,
         )
+        if turns
+    ]
+    if step['case']:
+        optimal = get_case(
+            step['name'].split(' ')[0], step['case'],
+        ).optimal_htm
+        excess = step['moves_prettified'].transform(
+            remove_auf_moves,
+        ).metrics.htm - optimal if optimal else 0
+        if excess > 0:
+            notes.append(f'+{ excess } oHTM')
 
-    @staticmethod
-    def format_score_bands(score: float, rating_klass: str) -> str:
-        """
-        Format the score positioned within a colored band scale.
+    moves = format_step_moves(solve, step, multiple=True)
+    if notes:
+        moves += f' [comment]// { " ".join(notes) }[/comment]'
 
-        Returns a Rich-formatted string like:
-            [dim]E <= 0.5 < [/dim][good]G:0.73 <= 1.0[/good]
-            [dim] < H <= 1.5 < A[/dim]
+    return moves
 
-        Returns:
-            Rich-formatted band scale string with the current score embedded.
 
-        """
-        e = f'E <= {BAND_EASY}'
-        g = f'G <= {BAND_GOOD}'
-        h = f'H <= {BAND_AGAIN}'
-        a = 'A'
-        bands = [
-            (e, 'easy'),
-            (g, 'good'),
-            (h, 'hard'),
-            (a, 'again'),
-        ]
-        if score <= BAND_EASY:
-            active = 'easy'
-        elif score <= BAND_GOOD:
-            active = 'good'
-        elif score <= BAND_AGAIN:
-            active = 'hard'
-        else:
-            active = 'again'
+def executed_moves(solve: Solve) -> list[tuple[str, str]]:
+    """
+    Tell the moves made, step by step.
 
-        parts = []
-        pre: list[str] = []
-        post: list[str] = []
-        found = False
-        for label, klass in bands:
-            if klass == active:
-                found = True
-                if label == a:
-                    active_label = f'{label}:{score:.2f}'
-                else:
-                    active_label = label.replace(' <', f':{score:.2f} <', 1)
-                parts.append(f'[{rating_klass}]{active_label}[/{rating_klass}]')
-            elif not found:
-                pre.append(label)
-            else:
-                post.append(label)
+    Args:
+        solve: The attempt.
 
-        result = ''
-        if pre:
-            result += f'[dim]{" < ".join(pre)} < [/dim]'
-        result += parts[0]
-        if post:
-            result += f'[dim] < {" < ".join(post)}[/dim]'
-        return result
+    Returns:
+        The name of each step having moves, empty for a lone one, and its
+        moves with the tags of the theme.
 
-    @staticmethod
-    def format_penalty_cell(value: float) -> str:
-        """
-        Format a score penalty contribution, dimmed when null.
+    """
+    if not solve.method_applied:
+        return []
 
-        Returns:
-            Rich-formatted signed penalty string.
+    steps = [step for step in solve.method_applied.summary if step['moves']]
 
-        """
-        if value > 0:
-            return f'[caution]+{ value:.2f}[/caution]'
-        return f'[success]+{ value:.2f}[/success]'
-
-    @staticmethod
-    def format_breakdown_lines(
-            breakdown: RatingBreakdown,
-            rating_klass: str,
-    ) -> list[str]:
-        """
-        Format the debug lines detailing a FSRS rating breakdown.
-
-        One line per criterion showing the raw value, the reference it
-        is compared against, and its exact contribution to the final
-        score, followed by the score line positioned in the bands and
-        the categorical overrides (HTM forcing, high-stability floor)
-        when they fired.
-
-        Returns:
-            List of Rich-formatted debug lines.
-
-        """
-        cell = TrainingReporter.format_penalty_cell
-        rows = [
-            (
-                'TPS',
-                f'{ breakdown.tps:.2f}',
-                f'ref { breakdown.tps_ref }, /{ TPS_SCALE }',
-                cell(breakdown.tps_pen),
-            ),
-            (
-                'Pauses',
-                str(breakdown.pauses),
-                f'free { PAUSE_TOLERANCE }, x{ PAUSE_WEIGHT }',
-                cell(breakdown.pause_pen),
-            ),
-            (
-                'Missed',
-                str(breakdown.missed_qtm),
-                f'x{ MISSED_WEIGHT }',
-                cell(breakdown.missed_pen),
-            ),
-            (
-                'Time',
-                f'{ breakdown.time_s:.2f}s',
-                f'soft { breakdown.time_soft }s, /{ TIME_SCALE }',
-                cell(breakdown.time_pen),
-            ),
-        ]
-
-        if breakdown.forced:
-            forcing_impact = '[again]Over solution -> Again[/again]'
-        else:
-            forcing_impact = '[success]Within solution[/success]'
-        rows.append(
-            (
-                'QTM',
-                str(breakdown.executed_qtm),
-                f'solution { breakdown.reference_qtm }',
-                forcing_impact,
-            ),
+    return [
+        (
+            step['name'].split(' ')[0] if len(steps) > 1 else '',
+            step_moves(solve, step),
         )
+        for step in steps
+    ]
 
-        lines = [
-            f'  [consign]{ label:<7}[/consign]'
-            f'{ value:<7}'
-            f'[dim]{ f"({ ref })":<20}[/dim]'
-            f'{ impact }'
-            for label, value, ref, impact in rows
-        ]
 
-        bands = TrainingReporter.format_score_bands(
-            breakdown.score, rating_klass,
-        )
-        score_line = (
-            f'  [consign]Score  [/consign]'
-            f'{ breakdown.score:<7.2f}'
-            f'{ bands }'
-        )
-        if breakdown.floored:
-            score_line += (
-                ' [hard]Floored Again -> Hard'
-                f' (S >= { HIGH_STABILITY_FLOOR_DAYS:.0f}d, clean)[/hard]'
-            )
-        lines.append(score_line)
+def summary_view(
+        label: str,
+        trained: list[tuple[Case, int]],
+        cards: 'dict[str, Card | None]',
+        updated: int = 0,
+) -> Summary:
+    """
+    Sum a session up.
 
-        return lines
+    Args:
+        label: Name of the step.
+        trained: The case and the time of each attempt, in nanoseconds, of
+            which there is one at least.
+        cards: The cards by code, as they are once the session is over.
+        updated: How many of them were reviewed.
 
-    @staticmethod
-    def format_card_change(
-            current_card: 'Card | None',
-            preview_card: 'Card',
-    ) -> str:
-        """
-        Format state transition and metric deltas for FSRS preview.
+    Returns:
+        What to show of it.
 
-        Returns:
-            Rich-formatted string with optional state change arrow and
-            stability/difficulty values with signed deltas.
+    """
+    stats = Statistics([time for _, time in trained])
 
-        """
-        old_label, old_klass = (
-            fsrs_state_label(current_card)
-            if current_card is not None
-            else ('New', 'new')
-        )
-        new_label, new_klass = fsrs_state_label(preview_card)
-        if old_label != new_label:
-            state_str = (
-                f' [{ old_klass }]{ old_label }[/{ old_klass }]'
-                f' -> [{ new_klass }]{ new_label }[/{ new_klass }]'
-            )
-        else:
-            state_str = ''
+    cases: dict[str, tuple[Case, list[int]]] = {}
+    for case, time in trained:
+        cases.setdefault(case.code, (case, []))[1].append(time)
 
-        new_s = preview_card.stability
-        new_d = preview_card.difficulty
-        if new_s is None or new_d is None:
-            return state_str
+    rows = []
+    for code, (case, times) in sorted(cases.items()):
+        done = Statistics(times)
+        card = cards.get(code)
+        rows.append(CaseSummary(
+            case.name, case.aliases[0] if case.aliases else '',
+            format_term_timer_case_url(case),
+            done.total, done.mean, done.best,
+            card_view(card) if card else None,
+        ))
 
-        if (
-            current_card is not None
-            and current_card.stability is not None
-            and current_card.difficulty is not None
-        ):
-            ds = new_s - current_card.stability
-            dd = new_d - current_card.difficulty
-            s_style = 'green' if ds > 0 else 'red'
-            d_style = 'red' if dd > 0 else 'green'
-            s_delta = (
-                (
-                    f' [{ s_style }]{ "+" if ds > 0 else "" }'
-                    f'{ ds:.1f}[/{ s_style }]'
-                )
-                if round(ds, 1) != 0 else ''
-            )
-            d_delta = (
-                (
-                    f' [{ d_style }]{ "+" if dd > 0 else "" }'
-                    f'{ dd:.1f}[/{ d_style }]'
-                )
-                if round(dd, 1) != 0 else ''
-            )
-        else:
-            s_delta = d_delta = ''
-
-        metrics_str = (
-            f' (S:{ new_s:.1f}d{ s_delta } D:{ new_d:.1f}{ d_delta })'
-        )
-        return state_str + metrics_str
-
-    def fsrs_result_line(
-            self,
-            selected_case: Case,
-            rating: Rating,
-            old_card: 'Card | None',
-            new_card: 'Card',
-            breakdown: RatingBreakdown | None = None,
-    ) -> None:
-        """Display FSRS card evolution after a rating is applied."""
-        due = new_card.due.astimezone()
-        now = datetime.now(UTC).astimezone()
-        delta_days = (due.date() - now.date()).days
-
-        if delta_days == 0:
-            delta_minutes = int((due - now).total_seconds() / 60)
-            if delta_minutes > 0:
-                mins = math.ceil((due - now).total_seconds() / 60)
-                due_str = f'in { mins } minutes'
-            else:
-                due_str = '[caution]due now[/caution]'
-        else:
-            due_str = f'in { delta_days } day{ "s" if delta_days > 1 else "" }'
-
-        card_change_str = self.format_card_change(old_card, new_card)
-        rating_klass = rating.name.lower()
-
-        suffix = ''
-        if self.show_breakdown and breakdown is not None:
-            suffix = '\n' + '\n'.join(
-                self.format_breakdown_lines(breakdown, rating_klass),
-            )
-
-        mc = 10 + len(str(self.counter))
-        name = selected_case.name.center(mc)
-
-        self.console.print(
-            f'[fsrs-result]{ name }:[/fsrs-result] '
-            f'[{ rating_klass }]{ rating.name }[/{ rating_klass }],'
-            f'{ card_change_str } review { due_str }{ suffix }',
-        )
-
-    def training_line(
-            self,
-            cube: VCube,
-            selected_case: Case,
-            solution: Algorithm,
-            attempt: int,
-    ) -> None:
-        """Display a case, its scramble, and the solution given if any."""
-        link = format_term_timer_case_url(selected_case)
-        name = selected_case.pretty_name
-
-        if self.show_cube:
-            print_cube_trainer(
-                cube,
-                self.orientation_faces,
-                self.definition.printer_mode,
-            )
-
-        scramble_line = f'[moves]{ self.scramble_oriented }[/moves]'
-        if self.cube_orientation_moves:
-            scramble_line = (
-                f'[rotation]{ self.cube_orientation_moves }[/rotation] '
-                + scramble_line
-            )
-
-        if solution:
-            formatted_algorithm = format_alg_triggers(
-                format_alg_moves(
-                    format_alg_aufs(
-                        str(solution),
-                        pre_auf=True,
-                        post_auf=True,
-                    ),
-                ),
-                DEFAULT_TRIGGERS,
-            )
-
-            url = format_alg_cubing_url(
-                f'Solution for { selected_case.name }'.replace(' ', '%20'),
-                str(self.cube_orientation_moves),
-                str(solution),
-            ) + '&type=alg'
-
-            self.console.print(
-                f'[solution]Solution #{ self.counter }:[/solution]',
-                '[moves-solution]'
-                f'[rotation]{ self.cube_orientation_moves }[/rotation] '
-                f'{ formatted_algorithm }[/moves-solution] '
-                f'[algcubing][link={ url }]View[/link][/algcubing]',
-            )
-
-        self.console.print(
-            f'[scramble]Training #{ self.counter }:[/scramble]',
-            scramble_line,
-            f'[comment]// [link={ link }]{ name }[/link] '
-            f'#{ attempt }[/comment]',
-        )
-
-    @staticmethod
-    def solve_stats_line(solve: Solve) -> str:
-        """
-        Format the stats summary line for training mode display.
-
-        Returns:
-            Rich-formatted string with HTM, TPS, fluency, missed moves,
-            pauses, and rotations, or empty string if no advanced data.
-
-        """
-        if not solve.advanced:
-            return ''
-
-        htm = solve.reconstruction.metrics.htm
-        metric_string = f'[htm]{ htm } HTM[/htm] '
-
-        missed_line = ''
-        if solve.all_missed_moves:
-            missed_line = (
-                '[exec-overhead]'
-                f'{ solve.all_missed_moves } missed QTM'
-                '[/exec-overhead] '
-            )
-
-        pause_line = ''
-        if solve.execution_pauses:
-            pause_line = (
-                f'[caution]{ solve.execution_pauses } Pauses[/caution]'
-            )
-
-        rotation_line = ''
-        if solve.rotations:
-            rotation_line = (
-                f' [caution]{ solve.rotations } Rotations[/caution]'
-            )
-
-        fluency_line = ''
-        if solve.fluency > 0:
-            fluency_line = f'{ format_fluency(solve.fluency) } '
-
-        return (
-            f'{ metric_string }'
-            f'[tps]{ solve.tps:.2f} TPS[/tps] '
-            f'{ fluency_line }{ missed_line }{ pause_line }{ rotation_line }'
-        )
-
-    @staticmethod
-    def solve_algo_line(solve: Solve, step: StepSummary) -> str:
-        """
-        Format the algorithm line for a single step with AUF and oHTM.
-
-        Returns:
-            Rich-formatted string with executed moves and a comment showing
-            AUF counts and oHTM overhead, or empty string if unavailable.
-
-        """
-        aufs = ''
-        if step['aufs'][0]:
-            aufs += f' +{ step["aufs"][0] } pre-AUF'
-        if step['aufs'][1]:
-            aufs += f' +{ step["aufs"][1] } post-AUF'
-
-        optimal = ''
-        if step['case']:
-            step_code = step['name'].split(' ')[0]
-            step_case = get_case(step_code, step['case'])
-            optimal_htm = step_case.optimal_htm
-            if optimal_htm:
-                delta_htm = step['moves_prettified'].transform(
-                    remove_auf_moves,
-                ).metrics.htm - optimal_htm
-                if delta_htm > 0:
-                    optimal = f' +{ delta_htm } oHTM'
-
-        comment = ''
-        if aufs or optimal:
-            comment = f' [comment]//{ aufs }{ optimal }[/comment]'
-
-        algo_str = format_step_moves(solve, step, multiple=True)
-        return f'[consign]{ algo_str }[/consign]{ comment }'
-
-    @staticmethod
-    def solve_algo_lines(solve: Solve, indent_width: int = 0) -> list[str]:
-        """
-        Format algorithm lines for all steps with moves.
-
-        For multi-step solves, each line is prefixed with the step name
-        left-aligned and padded to indent_width so moves stay aligned.
-        For single-step solves, lines have no prefix.
-
-        Returns:
-            List of Rich-formatted strings, one per step with moves.
-
-        """
-        if not solve.method_applied:
-            return []
-
-        steps = [s for s in solve.method_applied.summary if s['moves']]
-        if not steps:
-            return []
-
-        multi = len(steps) > 1
-        lines = []
-
-        for step in steps:
-            line = TrainingReporter.solve_algo_line(solve, step)
-            if not line:
-                continue
-            if multi:
-                step_name = step['name'].split(' ')[0]
-                padding = ' ' * (indent_width - len(step_name) - 1)
-                line = f'[step]{ step_name }:[/step]{ padding }{ line }'
-            else:
-                line = ' ' * indent_width + line
-            lines.append(line)
-
-        return lines
+    return Summary(
+        label, stats.total, stats.total_time, stats.mean, stats.best,
+        stats.worst, rows, updated,
+    )

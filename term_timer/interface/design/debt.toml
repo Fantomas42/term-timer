@@ -13,13 +13,7 @@ write = 4
 ["client/screen.py"]
 write = 1
 
-["client/train.py"]
-write = 4
-
 ["interface/console.py"]
-write = 1
-
-["interface/series.py"]
 write = 1
 
 ["interface/sounds.py"]
@@ -27,11 +21,8 @@ write = 9
 
 ["interface/stats.py"]
 colour = 2
-import = 2
-write = 15
-
-["interface/training.py"]
-write = 9
+import = 1
+write = 7
 
 ["manage.py"]
 write = 14

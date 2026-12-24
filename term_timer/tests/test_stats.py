@@ -4,17 +4,11 @@ import io
 import random
 import re
 import unittest
-from datetime import UTC
 from datetime import date
-from datetime import datetime
-from datetime import timedelta
 from typing import Any
 from unittest.mock import Mock
 from unittest.mock import patch
 
-from cubing_algs.cases import get_case
-from fsrs import Card
-from fsrs import State
 from rich.console import Console as RichConsole
 
 from term_timer.annotations import ListingFilters
@@ -23,12 +17,10 @@ from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.constants import TREND_MIN_TIMINGS
 from term_timer.constants import SolveFlag
-from term_timer.fsrs.storage import CaseTraining
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.stats import DailySummaryReporter
 from term_timer.interface.stats import DrillStatisticsReporter
 from term_timer.interface.stats import SolveStatisticsReporter
-from term_timer.interface.stats import TrainerStatisticsReporter
 from term_timer.solve import Solve
 from term_timer.stats import TARGET_ALWAYS
 from term_timer.stats import TARGET_NEVER
@@ -1747,104 +1739,6 @@ class TestDrillStatisticsPrintSummary(unittest.TestCase):
         ]
         self.assertEqual(labels, ['Time', 'TPS'])
         self.assertEqual(mock_plt.show.call_count, 2)
-
-
-class TestTrainerStatisticsPrintSummary(unittest.TestCase):
-    """Tests for TrainerStatistics print_summary method."""
-
-    def setUp(self) -> None:
-        """Set up a training session over two OLL cases."""
-        self.session_data = [
-            ('27', get_case('OLL', '27'), 2000),
-            ('27', get_case('OLL', '27'), 2400),
-            ('21', get_case('OLL', '21'), 3000),
-        ]
-        self.due = datetime.now(tz=UTC) + timedelta(days=4)
-        self.cases = {
-            '27': CaseTraining(
-                code='27',
-                last_date=100,
-                timings=[2000, 2400],
-                fsrs_card=Card(state=State.Review, due=self.due),
-            ),
-        }
-
-    def table_from_summary(
-            self, cases: dict[str, CaseTraining] | None,
-    ) -> Any:
-        """
-        Run print_summary and return the case table handed to the console.
-
-        Returns:
-            The Rich table of the per-case summary.
-
-        """
-        stats = TrainerStatisticsReporter(self.session_data, cases)
-
-        with patch('term_timer.interface.console.console.print') as mock_print:
-            stats.print_summary()
-
-        return mock_print.call_args_list[-1][0][0]
-
-    def test_print_summary_table_has_fsrs_columns(self) -> None:
-        """The case table always exposes the State and Due columns."""
-        table = self.table_from_summary(self.cases)
-
-        headers = [column.header for column in table.columns]
-        self.assertEqual(
-            headers, ['Case', 'Σ', 'Mean', 'Best', 'State', 'Due'],
-        )
-
-    def test_print_summary_table_shows_card_state_and_due(self) -> None:
-        """A case with a card shows its state and its next review date."""
-        table = self.table_from_summary(self.cases)
-
-        # Cases are sorted by code: '21' comes first, then '27'
-        states = list(table.columns[4].cells)
-        dues = list(table.columns[5].cells)
-        self.assertEqual(states[1], '[stable]Stable[/stable]')
-        self.assertEqual(
-            dues[1],
-            f'[muted]{ self.due.astimezone().strftime("%Y-%m-%d") }[/muted]',
-        )
-
-    def test_print_summary_table_shows_overdue_card_as_review(self) -> None:
-        """A case whose review date has passed is shown as Review."""
-        cases = {
-            '27': CaseTraining(
-                code='27',
-                last_date=100,
-                timings=[2000, 2400],
-                fsrs_card=Card(
-                    state=State.Review,
-                    due=datetime.now(tz=UTC) - timedelta(days=3),
-                ),
-            ),
-        }
-        table = self.table_from_summary(cases)
-
-        states = list(table.columns[4].cells)
-        dues = list(table.columns[5].cells)
-        self.assertEqual(states[1], '[review]Review[/review]')
-        self.assertEqual(dues[1], '[warning]Overdue[/warning]')
-
-    def test_print_summary_table_without_card(self) -> None:
-        """A case with no card yet falls back to N/A."""
-        table = self.table_from_summary(self.cases)
-
-        states = list(table.columns[4].cells)
-        dues = list(table.columns[5].cells)
-        self.assertEqual(states[0], '[muted]N/A[/muted]')
-        self.assertEqual(dues[0], '[muted]N/A[/muted]')
-
-    def test_print_summary_table_without_trainings(self) -> None:
-        """Omitting the trainings keeps the columns empty of card data."""
-        table = self.table_from_summary(None)
-
-        self.assertEqual(
-            list(table.columns[4].cells),
-            ['[muted]N/A[/muted]', '[muted]N/A[/muted]'],
-        )
 
 
 class TestDailySummaryReporter(unittest.TestCase):  # ruff: ignore[too-many-public-methods]

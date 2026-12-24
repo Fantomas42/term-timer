@@ -30,8 +30,6 @@ from term_timer.formatter import format_duration
 from term_timer.formatter import format_edge
 from term_timer.formatter import format_flag
 from term_timer.formatter import format_float
-from term_timer.formatter import format_fsrs_due
-from term_timer.formatter import format_fsrs_state
 from term_timer.formatter import format_grade
 from term_timer.formatter import format_metric
 from term_timer.formatter import format_relative_delay
@@ -425,59 +423,6 @@ class TestFormatFlag(unittest.TestCase):
         self.assertEqual(result, '[result][/result]')
 
 
-class TestFormatFsrsState(unittest.TestCase):
-    """Tests for format_fsrs_state function."""
-
-    def test_format_fsrs_state_without_card(self) -> None:
-        """Test format fsrs state of a case never trained."""
-        result = format_fsrs_state(None)
-        self.assertEqual(result, '[muted]N/A[/muted]')
-
-    def test_format_fsrs_state_learning(self) -> None:
-        """Test format fsrs state of a learning card."""
-        result = format_fsrs_state(Card())
-        self.assertEqual(result, '[learning]Learning[/learning]')
-
-    def test_format_fsrs_state_review(self) -> None:
-        """Test format fsrs state of a review card."""
-        now = datetime.now(tz=UTC)
-        card = Card(
-            state=State.Review,
-            stability=15.0,
-            difficulty=5.0,
-            due=now,
-            last_review=now,
-        )
-        result = format_fsrs_state(card)
-        self.assertEqual(result, '[review]Review[/review]')
-
-    def test_format_fsrs_state_review_overdue(self) -> None:
-        """Test format fsrs state of a review card past its due date."""
-        now = datetime.now(tz=UTC)
-        card = Card(
-            state=State.Review,
-            stability=15.0,
-            difficulty=5.0,
-            due=now - timedelta(days=3),
-            last_review=now - timedelta(days=18),
-        )
-        result = format_fsrs_state(card)
-        self.assertEqual(result, '[review]Review[/review]')
-
-    def test_format_fsrs_state_review_scheduled(self) -> None:
-        """Test format fsrs state of a review card due in the future."""
-        now = datetime.now(tz=UTC)
-        card = Card(
-            state=State.Review,
-            stability=15.0,
-            difficulty=5.0,
-            due=now + timedelta(days=12),
-            last_review=now,
-        )
-        result = format_fsrs_state(card)
-        self.assertEqual(result, '[stable]Stable[/stable]')
-
-
 class TestFsrsStateLabel(unittest.TestCase):
     """Tests for fsrs_state_label function."""
 
@@ -520,31 +465,6 @@ class TestFsrsStateLabel(unittest.TestCase):
             last_review=now,
         )
         self.assertEqual(fsrs_state_label(card), ('Stable', 'stable'))
-
-
-class TestFormatFsrsDue(unittest.TestCase):
-    """Tests for format_fsrs_due function."""
-
-    def test_format_fsrs_due_without_card(self) -> None:
-        """Test format fsrs due of a case never trained."""
-        result = format_fsrs_due(None)
-        self.assertEqual(result, '[muted]N/A[/muted]')
-
-    def test_format_fsrs_due_past(self) -> None:
-        """Test format fsrs due of a card waiting for review."""
-        card = Card(due=datetime.now(tz=UTC) - timedelta(days=1))
-        result = format_fsrs_due(card)
-        self.assertEqual(result, '[warning]Overdue[/warning]')
-
-    def test_format_fsrs_due_future(self) -> None:
-        """Test format fsrs due of a card scheduled later."""
-        due = datetime.now(tz=UTC) + timedelta(days=3)
-        card = Card(due=due)
-        result = format_fsrs_due(card)
-        self.assertEqual(
-            result,
-            f'[muted]{ due.astimezone().strftime("%Y-%m-%d") }[/muted]',
-        )
 
 
 class TestFormatMetric(unittest.TestCase):

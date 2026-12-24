@@ -34,6 +34,8 @@ from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.gap import gap
 from term_timer.interface.design.bricks.gap import gap_bar
 from term_timer.interface.design.bricks.grid import grid
+from term_timer.interface.design.bricks.scale import Band
+from term_timer.interface.design.bricks.scale import scale
 from term_timer.interface.design.bricks.solve_graph import Stretch
 from term_timer.interface.design.bricks.solve_graph import solve_graph
 from term_timer.interface.design.bricks.status import Status
@@ -183,6 +185,33 @@ class TestBar(BrickTestCase):
         self.assertEqual(
             step_bar(THEME, [Split('Cross', 'step-cross', 0, 0)], 80), [],
         )
+
+
+class TestScale(BrickTestCase):
+    """A value among its bands."""
+
+    BANDS = (
+        Band('Easy', 'easy', 0.5), Band('Good', 'good', 1),
+        Band('Hard', 'hard', 1.5), Band('Again', 'again', 2),
+    )
+
+    def test_places(self) -> None:
+        """A value is in its band, one out of the scale at its end."""
+        for width in (30, 60, 100):
+            size = min(width, 60)
+            places = []
+            for value in (-1, 0, 0.4, 0.7, 1.2, 1.7, 2, 9):
+                lines = scale(THEME, value, self.BANDS, width)
+                self.assert_fits(lines, width)
+                names, line, limits = (text.plain for text in lines)
+                self.assertEqual(names.split(), [
+                    'Easy', 'Good', 'Hard', 'Again',
+                ])
+                self.assertEqual(limits.split(), ['0.5', '1', '1.5'])
+                self.assertEqual(len(line), size)
+                places.append(line.index('●'))
+            self.assertEqual(places, sorted(places))
+            self.assertEqual((places[0], places[-1]), (0, size - 1))
 
 
 class TestGap(BrickTestCase):

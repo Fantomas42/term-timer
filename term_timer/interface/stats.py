@@ -7,13 +7,9 @@ Everything here draws and nothing computes: the figures come from
 from bisect import bisect_right
 from datetime import date
 from functools import partial
-from typing import TYPE_CHECKING
 
 import plotext as plt
 from cubing_algs.annotations import CubeOrientation
-from cubing_algs.cases.case import Case
-from rich import box
-from rich.table import Table
 
 from term_timer.config import STATS_GRAPH_SERIES
 from term_timer.constants import DAILY_DIRECTORY
@@ -23,11 +19,7 @@ from term_timer.constants import DAILY_ZONE_SQUARES
 from term_timer.constants import DNF
 from term_timer.constants import GRAPH_CONSOLE_LIMIT
 from term_timer.constants import SECOND
-from term_timer.formatter import format_duration
 from term_timer.formatter import format_fluency
-from term_timer.formatter import format_fsrs_due
-from term_timer.formatter import format_fsrs_state
-from term_timer.formatter import format_term_timer_case_url
 from term_timer.formatter import format_time
 from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
@@ -50,10 +42,6 @@ from term_timer.solve import Solve
 from term_timer.stats import DailySummary
 from term_timer.stats import DrillStatistics
 from term_timer.stats import SolveStatistics
-from term_timer.stats import Statistics
-
-if TYPE_CHECKING:
-    from term_timer.fsrs.storage import CaseTraining
 
 
 class StatisticsPrinter:
@@ -357,99 +345,3 @@ class DrillStatisticsReporter(DrillStatistics):
         )
         self.time_graph()
         self.tps_graph()
-
-
-class TrainerStatisticsReporter:
-    """Computes and displays statistics for a training session."""
-
-    def __init__(
-            self,
-            session_data: list[tuple[str, Case, int]],
-            cases: 'dict[str, CaseTraining] | None' = None,
-    ) -> None:
-        """
-        Initialize trainer statistics from per-training collected data.
-
-        Args:
-            session_data: Per-training tuples of case code, case and
-                elapsed time.
-            cases: Training data of every case, holding the FSRS cards
-                as they stand at the end of the session.
-
-        """
-        self.session_data = session_data
-        self.cases = cases or {}
-
-    def print_summary(self) -> None:
-        """Display training session statistics summary."""
-        if not self.session_data:
-            return
-
-        all_times = [elapsed for _, _, elapsed in self.session_data]
-        global_stats = Statistics(all_times)
-
-        case_groups: dict[str, tuple[Case, list[int]]] = {}
-        for code, case, elapsed in self.session_data:
-            if code not in case_groups:
-                case_groups[code] = (case, [])
-            case_groups[code][1].append(elapsed)
-
-        console.print('[title]Training summary[/title]')
-        console.print(
-            '[stats]Count :[/stats]',
-            f'[result]{ global_stats.total }[/result]',
-        )
-        console.print(
-            '[stats]Cases :[/stats]',
-            f'[result]{ len(case_groups) }[/result]',
-        )
-        console.print(
-            '[stats]Time  :[/stats]',
-            f'[result]{ format_time(global_stats.total_time) }[/result]',
-        )
-        console.print(
-            '[stats]Mean  :[/stats]',
-            f'[result]{ format_time(global_stats.mean) }[/result]',
-        )
-        console.print(
-            '[stats]Best  :[/stats]',
-            f'[green]{ format_time(global_stats.best) }[/green]',
-        )
-        console.print(
-            '[stats]Worst :[/stats]',
-            f'[red]{ format_time(global_stats.worst) }[/red]',
-        )
-
-        if len(case_groups) < 2:
-            return
-
-        table = Table(box=box.SIMPLE)
-        table.add_column('Case', width=40)
-        table.add_column('Σ', width=3, justify='right')
-        table.add_column('Mean', width=5, justify='right')
-        table.add_column('Best', width=5, justify='right')
-        table.add_column('State', width=8, justify='right')
-        table.add_column('Due', width=10, justify='right')
-
-        for code, (case, times) in sorted(case_groups.items()):
-            link = format_term_timer_case_url(case)
-            if link:
-                head = (
-                    f'[localhost][link={ link }]{ case.pretty_name }'
-                    '[/link][/localhost]'
-                )
-            else:
-                head = case.pretty_name
-            stats = Statistics(times)
-            case_training = self.cases.get(code)
-            card = case_training.fsrs_card if case_training else None
-            table.add_row(
-                head,
-                f'[stats]{ stats.total }[/stats]',
-                f'[result]{ format_duration(stats.mean) }[/result]',
-                f'[green]{ format_duration(stats.best) }[/green]',
-                format_fsrs_state(card),
-                format_fsrs_due(card),
-            )
-
-        console.print(table)

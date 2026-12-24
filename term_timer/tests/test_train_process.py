@@ -6,6 +6,7 @@ and a file of its own. Whoever is lost, the attempts done are in there.
 """
 import json
 import os
+import re
 import signal
 import time
 import unittest
@@ -24,6 +25,9 @@ from term_timer.tests.test_solve_process import CTRL_C
 from term_timer.tests.test_solve_process import SolveTestCase
 
 CASE: Final = '27'
+
+# What only follows the name of an attempt on the frame of its scramble
+SECOND_NAME: Final = '  Sune'
 
 TRAIN: Final = {
     'type': 'train', 'step': 'oll', 'cases': [CASE], 'count': 1,
@@ -64,7 +68,7 @@ class TrainTestCase(SolveTestCase):
     @staticmethod
     def start(terminal: PseudoTerminal, number: int, count: int = 1) -> None:
         """Start an attempt by hand."""
-        terminal.wait(f'Training #{ number }:', count=count)
+        terminal.wait(f'OLL { CASE } #{ number }{ SECOND_NAME }', count=count)
         terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press(' ')
@@ -75,7 +79,6 @@ class TrainTestCase(SolveTestCase):
         """Go through an attempt by hand, up to its decision."""
         self.start(terminal, number)
         terminal.press(' ')
-        terminal.wait(f'Duration #{ number }:')
         terminal.wait('1-4 Rate')
         time.sleep(0.1)
 
@@ -109,7 +112,7 @@ class TrainTestCase(SolveTestCase):
 
         Args:
             terminal: The terminal.
-            title: What comes before them.
+            title: The label before them.
 
         Returns:
             The moves, as the cube senses them.
@@ -117,11 +120,17 @@ class TrainTestCase(SolveTestCase):
         """
         # The keys come first
         terminal.wait(title)
-        line = next(
-            line for line in reversed(terminal.lines) if title in line
+        rows = [line.strip('│ ') for line in terminal.lines]
+        last = max(
+            index for index, row in enumerate(rows) if row.startswith(title)
         )
-
-        moves = line.split(':', 1)[1].split('//')[0].replace('View', '')
+        moves = rows[last].removeprefix(title)
+        for row in rows[last + 1:]:
+            # A folded line goes on without a label
+            if not re.match(r"[RUFLDBMSExyzrufldb][w2']*( |$)", row):
+                break
+            moves += f' { row }'
+        moves = moves.replace('View ↗', '')
 
         return ' '.join(
             str(move) for move in degrip_moves(parse_moves(moves))
@@ -143,29 +152,34 @@ class TestTrain(TrainTestCase):
         case = self.trained()[CASE]
         self.assertEqual(len(case['timings']), 2)
         self.assertIn('fsrs', case)
-        self.assertIn('Training on 1 selected case on CFOP/OLL', screen)
-        self.assertEqual(screen.count('Executed #'), 2)
-        self.assertRegex(screen, r'Again, .* review in 2 minutes')
+        self.assertIn('Training CFOP/OLL', screen)
+        self.assertIn('cases asked for', screen)
+        self.assertEqual(screen.count('Executed  '), 2)
+        self.assertRegex(screen, r'Rating +Again .*review in 2 minutes')
+        self.assertEqual(screen.count(f'OLL { CASE } #3 saved'), 1)
+        self.assertEqual(screen.count(f'OLL { CASE } #2 saved as DNF'), 1)
+        # A failure leaves no time
+        self.assertEqual(len(re.findall(r'Attempt +#2.*', screen)), 2)
+        self.assertIn('Training summary CFOP/OLL', screen)
 
     def test_by_hand(self) -> None:
         """The solver rates, takes back, starts again, and fails."""
         terminal = self.train()
         self.stop(terminal, 1)
         terminal.press('z')
-        terminal.wait('Training #1 discarded')
+        terminal.wait('OLL 27 #1 discarded')
         self.assertEqual(self.trained(), {})
         self.start(terminal, 1, count=2)
         terminal.press(' ')
-        terminal.wait('Duration #1:')
         terminal.wait('1-4 Rate')
         time.sleep(0.2)
         terminal.press('r')
-        terminal.wait('discarded, retrying case OLL 27')
+        terminal.wait('discarded, the same case comes back')
         self.start(terminal, 1, count=3)
         terminal.press(' ')
         time.sleep(0.3)
         terminal.press('4')
-        terminal.wait('Easy,')
+        terminal.wait('rated Easy')
         self.start(terminal, 2)
         terminal.press(' ')
         time.sleep(0.3)
@@ -201,12 +215,11 @@ class TestTrainLosses(TrainTestCase):
 
         second = self.train()
         second.wait('Session taken back')
-        second.wait('Duration #1:')
         second.wait('1-4 Rate')
         time.sleep(0.1)
         second.press('3')
-        second.wait('Good,')
-        second.wait('Training #2:')
+        second.wait('rated Good')
+        second.wait(f'#2{ SECOND_NAME }')
         second.wait('any key Scrambled')
         time.sleep(0.1)
         second.press('q')
@@ -223,7 +236,6 @@ class TestTrainLosses(TrainTestCase):
         terminal.wait('saved as it was')
         self.start(terminal, 1, count=2)
         terminal.press(' ')
-        terminal.wait('Duration #1:')
         terminal.wait('1-4 Rate')
         time.sleep(0.2)
         terminal.press('3')
@@ -246,9 +258,9 @@ class TestTrainLosses(TrainTestCase):
         cube = CubeFile(self.home)
         terminal = self.train('1', '-v', '-b', program=cube.program)
         terminal.wait('any key Skip')
-        cube.turn(self.shown(terminal, 'Training #1'))
+        cube.turn(self.shown(terminal, 'Scramble '))
         terminal.wait('ready to be solved')
-        cube.turn(self.shown(terminal, 'Solution #1').split()[0])
+        cube.turn(self.shown(terminal, 'Solution ').split()[0])
         terminal.wait('Go Go Go:')
         cube.lose()
         terminal.wait('The attempt is cancelled')
@@ -288,13 +300,12 @@ class TestTrainInRoutine(TrainTestCase, RoutineTestCase):
         terminal = self.routine(TRAIN, TRAIN, cubed=True)
         for step in (1, 2):
             terminal.wait(f'Routine { step }/2: Train')
-            terminal.wait('Training #1:', count=step)
+            terminal.wait(f'#1{ SECOND_NAME }', count=step)
             terminal.wait('any key Skip')
             time.sleep(0.1)
-            self.cube.turn(self.shown(terminal, 'Training #1'))
+            self.cube.turn(self.shown(terminal, 'Scramble '))
             terminal.wait('ready to be solved')
-            self.cube.turn(self.shown(terminal, 'Solution #1'), 60)
-            terminal.wait('Duration #1:')
+            self.cube.turn(self.shown(terminal, 'Solution '), 60)
             terminal.wait('Save & next')
             time.sleep(0.1)
             terminal.press(' ')

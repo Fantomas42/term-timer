@@ -20,7 +20,7 @@ from term_timer.formatter import format_grade
 from term_timer.formatter import format_session_name
 from term_timer.in_out import load_all_daily_solves
 from term_timer.in_out import load_all_solves
-from term_timer.interface.series import SeriesReporter
+from term_timer.interface.series import series_label
 from term_timer.methods import METHOD_ANALYSERS
 from term_timer.server.activity import ActivityCalendar
 from term_timer.server.annotations import ActivityCalendarData
@@ -868,7 +868,7 @@ class SessionDetailView(View):
             best = getattr(self.stats, f'best_{ kind }')(size)
             series.append({
                 'token': f'{ kind }{ size }',
-                'label': SeriesReporter.series_label(kind, size),
+                'label': series_label(f'{ kind }{ size }'),
                 'size': size,
                 'value': value,
                 'best': best,

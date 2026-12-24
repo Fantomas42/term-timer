@@ -282,6 +282,78 @@ def reach(projection: Projection) -> list[Parts]:
     return found
 
 
+def averages(result: Result, theme: TerminalTheme) -> list[Parts]:
+    """
+    Tell the averages an attempt makes.
+
+    Args:
+        result: The attempt.
+        theme: The theme, which does not have a colour for them all.
+
+    Returns:
+        Each average, in a colour of its own if it has one.
+
+    """
+    return [
+        [(
+            f'{ series_label(token) } { clock(value) }',
+            token if token in theme else 'average',
+        )]
+        for token, value in result.averages
+    ]
+
+
+def record_rows(result: Result) -> list[tuple[str, str, list[Parts]]]:
+    """
+    Tell the records an attempt breaks.
+
+    Args:
+        result: The attempt.
+
+    Returns:
+        The label of each line, its colour and its value.
+
+    """
+    return [
+        (
+            '' if index else 'Record', 'record',
+            [[(f'{ record_name(record.kind)[0] } ', 'text'), *broken(record)]],
+        )
+        for index, record in enumerate(result.records)
+    ]
+
+
+def draw_rows(
+        theme: TerminalTheme,
+        rows: Sequence[tuple[str, str, list[Parts]]],
+        width: int,
+) -> list[Text]:
+    """
+    Write labels and their values, none of them being folded.
+
+    Args:
+        theme: The theme to take the colours from.
+        rows: The label of each line, its colour and its values.
+        width: Columns available.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    return [
+        line for label, name, items in rows
+        for line in row(
+            theme, label,
+            # A value and what it is about stay together
+            Text(GAP).join(
+                paint(theme, *((hold(text), tone) for text, tone in item))
+                for item in items
+            ),
+            width, name,
+        )
+    ]
+
+
 def standing(result: Result) -> tuple[str, str]:
     """
     Tell the one thing to know of an attempt.
@@ -327,24 +399,12 @@ def draw_result(
     first = [duration(result)]
     if result.delta:
         first.append([gap(result.delta)])
-    first += [
-        [(
-            f'{ series_label(token) } { clock(value) }',
-            token if token in theme else 'average',
-        )]
-        for token, value in result.averages
-    ]
+    first += averages(result, theme)
 
     rows = [('Duration', 'duration', first)]
     if result.target is not None:
         rows.append(('Ghost', 'record', [raced(result, result.target)]))
-    rows += [
-        (
-            '' if index else 'Record', 'record',
-            [[(f'{ record_name(record.kind)[0] } ', 'text'), *broken(record)]],
-        )
-        for index, record in enumerate(result.records)
-    ]
+    rows += record_rows(result)
     foot = Text()
     if result.figures:
         if result.figures.measures:
@@ -361,23 +421,11 @@ def draw_result(
         for projection in result.projections
     ]
 
-    room = inner(width)
     state, colour = standing(result)
 
     return frame(
         theme, paint(theme, (result.title, 'bold text')),
-        [
-            line for label, name, items in rows
-            for line in row(
-                theme, label,
-                # A value and what it is about stay together
-                Text(GAP).join(
-                    paint(theme, *((hold(text), tone) for text, tone in item))
-                    for item in items
-                ),
-                room, name,
-            )
-        ],
+        draw_rows(theme, rows, inner(width)),
         width, state=paint(theme, (state, f'bold { colour }')), foot=foot,
         colour=colour, dot='' if state else 'good',
     )
@@ -397,15 +445,15 @@ def spell(parts: Parts) -> str:
     return ''.join(text for text, _ in parts)
 
 
-def plain_result(result: Result) -> list[str]:
+def result_pairs(result: Result) -> list[tuple[str, str]]:
     """
-    Write what an attempt is worth for a file.
+    Tell what an attempt is worth for a file.
 
     Args:
         result: The attempt.
 
     Returns:
-        A line a value.
+        Each label and its value.
 
     """
     pairs = [('Duration', spell(duration(result)))]
@@ -432,7 +480,24 @@ def plain_result(result: Result) -> list[str]:
     if result.figures:
         pairs.append((result.figures.page, result.figures.url))
 
-    return [plain_heading(result.title, 'result'), *plain_sheet(pairs)]
+    return pairs
+
+
+def plain_result(result: Result) -> list[str]:
+    """
+    Write what an attempt is worth for a file.
+
+    Args:
+        result: The attempt.
+
+    Returns:
+        A line a value.
+
+    """
+    return [
+        plain_heading(result.title, 'result'),
+        *plain_sheet(result_pairs(result)),
+    ]
 
 
 def command_table(

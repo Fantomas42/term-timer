@@ -37,7 +37,6 @@ from term_timer.interface.screens.result import draw_result
 from term_timer.interface.screens.result import plain_result
 from term_timer.interface.screens.result import read_result
 from term_timer.interface.screens.running import Step
-from term_timer.interface.series import SeriesReporter
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.interface.stopwatch import StopWatch
 from term_timer.interface.terminal import Terminal
@@ -75,7 +74,6 @@ class SolveScreen(  # ruff: ignore[too-many-public-methods]
         StopWatch,
         Inspecter,
         Scrambler,
-        SeriesReporter,
         CommandPrompt,
         SolveReporter,
 ):

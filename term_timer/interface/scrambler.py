@@ -13,7 +13,7 @@ from term_timer.interface.screens.scramble import Applying
 from term_timer.interface.screens.scramble import Picture
 from term_timer.interface.screens.scramble import draw_applied
 from term_timer.interface.screens.scramble import draw_applying
-from term_timer.interface.screens.scramble import draw_cube
+from term_timer.interface.screens.scramble import draw_picture
 from term_timer.interface.screens.scramble import plain_applying
 from term_timer.interface.screens.scramble import scrambling
 
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from cubing_algs.vcube import VCube
 
     from term_timer.bluetooth.interface import BluetoothInterface
+    from term_timer.interface.screens.training import CaseView
 
 
 class Scrambler:
@@ -86,21 +87,36 @@ class Scrambler:
             else 'init the timer'
         )
 
-    def start_line(self, cube: 'VCube') -> None:
+    def picture(self, cube: 'VCube') -> Picture:
+        """
+        Choose how to show the cube.
+
+        Args:
+            cube: The cube once scrambled.
+
+        Returns:
+            What to draw of it.
+
+        """
+        orientation = self.orientation_faces
+
+        return Picture(
+            cube, scrambling(self.scramble, cube.size),
+            CUBE_ORIENTATION if orientation == 'auto' else orientation,
+        )
+
+    def start_line(
+            self, cube: 'VCube', case: 'CaseView | None' = None,
+    ) -> None:
         """
         Display the scramble to apply.
 
         Args:
             cube: The cube once scrambled.
+            case: The case it leads to, None for a whole solve.
 
         """
-        picture = None
-        if self.show_cube:
-            orientation = self.orientation_faces
-            picture = Picture(
-                cube, scrambling(self.scramble, cube.size),
-                CUBE_ORIENTATION if orientation == 'auto' else orientation,
-            )
+        picture = self.picture(cube) if self.show_cube else None
         view = Applying(
             self.attempt,
             tuple(map(str, self.scramble_oriented)),
@@ -109,6 +125,7 @@ class Scrambler:
             picture=picture,
             followed=self.bluetooth_interface is not None,
             target=self.target,
+            case=case,
         )
 
         if SCREEN.region is None:
@@ -127,7 +144,7 @@ class Scrambler:
         )
         if picture and len(lines) > SCREEN.region.room:
             # Seen above, as much of it as there is room for
-            SCREEN.show(draw_cube(*picture, current_theme(), width))
+            SCREEN.show(draw_picture(picture, current_theme(), width))
             view = view._replace(picture=None)
 
         self.applying = view

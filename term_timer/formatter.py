@@ -306,47 +306,6 @@ def fsrs_state_label(card: 'Card') -> tuple[str, str]:
     return card.state.name, card.state.name.lower()
 
 
-def format_fsrs_state(card: 'Card | None') -> str:
-    """
-    Format the learning state of an FSRS card.
-
-    Args:
-        card: Card to format, or None when the case has no card yet.
-
-    Returns:
-        Card state formatted, or N/A when the case has no card.
-
-    """
-    if card is None:
-        return '[muted]N/A[/muted]'
-
-    label, state_klass = fsrs_state_label(card)
-
-    return f'[{ state_klass }]{ label }[/{ state_klass }]'
-
-
-def format_fsrs_due(card: 'Card | None') -> str:
-    """
-    Format the next review date of an FSRS card.
-
-    Args:
-        card: Card to format, or None when the case has no card yet.
-
-    Returns:
-        Due date formatted in local time, Overdue when the review date
-        has passed, or N/A when the case has no card.
-
-    """
-    if card is None:
-        return '[muted]N/A[/muted]'
-
-    due = card.due.astimezone()
-    if due <= datetime.now(UTC).astimezone():
-        return '[warning]Overdue[/warning]'
-
-    return f'[muted]{ due.strftime("%Y-%m-%d") }[/muted]'
-
-
 def format_relative_delay(delay: timedelta) -> str:
     """
     Word the delay separating now from a date, in its largest unit.

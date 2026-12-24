@@ -31,6 +31,7 @@ from term_timer.tests.test_solve_process import SCRAMBLE
 from term_timer.tests.test_solve_process import SOLUTION
 from term_timer.tests.test_solve_process import SolveTestCase
 from term_timer.tests.test_train_process import CASE
+from term_timer.tests.test_train_process import SECOND_NAME
 from term_timer.tests.test_train_process import TRAIN
 from term_timer.tests.test_train_process import TrainTestCase
 
@@ -229,13 +230,12 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         self.solve_on_cube(terminal, SCRAMBLE)
 
         terminal.wait('Routine 5/6: Train')
-        terminal.wait('Training #1:')
+        terminal.wait(f'#1{ SECOND_NAME }')
         terminal.wait('any key Skip')
         time.sleep(0.1)
-        self.cube.turn(self.shown(terminal, 'Training #1'))
+        self.cube.turn(self.shown(terminal, 'Scramble '))
         terminal.wait('ready to be solved')
-        self.cube.turn(self.shown(terminal, 'Solution #1'), 60)
-        terminal.wait('Duration #1:')
+        self.cube.turn(self.shown(terminal, 'Solution '), 60)
         terminal.wait('Save & next')
         time.sleep(0.1)
         terminal.press(' ')
