@@ -1,26 +1,38 @@
 """Prompt of the commands answering a solve, and its help."""
+from functools import partial
 from typing import TYPE_CHECKING
 
-from term_timer.constants import COMMANDS
+from term_timer.interface.screens.result import draw_commands
+from term_timer.interface.screens.result import plain_commands
 
 if TYPE_CHECKING:
-    from rich.console import Console as RichConsole
+    from collections.abc import Callable
+    from collections.abc import Iterable
+
+    from rich.text import Text
 
     from term_timer.bluetooth.interface import BluetoothInterface
+    from term_timer.interface.design.theme import TerminalTheme
 
 
 class CommandPrompt:
     """Mixin displaying the commands offered once a solve is over."""
 
     if TYPE_CHECKING:
-        # Attributes from Console mixin
-        console: RichConsole
-
         # Attributes from Scrambler mixin
         counter: int
 
         # Attributes from Bluetooth mixin
         bluetooth_interface: BluetoothInterface | None
+
+        # Method of the class using the mixin
+        def write_lines(
+                self,
+                draw: Callable[[TerminalTheme, int], Iterable[Text]],
+                plain: Callable[[], Iterable[str]],
+        ) -> None:
+            """Write a screen on the console of the class."""
+            ...
 
     def __init__(self) -> None:
         """Start without any prompt displayed."""
@@ -49,20 +61,6 @@ class CommandPrompt:
         """
         self.save_commands = (title, lead, tokens)
 
-    @staticmethod
-    def command_cap(text: str) -> str:
-        """
-        Pad a key, a gesture or their column header into a cap.
-
-        Args:
-            text: Content of the cap.
-
-        Returns:
-            The content, breathing on both sides.
-
-        """
-        return f' { text } '
-
     def commands_help(self, tokens: list[str]) -> None:
         """
         Display every command answering a solve, keyboard and cube.
@@ -78,48 +76,9 @@ class CommandPrompt:
         if not tokens:
             return
 
-        commands = [COMMANDS[token] for token in tokens]
+        title = f'Commands #{ self.counter }'
         cubed = self.bluetooth_interface is not None
-
-        title = f'Commands #{ self.counter }:'
-        # Keys and gestures are drawn as the caps they are pressed on,
-        # a space wider than their text on each side. The headers sit
-        # on the edge of those caps and not on their text: the filled
-        # block is what the eye reads as the start of the column.
-        keyboard = 'Keyboard'
-        labels = max(len(title), *(len(c.label) for c in commands)) + 1
-        keyboards = max(
-            len(keyboard),
-            *(len(self.command_cap(c.keyboard)) for c in commands),
-        ) + 1
-
-        # The title is padded by hand: its markup would be counted in
-        # by `ljust`, and colored by the badge if it were padded first.
-        header = (
-            f'[commands]{ title }[/commands]'
-            f'{ " " * (labels - len(title)) }{ keyboard }'
+        self.write_lines(
+            partial(draw_commands, title, tokens, cubed=cubed),
+            partial(plain_commands, title, tokens, cubed=cubed),
         )
-        if cubed:
-            header += f'{ " " * (keyboards - len(keyboard)) }Cube'
-        self.console.print(header, style='title')
-
-        for command in commands:
-            cap = self.command_cap(command.keyboard)
-            line = (
-                f'[consign]{ command.label.ljust(labels) }[/consign]'
-                f'[keycap]{ cap }[/keycap]'
-            )
-            if cubed:
-                line += ' ' * (keyboards - len(cap))
-                line += (
-                    f'[cubecap]{ self.command_cap(command.cube) }[/cubecap]'
-                    if command.cube
-                    else f'[muted]{ self.command_cap("---") }[/muted]'
-                )
-            self.console.print(line)
-
-        if cubed:
-            self.console.print(
-                'Cube commands are two moves that undo each other.',
-                style='comment',
-            )

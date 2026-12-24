@@ -132,6 +132,9 @@ class ProcessTestCase(unittest.TestCase):
 # What only the status bar of a session without a cube tells
 BAR: Final = '⌨ keyboard'
 
+# Before the time of an attempt that is over
+RESULT: Final = 'Duration    '
+
 
 class SolveTestCase(ProcessTestCase):
     """The same, solving."""
@@ -204,9 +207,10 @@ class SolveTestCase(ProcessTestCase):
 
     def stop(self, terminal: PseudoTerminal, number: int) -> None:
         """Go through an attempt by hand, up to its decision."""
+        before = terminal.text.count(RESULT)
         self.start(terminal, number)
         terminal.press(' ')
-        terminal.wait(f'Duration #{ number }:')
+        terminal.wait(RESULT, count=before + 1)
         terminal.wait('Save & next')
         time.sleep(0.1)
 
@@ -242,7 +246,8 @@ class TestSolve(SolveTestCase):
                 'timer': 'Term-Timer', 'device': 'Fake', 'moves': SOLUTION,
             }] * 2,
         )
-        self.assertIn('Duration #2: 00:00.300', screen)
+        self.assertEqual(screen.count(f'{ RESULT }00:00.300'), 2)
+        self.assertIn('Solve #1 saved  00:00.300', screen)
         self.assertIn('Current round 3x3x3', screen)
         self.assertNotIn('older code', screen)
 
@@ -266,7 +271,7 @@ class TestSolve(SolveTestCase):
         terminal.wait('Discard & retry')
         time.sleep(0.1)
         terminal.press('z')
-        terminal.wait('Solve discarded')
+        terminal.wait('Solve #3 discarded')
         self.start(terminal, 3)
         terminal.press(' ')
         time.sleep(0.3)
@@ -356,7 +361,7 @@ class TestLostCube(SolveTestCase):
 
         time.sleep(0.1)
         terminal.press(' ')
-        terminal.wait('Duration #1: 00:00.300')
+        terminal.wait(f'{ RESULT }00:00.300')
         self.end(terminal)
         self.assertEqual(self.solves()[0]['moves'], SOLUTION)
 
@@ -397,9 +402,8 @@ class TestLostClient(SolveTestCase):
 
         second = self.run_client()
         second.wait('Session taken back')
-        second.wait('Duration #1:')
+        second.wait(RESULT)
         self.assertEqual(second.text.count(BAR), 1)
-        second.wait('Duration #1:')
         second.wait('Save & next')
         time.sleep(0.1)
         second.press('d')
@@ -496,7 +500,7 @@ class TestLostClient(SolveTestCase):
         self.stop(terminal, 1)
         terminal.signal(signal.SIGTERM)
         self.end(terminal, 128 + signal.SIGTERM)
-        self.assertIn('Solve saved', terminal.text)
+        self.assertIn('Solve #1 saved', terminal.text)
         self.assertEqual(self.flags, [''])
 
     def test_window_closed(self) -> None:
@@ -535,7 +539,7 @@ class TestLostDaemon(SolveTestCase):
         terminal.wait('The attempt under way is lost')
         self.start(terminal, 1)
         terminal.press(' ')
-        terminal.wait('Duration #1:')
+        terminal.wait(RESULT)
         terminal.wait('Save & next')
         time.sleep(0.1)
         terminal.press('q')

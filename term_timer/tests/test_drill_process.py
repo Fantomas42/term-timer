@@ -26,6 +26,7 @@ from term_timer.tests.test_routine_process import SOLVE
 from term_timer.tests.test_routine_process import UNDO
 from term_timer.tests.test_routine_process import RoutineTestCase
 from term_timer.tests.test_solve_process import CTRL_C
+from term_timer.tests.test_solve_process import RESULT
 from term_timer.tests.test_solve_process import SCRAMBLE
 from term_timer.tests.test_solve_process import SOLUTION
 from term_timer.tests.test_solve_process import SolveTestCase
@@ -214,7 +215,7 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         # The drill left the cube where the scramble leads
         terminal.wait('ready to be solved')
         self.cube.turn(UNDO, 20)
-        terminal.wait('Duration #1:')
+        terminal.wait(RESULT)
         terminal.wait('Save & next')
         time.sleep(0.05)
         terminal.press(' ')

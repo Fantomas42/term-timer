@@ -24,6 +24,7 @@ from term_timer.tests.cube import write_solves
 from term_timer.tests.terminal import PseudoTerminal
 from term_timer.tests.test_solve_process import CTRL_C
 from term_timer.tests.test_solve_process import LOSING_CUBE
+from term_timer.tests.test_solve_process import RESULT
 from term_timer.tests.test_solve_process import SAVE
 from term_timer.tests.test_solve_process import SCRAMBLE
 from term_timer.tests.test_solve_process import SOLUTION
@@ -127,7 +128,8 @@ class RaceScenarios(SolveTestCase):
 
         second = self.race()
         second.wait('Session taken back')
-        second.wait(f'Duration #{ number }:')
+        second.wait(f'Attempt #{ number } ')
+        second.wait(RESULT)
         second.wait('Save & next')
         time.sleep(0.1)
         second.press('d')

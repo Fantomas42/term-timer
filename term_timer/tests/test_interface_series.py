@@ -4,6 +4,7 @@ import unittest
 from rich.console import Console as RichConsole
 
 from term_timer.interface.series import SeriesReporter
+from term_timer.interface.series import record_name
 
 
 class TestSeriesStyle(unittest.TestCase):
@@ -49,13 +50,26 @@ class TestSeriesLine(unittest.TestCase):
         )
 
 
+class TestRecordName(unittest.TestCase):
+    """A record has a name and an emoji."""
+
+    def test_names(self) -> None:
+        """An average nobody thought of has an emoji all the same."""
+        for kind, name in (
+                ('single', ('🚀', 'New PB!')), ('ao5', ('💥', 'Best Ao5')),
+                ('mo3', ('✨', 'Best Mo3')),
+        ):
+            with self.subTest(kind):
+                self.assertEqual(record_name(kind), name)
+
+
 class TestPrintRecord(unittest.TestCase):
     """A record is celebrated by its name."""
 
     def test_records(self) -> None:
         """The single and each average have a line."""
         for kind, label in (
-                ('single', 'New PB !'), ('mo3', 'Best Mo3'),
+                ('single', 'New PB!'), ('mo3', 'Best Mo3'),
                 ('ao1000', 'Best Ao1000'),
         ):
             with self.subTest(kind):

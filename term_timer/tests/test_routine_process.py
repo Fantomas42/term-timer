@@ -19,6 +19,7 @@ from term_timer.daemon.options import daily_scramble
 from term_timer.tests.cube import CubeFile
 from term_timer.tests.terminal import PseudoTerminal
 from term_timer.tests.test_solve_process import CTRL_C
+from term_timer.tests.test_solve_process import RESULT
 from term_timer.tests.test_solve_process import SCRAMBLE
 from term_timer.tests.test_solve_process import SolveTestCase
 
@@ -159,7 +160,7 @@ class TestLosses(RoutineTestCase):
 
         second = self.routine(SOLVE, DAILY)
         second.wait('Session taken back')
-        second.wait('Duration #1:')
+        second.wait(RESULT)
         second.wait('Save & next')
         time.sleep(0.1)
         second.press('d')

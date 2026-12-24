@@ -21,6 +21,7 @@ from cubing_algs.vcube import VCube
 from fsrs import Card
 from fsrs import Rating
 from fsrs import State
+from rich.markup import escape
 
 from term_timer.bluetooth.replay import ReplayPayload
 from term_timer.client.connection import DaemonGoneError
@@ -543,18 +544,21 @@ class TrainClient(SolveClient):
                 self.screen.card, Card.from_dict(data['card']),
             )
         elif self.leaving:
-            self.screen.verdict_line('Training saved', 'success')
+            self.screen.verdict_line('saved', 'good')
         SOUND_PLAYER.save_confirmed()
 
     @property
     def retried_message(self) -> str:
         """What is said of an attempt made again."""
-        return f'Retrying case { self.screen.trained.pretty_name }'
+        return (
+            'discarded, retrying case '
+            + escape(self.screen.trained.pretty_name)
+        )
 
     @property
     def discarded_message(self) -> str:
         """What is said of an attempt taken back."""
-        return 'Training discarded'
+        return 'discarded'
 
     def exhausted(self) -> None:
         """Say that no case is left in the states asked for."""

@@ -14,22 +14,13 @@ write = 1
 write = 4
 
 ["client/screen.py"]
-write = 5
-
-["client/solve.py"]
 write = 1
 
 ["client/train.py"]
 write = 4
 
-["interface/commands.py"]
-write = 3
-
 ["interface/console.py"]
 write = 1
-
-["interface/report.py"]
-write = 2
 
 ["interface/series.py"]
 write = 1

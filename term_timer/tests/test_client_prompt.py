@@ -151,8 +151,8 @@ class TestCommandsHelp(unittest.TestCase):
             with self.subTest(bluetooth=bluetooth):
                 tokens, output = self.unfold(bluetooth=bluetooth)
 
-                # Header, one row per command, and the gesture note
-                # the cube column comes with.
-                expected = 1 + len(tokens) + int(bluetooth)
+                # Title, header, one row per command, and the gesture
+                # note the cube column comes with.
+                expected = 2 + len(tokens) + int(bluetooth)
 
                 self.assertEqual(len(output.splitlines()), expected)

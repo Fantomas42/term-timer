@@ -38,12 +38,13 @@ from term_timer.constants import SOLVES_DIRECTORY
 from term_timer.constants import SolveFlag
 from term_timer.doctor import Diagnostic
 from term_timer.doctor import generate_solve_diagnostics
+from term_timer.formatter import fluency_tone
 from term_timer.formatter import format_alg_cubing_url
 from term_timer.formatter import format_cube_db_url
 from term_timer.formatter import format_duration
-from term_timer.formatter import format_fluency
 from term_timer.formatter import format_grade
 from term_timer.formatter import format_time
+from term_timer.formatter import plural
 from term_timer.highlights import generate_solve_highlights
 from term_timer.methods import get_method_analyser
 from term_timer.methods.annotations import StepSummary
@@ -786,78 +787,54 @@ class Solve:  # ruff: ignore[too-many-public-methods]
         return max(1, int(self.move_speed / MS_TO_NS_FACTOR))
 
     @cached_property
-    def report_line(self) -> str:
+    def report_parts(self) -> list[tuple[str, str]]:
         """
-        Generate formatted summary line for solve reports.
+        Sum up how the solve was turned.
 
         Returns:
-            Rich-formatted string with metrics, TPS, missed moves, pauses,
-            rotations, and grade
+            Each figure and the name of its style, none without the moves.
 
         """
         if not self.advanced:
-            return ''
+            return []
 
-        metric_string = ''
-        for metric in STATS_SOLVE_METRICS:
-            value = self.metrics[metric]
-            metric_string += (
-                f'[{ metric }]{ value } { metric.upper() }[/{ metric }] '
-            )
+        grade = format_grade(self.score or 0.0)
+        missed = self.all_missed_moves
+        pauses = self.execution_pauses
 
-        missed_moves = self.all_missed_moves
-        missed_line = (
-            '[exec-overhead]'
-            f'{ missed_moves } missed QTM'
-            '[/exec-overhead]'
-        )
-        if not missed_moves:
-            missed_line = '[success]No missed move[/success]'
-
-        score = self.score if self.score is not None else 0.0
-        grade = format_grade(score)
-        grade_klass = grade.lower()
-        grade_line = (
-            f'[grade_{ grade_klass }]'
-            f'Grade { grade }'
-            f'[/grade_{ grade_klass }]'
-        )
-
-        if self.execution_pauses:
-            pause_line = (
-                f'[caution]{ self.execution_pauses } Pauses[/caution]'
-            )
-        else:
-            pause_line = '[success]No Pauses[/success]'
-
-        fluency_line = ''
+        parts = [
+            *(
+                (f'{ self.metrics[metric] } { metric.upper() }', metric)
+                for metric in STATS_SOLVE_METRICS
+            ),
+            (f'{ self.tps:.2f} TPS', 'tps'),
+            (f'{ missed } missed QTM', 'exec-overhead') if missed
+            else ('No missed move', 'success'),
+            (plural(pauses, 'pause'), 'caution') if pauses
+            else ('No pause', 'success'),
+        ]
         if self.fluency > 0:
-            fluency_line += format_fluency(self.fluency)
-
-        rotation_line = ''
-        if self.rotations:
-            rotation_line = (
-                f'[caution]{ self.rotations } Rotations[/caution]'
+            parts.append(
+                (f'{ self.fluency }% fluency', fluency_tone(self.fluency)),
             )
+        if self.rotations:
+            parts.append((plural(self.rotations, 'rotation'), 'caution'))
+        parts.append((f'Grade { grade }', f'grade_{ grade.lower() }'))
 
-        ending = ' '.join(
-            [
-                line
-                for line in [
-                        missed_line,
-                        pause_line,
-                        fluency_line,
-                        rotation_line,
-                        grade_line,
-                ]
-                if line
-            ],
-        )
+        return parts
 
-        return (
-            f'{ metric_string }'
-            f'[tps]{ self.tps:.2f} TPS[/tps] '
-            f'{ ending }'
+    @cached_property
+    def report_line(self) -> str:
+        """
+        Spell the sum up of the solve on a line.
+
+        Returns:
+            Rich-formatted string, empty without the moves.
+
+        """
+        return ' '.join(
+            f'[{ style }]{ text }[/{ style }]'
+            for text, style in self.report_parts
         )
 
     def reconstruction_step_text(

@@ -18,6 +18,7 @@ from unittest.mock import patch
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
+from rich.console import Console
 
 from term_timer.arguments import get_arguments
 from term_timer.bluetooth.gyroscope import RotationDetector
@@ -36,6 +37,7 @@ from term_timer.engine.progress import ScrambleProgress
 from term_timer.interface.console import console
 from term_timer.interface.design.bricks.text import HARD_SPACE
 from term_timer.interface.design.theme import current_theme
+from term_timer.interface.screens.result import Figures
 from term_timer.interface.screens.running import draw_running
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import ProtocolError
@@ -314,12 +316,17 @@ class TestScreen(unittest.TestCase):
         }, 7)
         with (
                 patch('term_timer.client.screen.SOUND_PLAYER') as sounds,
-                patch.object(client.screen, 'analysis_line'),
-                console.capture() as capture,
+                patch.object(
+                    client.screen, 'analysis_line',
+                    return_value=Figures(
+                        [('2 HTM', 'htm')], 'Analysis', 'http://page',
+                    ),
+                ),
+                patch('sys.stdout', StringIO()) as output,
         ):
             client.screen.result_line(solve, TestScreen.STATS, records)
 
-        return capture.get(), sounds
+        return output.getvalue(), sounds
 
     def test_result(self) -> None:
         """The time comes with its averages, its records and what follows."""
@@ -327,27 +334,52 @@ class TestScreen(unittest.TestCase):
             {'kind': 'single', 'value': 10 ** 10, 'previous': 12 * 10 ** 9},
             {'kind': 'ao5', 'value': 11 * 10 ** 9, 'previous': 13 * 10 ** 9},
         ])
-        lines = [line.strip() for line in shown.splitlines()]
-        self.assertEqual(len(lines), 5)
-        for line, parts in zip(lines, (
-                ('Duration #7: 00:10.000', '-2.00', 'Ao5', '00:11.000'),
-                ('New PB !', '00:10.000', '-2.00'),
-                ('Best Ao5', '00:11.000', '-2.00'),
-                ('Estimate #8: Ao5', '00:09.000 - 00:12.000',
-                 'PB ≤ 00:08.000'),
-                ('Estimate #8: Ao12', 'DNF', 'PB any'),
-        ), strict=True):
-            for part in parts:
-                self.assertIn(part, line)
+        self.assertEqual([line.rstrip() for line in shown.splitlines()], [
+            '# Solve #7, result',
+            'Duration   00:10.000',
+            'Gap        -2.00',
+            'Ao5        00:11.000',
+            'Record     New PB! 00:10.000 -2.00 was 00:12.000',
+            'Record     Best Ao5 00:11.000 -2.00 was 00:13.000',
+            'Analysis   2 HTM',
+            'Next Ao5   00:09.000 to 00:12.000, PB ≤ 00:08.000',
+            'Next Ao12  — to DNF, PB any',
+            'Analysis   http://page',
+        ])
         sounds.solve_success.assert_called_once_with()
         sounds.solve_failed.assert_not_called()
 
     def test_failure(self) -> None:
         """A DNF has its line and its sound, and no average."""
         shown, sounds = self.show_result('DNF', [])
-        self.assertRegex(shown, r'^Duration #7: 00:10\.000 DNF\s*$')
+        self.assertIn('DNF (00:10.000)', shown)
+        self.assertIn('http://page', shown)
+        self.assertNotIn('Ao5', shown)
         sounds.solve_failed.assert_called_once_with()
         sounds.solve_success.assert_not_called()
+
+    def test_failure_on_a_cube(self) -> None:
+        """Its page is given, in a free play too, and nothing is judged."""
+        for arguments, page in (
+                ((), 'Analysis  http://'), (('-f',), 'alg.cubing.net  https'),
+        ):
+            client = build_client(*arguments)
+            client.info = {'name': 'default'}
+            solve = client.build_solve({
+                'date': 1, 'time': 10 ** 10, 'scramble': 'R U F2 L D',
+                'flag': 'DNF', 'moves': "U'@0 R'@4000 L@10000",
+            }, 7)
+            with (
+                    self.subTest(arguments),
+                    patch('term_timer.interface.sounds.SoundPlayer.post'),
+                    patch('sys.stdout', StringIO()) as output,
+            ):
+                client.screen.result_line(solve, self.STATS, [])
+            shown = output.getvalue()
+            self.assertIn('DNF (00:10.000)', shown)
+            self.assertIn(page, shown)
+            for absent in ('missed', 'Grade', 'Ao5', 'cannot be analysed'):
+                self.assertNotIn(absent, shown)
 
     def test_verdict_of_a_race(self) -> None:
         """The last step only says who won, several being left or not."""
@@ -456,14 +488,14 @@ class TestScreen(unittest.TestCase):
                 patch.object(
                     client.screen, 'analysis_line', side_effect=ValueError,
                 ),
-                console.capture() as capture,
+                patch('sys.stdout', StringIO()) as output,
                 self.assertLogs('term_timer.client.screen', 'ERROR'),
         ):
             client.screen.result_line(
-                solve, {'delta': None, 'projections': []}, [],
+                solve, {'delta': None, 'series': [], 'projections': []}, [],
             )
-        self.assertIn('cannot be analysed', capture.get())
-        self.assertIn('00:01.000', capture.get())
+        self.assertIn('cannot be analysed', output.getvalue())
+        self.assertIn('00:01.000', output.getvalue())
 
 
 class TestSolveClient(unittest.IsolatedAsyncioTestCase):
@@ -608,6 +640,53 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
         self.assertIn('deleted elsewhere', capture.get())
         self.assertEqual((client.attempts, client.scrambles_used), (1, 1))
         self.assertEqual(client.solves, [])
+
+    async def test_verdicts(self) -> None:
+        """Each decision is said, with the time it leaves."""
+        for stopped, flag, words in (
+                ('', '', '● Solve #4 saved  00:10.000 -2.00'),
+                ('', '+2', '▲ Solve #4 marked as +2  00:12.000'),
+                ('', 'DNF', '✕ Solve #4 marked as DNF'),
+                ('DNF', 'DNF', '✕ Solve #4 saved as DNF'),
+                # Taken back by another client before the decision
+                ('DNF', '', '● Solve #4 kept  00:10.000'),
+        ):
+            client = build_client()
+            client.info = {'name': 'default'}
+            client.screen.counter = 4
+            client.stats = TestScreen.STATS
+            data = {'date': 1, 'time': 10 ** 10, 'scramble': 'R'}
+            client.pending = client.build_solve(
+                {**data, 'flag': stopped}, 4,
+            )
+            client.screen.console = Console(
+                width=80, force_terminal=True, color_system=None,
+                file=StringIO(),
+            )
+            with (
+                    self.subTest(stopped=stopped, flag=flag),
+                    patch('term_timer.client.solve.SOUND_PLAYER'),
+                    client.screen.console.capture() as capture,
+            ):
+                await client.on_solve({**data, 'flag': flag})
+            self.assertEqual(capture.get().strip(), words)
+
+    async def test_attempts_taken_back(self) -> None:
+        """An attempt thrown away or made again is said so."""
+        for reason, words in (
+                ('discarded', 'Solve #4 discarded'),
+                ('retried', 'Solve #4 discarded, the same scramble comes back'),
+        ):
+            client = build_client()
+            client.screen.counter = 4
+            with (
+                    self.subTest(reason),
+                    patch('term_timer.client.solve.SOUND_PLAYER') as sounds,
+                    console.capture() as capture,
+            ):
+                await client.on_cancel({'counter': 4, 'reason': reason})
+            self.assertEqual(capture.get().strip(), words)
+            sounds.save_discarded.assert_called_once_with()
 
     async def test_awake_while_solving(self) -> None:
         """The screen stays on from the first scramble to the end."""

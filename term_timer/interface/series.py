@@ -15,12 +15,48 @@ SERIES_STYLE_FALLBACK = 'average'
 # Emoji celebrating a freshly broken record, per series entry, with a
 # generic fallback for any size/kind not listed
 SERIES_RECORD_EMOJI: dict[tuple[str, int], str] = {
-    ('ao', 5): ':boom:',
-    ('ao', 12): ':muscle:',
-    ('ao', 100): ':crown:',
-    ('ao', 1000): ':trophy:',
+    ('ao', 5): '💥',
+    ('ao', 12): '💪',
+    ('ao', 100): '👑',
+    ('ao', 1000): '🏆',
 }
-SERIES_RECORD_EMOJI_FALLBACK = ':sparkles:'
+SERIES_RECORD_EMOJI_FALLBACK = '✨'
+
+
+def series_label(token: str) -> str:
+    """
+    Name an average.
+
+    Args:
+        token: Its token, such as ``ao5``.
+
+    Returns:
+        ``Ao5``.
+
+    """
+    return token.capitalize()
+
+
+def record_name(kind: str) -> tuple[str, str]:
+    """
+    Name a record.
+
+    Args:
+        kind: ``single``, or the token of an average.
+
+    Returns:
+        Its emoji and its name.
+
+    """
+    if kind == 'single':
+        return '🚀', 'New PB!'
+
+    return (
+        SERIES_RECORD_EMOJI.get(
+            (kind[:2], int(kind[2:])), SERIES_RECORD_EMOJI_FALLBACK,
+        ),
+        f'Best { series_label(kind) }',
+    )
 
 
 class SeriesReporter:
@@ -66,7 +102,7 @@ class SeriesReporter:
             Capitalised label such as ``Ao5`` or ``Mo3``.
 
         """
-        return f'{ kind.capitalize() }{ size }'
+        return series_label(f'{ kind }{ size }')
 
     @classmethod
     def series_line(
@@ -113,14 +149,7 @@ class SeriesReporter:
             previous: The former one.
 
         """
-        if kind == 'single':
-            emoji, label = ':rocket:', 'New PB !'
-        else:
-            series = (kind[:2], int(kind[2:]))
-            emoji = SERIES_RECORD_EMOJI.get(
-                series, SERIES_RECORD_EMOJI_FALLBACK,
-            )
-            label = f'Best { self.series_label(*series) }'
+        emoji, label = record_name(kind)
 
         self.console.print(
             f'[record]{ emoji }'

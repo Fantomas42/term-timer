@@ -42,10 +42,13 @@ from term_timer.client.launcher import LaunchError
 from term_timer.client.screen import SolveScreen
 from term_timer.client.summary import print_session_summary
 from term_timer.client.summary import print_step_summary
+from term_timer.constants import DNF
 from term_timer.constants import ESCAPE_CHAR
 from term_timer.constants import HELP_CHAR
 from term_timer.constants import SECOND
+from term_timer.formatter import format_delta
 from term_timer.formatter import format_time
+from term_timer.interface.design.bricks.message import MessageKind
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.logger import spawn
 from term_timer.protocol.frames import INFO_TOPIC
@@ -80,10 +83,14 @@ VERDICT_KEYS: Final[dict[str, str]] = {
 
 CLOSING_KEYS: Final = QUIT_KEYS | {'k'}
 
-VERDICT_MESSAGES: Final[dict[str, str]] = {
-    'DNF': 'Solve marked as DNF',
-    '+2': 'Solve marked as +2',
+VERDICT_MESSAGES: Final[dict[str, tuple[str, MessageKind]]] = {
+    'DNF': ('marked as DNF', 'bad'),
+    '+2': ('marked as +2', 'caution'),
 }
+
+SAVED: Final[tuple[str, MessageKind]] = ('saved', 'good')
+
+KEPT: Final[tuple[str, MessageKind]] = ('kept', 'good')
 
 # States the session goes through by itself, too short for keys of their own
 PASSING_STATES: Final = frozenset({'inspected', 'stop'})
@@ -492,10 +499,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             if self.attempts and not self.chained:
                 elapsed = time.monotonic_ns() - self.started
                 self.screen.clear_line(full=True)
-                self.screen.console.print(
-                    '⏳ [title]Session duration[/title] '
-                    f'[time]{ format_time(elapsed, allow_dnf=False) }[/time]',
-                )
+                self.screen.duration_line(elapsed)
         if self.chained:
             self.cube.send = None
         else:
@@ -1305,13 +1309,35 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             return
 
         await self.screen.wipe()
-        if changed:
-            self.screen.verdict_line(
-                VERDICT_MESSAGES.get(solve.flag, 'Solve kept'), 'caution',
-            )
-        elif self.leaving:
-            self.screen.verdict_line('Solve saved', 'success')
+        self.screen.verdict_line(*self.verdict(solve, changed=changed))
         SOUND_PLAYER.save_confirmed()
+
+    def verdict(
+            self, solve: Solve, *, changed: bool,
+    ) -> tuple[str, MessageKind]:
+        """
+        Tell what became of an attempt that is kept.
+
+        Args:
+            solve: The attempt.
+            changed: Whether its penalty is not the one it stopped with.
+
+        Returns:
+            The words after its name, and what the light tells.
+
+        """
+        time = format_time(solve.final_time).strip()
+        if solve.flag == DNF:
+            return VERDICT_MESSAGES[DNF] if changed else ('saved as DNF', 'bad')
+
+        message, kind = (
+            VERDICT_MESSAGES.get(solve.flag, KEPT) if changed else SAVED
+        )
+        message = f'{ message }  [bold text]{ time }[/bold text]'
+        if not changed and self.stats.get('delta'):
+            message += f' { format_delta(self.stats["delta"]) }'
+
+        return message, kind
 
     async def on_cancel(self, data: dict[str, Any]) -> None:
         """
@@ -1328,7 +1354,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         await self.screen.wipe()
 
         if reason == 'retried':
-            self.screen.verdict_line(self.retried_message)
+            self.screen.verdict_line(self.retried_message, 'none')
             SOUND_PLAYER.save_discarded()
             return
 
@@ -1336,7 +1362,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         if reason in COUNTED_REASONS:
             self.attempts += 1
         if reason == 'discarded':
-            self.screen.verdict_line(self.discarded_message)
+            self.screen.verdict_line(self.discarded_message, 'none')
             SOUND_PLAYER.save_discarded()
         elif reason in LOST_MESSAGES:
             self.screen.say(LOST_MESSAGES[reason], 'bad')
@@ -1344,12 +1370,12 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
     @property
     def retried_message(self) -> str:
         """What is said of an attempt made again."""
-        return 'Retrying scramble'
+        return 'discarded, the same scramble comes back'
 
     @property
     def discarded_message(self) -> str:
         """What is said of an attempt taken back."""
-        return 'Solve discarded'
+        return 'discarded'
 
     def exhausted(self) -> None:
         """Say that the daemon has nothing left to draw."""

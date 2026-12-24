@@ -6,6 +6,7 @@ from collections import deque
 from contextlib import AbstractContextManager
 from contextlib import ExitStack
 from contextlib import nullcontext
+from functools import partial
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
@@ -31,6 +32,10 @@ from term_timer.interface.inspection import Inspecter
 from term_timer.interface.report import SolveReporter
 from term_timer.interface.scrambler import Scrambler
 from term_timer.interface.screens.notice import notice
+from term_timer.interface.screens.notice import remark
+from term_timer.interface.screens.result import draw_result
+from term_timer.interface.screens.result import plain_result
+from term_timer.interface.screens.result import read_result
 from term_timer.interface.screens.running import Step
 from term_timer.interface.series import SeriesReporter
 from term_timer.interface.sounds import SOUND_PLAYER
@@ -38,14 +43,16 @@ from term_timer.interface.stopwatch import StopWatch
 from term_timer.interface.terminal import Terminal
 from term_timer.logger import spawn
 from term_timer.methods import get_method_analyser
-from term_timer.stats import TARGET_ALWAYS
 
 if TYPE_CHECKING:
     import asyncio
+    from collections.abc import Callable
     from collections.abc import Iterable
 
     from term_timer.bluetooth.interface import BluetoothInterface
     from term_timer.interface.design.bricks.text import Content
+    from term_timer.interface.design.theme import TerminalTheme
+    from term_timer.interface.screens.result import Figures
     from term_timer.solve import Solve
 
 logger = logging.getLogger(__name__)
@@ -61,7 +68,7 @@ PROMPTED: Final = (
 )
 
 
-class SolveScreen(
+class SolveScreen(  # ruff: ignore[too-many-public-methods]
         Terminal,
         Console,
         Orienter,
@@ -359,71 +366,40 @@ class SolveScreen(
             records: The records it broke.
 
         """
-        failed = solve.flag == DNF
-        if failed:
+        if solve.flag == DNF:
             SOUND_PLAYER.solve_failed()
         else:
             SOUND_PLAYER.solve_success()
 
-        duration = (
-            f'[duration]Duration #{ self.counter }:[/duration] '
-            f'[time]{ format_time(solve.time) }[/time] '
+        figures = self.show_analysis(solve) if solve.advanced else None
+        result = read_result(self.attempt, solve, stats, records, figures)
+        SCREEN.present(
+            partial(draw_result, result), partial(plain_result, result),
         )
-        if solve.advanced and failed:
-            self.console.print(f'{ duration }[dnf]DNF[/dnf]')
-            return
 
-        if solve.advanced:
-            self.show_analysis(solve)
-
-        delta = stats['delta']
-        self.console.print(
-            duration + (
-                '' if delta is None else self.series_line(delta, [
-                    (row['kind'], row['size'], row['value'])
-                    for row in stats['series']
-                ])
-            ),
-        )
-        for record in records:
-            self.print_record(
-                record['kind'], record['value'], record['previous'],
-            )
-
-        rows = [
-            (
-                row['size'],
-                -1 if row['best'] is None else row['best'],
-                -1 if row['worst'] is None else row['worst'],
-                TARGET_ALWAYS if row['target'] == 'any'
-                else -1 if row['target'] is None
-                else row['target'],
-            )
-            for row in stats['projections']
-        ]
-        if rows:
-            self.print_projections(rows)
-
-    def show_analysis(self, solve: 'Solve') -> None:
+    def show_analysis(self, solve: 'Solve') -> 'Figures | None':
         """
         Show the analysis, a failure of it costing nothing else.
 
         Args:
             solve: The attempt.
 
+        Returns:
+            What its moves tell, None when they tell nothing.
+
         """
         started = time.monotonic()
+        figures = None
         try:
-            self.analysis_line(solve)
+            figures = self.analysis_line(solve)
         except Exception:
             # The time is saved, and its decision is waited for: this is
             # no reason to leave
             logger.exception('The solve %s cannot be analysed', solve.date)
-            self.console.print(
-                'This solve cannot be analysed, see the log.',
-                style='warning',
-            )
+            self.say('This solve cannot be analysed, see the log.', 'caution')
         logger.debug('Analysed in %.3fs', time.monotonic() - started)
+
+        return figures
 
     def settle_line(self, verdicts: list[str]) -> None:
         """
@@ -464,27 +440,56 @@ class SolveScreen(
             command: The command helping with it.
 
         """
-        lines: Iterable[Content] = [sentence]
-        if kind is not None:
-            draw, plain = notice(kind, sentence, command)
-            lines = (
+        if kind is None:
+            self.write_lines(lambda *_: [sentence], lambda: [sentence])
+        else:
+            self.write_lines(*notice(kind, sentence, command))
+
+    def write_lines(
+            self,
+            draw: 'Callable[[TerminalTheme, int], Iterable[Content]]',
+            plain: 'Callable[[], Iterable[Content]]',
+    ) -> None:
+        """
+        Write a screen on the console of this one.
+
+        Not by the door: a screen may have a console of its own.
+
+        Args:
+            draw: The screen, for a theme and a width.
+            plain: The same data as plain text.
+
+        """
+        for line in (
                 draw(current_theme(), self.console.width)
                 if self.console.is_terminal else plain()
-            )
-        # Not by the door: a screen may have a console of its own
-        for line in lines:
+        ):
             self.console.print(line, markup=False, soft_wrap=True)
 
-    def verdict_line(self, message: str, style: str = 'warning') -> None:
+    def verdict_line(
+            self, message: str, style: MessageKind = 'caution',
+    ) -> None:
         """
         Say what became of the attempt.
 
         Args:
-            message: What was decided.
-            style: Style of the message.
+            message: What was decided, after the name of the attempt, with
+                the tags of the theme.
+            style: What its light tells.
 
         """
-        self.console.print(
-            f'[duration]Duration #{ self.counter }:[/duration] '
-            f'[{ style }]{ message }[/{ style }]',
-        )
+        self.write_lines(*remark(style, f'{ self.attempt } { message }'))
+
+    def duration_line(self, elapsed: int) -> None:
+        """
+        Say how long the session lasted.
+
+        Args:
+            elapsed: Nanoseconds.
+
+        """
+        spent = format_time(elapsed, allow_dnf=False)
+        self.write_lines(*remark(
+            'none',
+            f'[dim]Session duration[/dim] [bold text]{ spent }[/bold text]',
+        ))
