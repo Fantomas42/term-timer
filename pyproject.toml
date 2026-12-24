@@ -24,7 +24,7 @@ classifiers = [
 dependencies = [
     "rich>=14.2.0",
     "textual==6.6.0",
-    "bleak==1.1.0",
+    "bleak==3.1.0",
     "Jinja2==3.1.6",
     "bottle==0.13.3",
     "cryptography==50.0.0",
