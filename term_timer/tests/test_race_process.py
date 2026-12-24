@@ -38,7 +38,12 @@ class RaceScenarios(SolveTestCase):
 
     arguments: tuple[str, ...]
     scramble: str
-    header: str
+    # What an attempt is called, and the time the first one has to beat
+    name: str
+    target = ''
+
+    # The time to beat, as soon as there is one
+    scrambling = ''
 
     # Attempts there are before the first one
     former = 0
@@ -111,8 +116,12 @@ class RaceScenarios(SolveTestCase):
         terminal = self.race('2', '--replay', self.replay(2))
         screen = terminal.wait('Session duration')
         self.end(terminal)
-        self.assertIn(self.header, screen)
-        self.assertRegex(screen, r'(WIN|LOSS)')
+        first = f'{ self.name } attempt #{ self.former + 1 }'
+        self.assertRegex(screen, f'{ first } .*{ self.target }')
+        second = f'{ self.name } attempt #{ self.former + 2 }'
+        self.assertRegex(screen, rf'{ second } .*to beat 00:00\.\d+')
+        self.assertRegex(screen, rf'{ second } .*(WIN|LOSS) (by|tie)')
+        self.assertRegex(screen, r'Ghost +00:00\.\d+  (WIN|LOSS) ')
         self.assertEqual(len(self.solves()), 2)
         self.assertEqual(
             {solve['scramble'] for solve in self.solves()}, {self.scramble},
@@ -128,12 +137,12 @@ class RaceScenarios(SolveTestCase):
 
         second = self.race()
         second.wait('Session taken back')
-        second.wait(f'Attempt #{ number } ')
+        second.wait(f'{ self.name } attempt #{ number } ')
         second.wait(RESULT)
         second.wait('Save & next')
         time.sleep(0.1)
         second.press('d')
-        second.wait(f'Attempt #{ number + 1 }   scrambling')
+        second.wait(f'{ self.name } attempt #{ number + 1 }   ')
         second.wait('any key Scrambled')
         time.sleep(0.1)
         second.press('q')
@@ -193,7 +202,7 @@ class TestDaily(RaceScenarios):
 
     arguments = ('daily', '-d', DAY)
     scramble = daily_scramble(3, DAY)
-    header = f'Daily Scramble - { DAY }'
+    name = f'Daily { DAY }'
 
     test_replay = RaceScenarios.case_replay
     test_client_killed = RaceScenarios.case_client_killed
@@ -222,8 +231,9 @@ class TestDaily(RaceScenarios):
         before = date.today()  # ruff: ignore[call-date-today]
         terminal = self.open_terminal('daily')
         terminal.wait('any key Scrambled')
+        terminal.wait('attempt #1   scrambling')
         self.assertTrue(any(
-            f'Daily Scramble - { day }' in terminal.text
+            f'Daily { day } attempt #1 ' in terminal.text
             for day in (before, date.today())  # ruff: ignore[call-date-today]
         ))
         time.sleep(0.1)
@@ -236,7 +246,8 @@ class TestGhost(RaceScenarios):
 
     arguments = ('ghost', '1')
     scramble = SCRAMBLE
-    header = 'Ghost Race - Scramble #1 00:00.300'
+    name = 'Ghost #1'
+    target = r'to beat 00:00\.300'
     former = 1
 
     test_replay = RaceScenarios.case_replay

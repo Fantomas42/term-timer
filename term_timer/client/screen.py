@@ -372,7 +372,9 @@ class SolveScreen(  # ruff: ignore[too-many-public-methods]
             SOUND_PLAYER.solve_success()
 
         figures = self.show_analysis(solve) if solve.advanced else None
-        result = read_result(self.attempt, solve, stats, records, figures)
+        result = read_result(
+            self.attempt, solve, stats, records, figures,
+        )._replace(target=self.target)
         SCREEN.present(
             partial(draw_result, result), partial(plain_result, result),
         )

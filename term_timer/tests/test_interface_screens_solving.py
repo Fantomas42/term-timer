@@ -94,6 +94,28 @@ class TestApplying(ScreenTestCase):
                     for part in missing:
                         self.assertNotIn(part, words)
 
+    def test_target(self) -> None:
+        """The time to beat is in the title, but of a scramble left aside."""
+        view = Applying(
+            'Daily 2026-12-21 attempt #2', MOVES, 'z2', target=33 * SECOND,
+        )
+        for outcome, complete, shown in (
+                (None, False, True), ('scrambled', True, True),
+                ('', False, True), ('skipped', False, False),
+        ):
+            drawings = self.draw_all(partial(
+                draw_applying,
+                view._replace(outcome=outcome, complete=complete), None,
+            ))
+            for width, text in drawings.items():
+                with self.subTest(outcome=outcome, width=width):
+                    self.assertIs('to beat 00:33.000' in text, shown)
+                    self.assertIs('skipped' in text, not shown)
+        self.assertEqual(
+            plain_applying(view)[0],
+            '# Daily 2026-12-21 attempt #2, to beat 00:33.000',
+        )
+
     def test_next_move(self) -> None:
         """What is done fades, the next move stands out, with a cube only."""
         theme = current_theme()
@@ -182,7 +204,10 @@ class TestRunning(ScreenTestCase):
         Step('PLL', 10 * SECOND, SECOND, 19),
     )
 
-    def view(self, *ghosts: float, total: float | None = None) -> Running:
+    def view(
+            self, *ghosts: float, total: float | None = None,
+            target: float | None = None,
+    ) -> Running:
         """
         Make an attempt, raced or not.
 
@@ -196,7 +221,8 @@ class TestRunning(ScreenTestCase):
         ) if ghosts else self.steps
 
         return Running(
-            'Solve #1', 'Go [GO]:', 'timer_10', '00:10.123', steps, 6, '👻',
+            'Solve #1', 'Go [GO]:', 'timer_10', '00:10.123', steps, 6,
+            None if target is None else int(target * SECOND),
             None if total is None else int(total * SECOND),
         )
 
@@ -243,12 +269,19 @@ class TestRunning(ScreenTestCase):
 
     def test_outcomes(self) -> None:
         """The last step ends a solve, wins or loses a race."""
-        for ghosts, total, word in (
-                ((), 10, 'solved'), ((), 11, 'stopped'), ((), 0, 'given up'),
-                ((1, 5, 11), 10, 'WIN'), ((1, 5, 10), 10, 'WIN'),
-                ((1, 5, 9), 10, 'LOSS'), ((1, 5, 11), 12, 'stopped'),
+        for ghosts, target, total, word in (
+                ((), None, 10, 'solved'), ((), None, 11, 'stopped'),
+                ((), None, 0, 'given up'),
+                ((1, 5, 11), 11, 10, 'WIN by 1.00'),
+                ((1, 5, 10), 10, 10, 'WIN tie'),
+                ((1, 5, 9), 9, 10, 'LOSS by 1.00'),
+                ((1, 5, 11), 11, 12, 'stopped'),
+                ((1, 5, 11), 11, 0, 'given up'),
+                # Two seconds of penalty, and a ghost without its steps
+                ((1, 5, 9), 11, 10, 'WIN by 1.00'),
+                ((), 9.5, 10, 'LOSS by 0.50'),
         ):
-            view = self.view(*ghosts, total=total)
+            view = self.view(*ghosts, total=total, target=target)
             with self.subTest(word):
                 for text in self.draw_all(
                         partial(draw_running, view),
@@ -259,14 +292,44 @@ class TestRunning(ScreenTestCase):
 
     def test_ghost(self) -> None:
         """Each step tells how far the ghost is."""
-        view = self.view(1, 9.5, 11, total=10)
+        view = self.view(1, 9.5, 11, total=10, target=11)
         for text in self.draw_all(partial(draw_running, view)).values():
-            self.assertRegex(text, r'👻\s+1\.00\s+▼\s+\+1\.00')
-            self.assertRegex(text, r'👻\s+9\.50\s+▲\s+-0\.50')
+            words = ' '.join(re.sub(r'[│━]', ' ', text).split())
+            for part in ('ghost 1.00 ▼ +1.00', 'ghost 9.50 ▲ -0.50'):
+                self.assertIn(part, words)
         plain = plain_running(view)
+        self.assertEqual(
+            plain[0], '# Solve #1, WIN by 1.00, to beat 00:11.000',
+        )
         self.assertNotRegex('\n'.join(plain), DRAWN)
         self.assertEqual(plain[1].split()[-2:], ['Ghost', 'Gap'])
         self.assertEqual(plain[2].split()[-2:], ['1.00', '+1.00'])
+
+    def test_gap_bars(self) -> None:
+        """Ahead is on the left of the axis, behind on its right."""
+        view = self.view(1, 9.5, 10, total=10, target=10)
+        lines = draw_running(view, current_theme(), 120)[1:4]
+        bars = [line.plain[1:-1].partition('│') for line in lines]
+        self.assertEqual(
+            [(left.count('━'), right.count('━')) for left, _, right in bars],
+            [(0, 14), (7, 0), (0, 0)],
+        )
+        self.assertEqual(len({len(left) for left, *_ in bars}), 1)
+
+    def test_target(self) -> None:
+        """The time to beat is in the title, the lead next to the time."""
+        for ghosts, lead in (
+                ((1, 5, 11), 'ahead by 1.00'), ((1, 5, 10), 'ahead by 0.00'),
+                ((1, 5, 9.5), 'behind by 0.50'), ((), ''),
+        ):
+            view = self.view(*ghosts, target=11)
+            for text in self.draw_all(partial(draw_running, view)).values():
+                top, *_, last = text.splitlines()
+                self.assertIn('to beat 00:11.000', top)
+                self.assertNotIn('solving', top)
+                self.assertEqual(
+                    last.strip('│ '), f'Go [GO]: 00:10.123  { lead }'.strip(),
+                )
 
     def test_first_steps(self) -> None:
         """A ghost knowing some of the steps only holds the others."""

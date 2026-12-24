@@ -385,6 +385,7 @@ class TestScreen(unittest.TestCase):
         """The last step only says who won, several being left or not."""
         screen = SolveScreen(parse('-o', 'UF'))
         screen.init_step_tracking()
+        screen.target = 3 * 10 ** 9 + 1
         for index in range(3):
             screen.steps.append({
                 'name': 'OLL', 'index': index, 'time': (index + 1) * 10 ** 9,

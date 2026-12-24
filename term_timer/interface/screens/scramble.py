@@ -24,6 +24,8 @@ from term_timer.interface.design.plain import plain_heading
 from term_timer.interface.design.plain import plain_sheet
 from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
+from term_timer.interface.screens.race import draw_target
+from term_timer.interface.screens.race import spell_target
 
 
 class Scrambling(NamedTuple):
@@ -176,6 +178,7 @@ class Applying(NamedTuple):
         applied: What was done, with the tags of the theme.
         complete: Whether the cube is scrambled, whatever the way.
         outcome: What became of it, once nothing is applied any more.
+        target: The time to beat, None when nothing is raced.
 
     """
 
@@ -189,6 +192,7 @@ class Applying(NamedTuple):
     applied: str = ''
     complete: bool = False
     outcome: str | None = None
+    target: int | None = None
 
 
 def draw_moves(theme: TerminalTheme, view: Applying) -> Text:
@@ -286,7 +290,8 @@ def draw_applying(
             return living_frame(
                 theme, title,
                 [*block, *body, paint(theme, (view.advice, 'consign'))],
-                width, state=paint(theme, ('scrambling', 'dim')),
+                width,
+                state=draw_target(theme, view.target, 'scrambling', 'dim'),
             )
 
         lines = draw(*picture)
@@ -294,11 +299,14 @@ def draw_applying(
             return draw()
         return lines
 
-    colour = 'good' if view.complete else 'line'
-
     return frame(
-        theme, title, [*picture, *body], width, colour=colour,
-        state=paint(theme, (view.outcome, 'good' if view.complete else 'dim')),
+        theme, title, [*picture, *body], width,
+        colour='good' if view.complete else 'line',
+        # A scramble left aside is no race
+        state=draw_target(
+            theme, view.target if view.complete or not view.outcome else None,
+            view.outcome, 'good' if view.complete else 'dim',
+        ),
     )
 
 
@@ -322,7 +330,9 @@ def plain_applying(view: Applying) -> list[str]:
         sheet.append(('Scrambled', f'{ share }{ " EO" * edges_oriented }'))
 
     return [
-        plain_heading(view.title),
+        plain_heading(
+            view.title, *filter(None, [spell_target(view.target)]),
+        ),
         *plain_sheet(sheet),
         *(plain_cube(view.picture.state) if view.picture else []),
     ]

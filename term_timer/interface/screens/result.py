@@ -25,6 +25,7 @@ from term_timer.interface.design.plain import plain_heading
 from term_timer.interface.design.plain import plain_sheet
 from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
+from term_timer.interface.screens.race import outrun
 from term_timer.interface.series import record_name
 from term_timer.interface.series import series_label
 from term_timer.solve import Solve
@@ -95,6 +96,7 @@ class Result(NamedTuple):
         records: The records it broke.
         projections: What the next one can do.
         figures: What its moves tell, None without them.
+        target: The time it had to beat, None when nothing is raced.
 
     """
 
@@ -106,6 +108,15 @@ class Result(NamedTuple):
     records: Sequence[Record] = ()
     projections: Sequence[Projection] = ()
     figures: Figures | None = None
+    target: int | None = None
+
+    @property
+    def final(self) -> int:
+        """The time that counts, its penalty included, 0 for a DNF."""
+        if self.flag == DNF:
+            return 0
+
+        return self.time + (2 * SECOND if self.flag == PLUS_TWO else 0)
 
 
 def read_result(
@@ -199,7 +210,7 @@ def duration(result: Result) -> Parts:
         return [(DNF, 'bold bad'), (f' ({ time })', 'dim')]
     if result.flag == PLUS_TWO:
         return [
-            (clock(result.time + 2 * SECOND), 'bold text'),
+            (clock(result.final), 'bold text'),
             (f' = { time } ', 'dim'), (PLUS_TWO, 'bold caution'),
         ]
 
@@ -224,6 +235,28 @@ def broken(record: Record) -> Parts:
         (f' { clock(record.value) }', 'bold good'), (f' { delta }', colour),
         (f' was { clock(record.previous) }', 'dim'),
     ]
+
+
+def raced(result: Result, target: int) -> Parts:
+    """
+    Tell the time to beat, and who wins.
+
+    Args:
+        result: The attempt.
+        target: That time.
+
+    Returns:
+        The time, the word and the gap, which a DNF does not have.
+
+    """
+    word, colour = outrun(result.final, target)
+    parts = [(clock(target), 'text'), (f'  { word }', f'bold { colour }')]
+    if result.final:
+        parts.append((
+            f' { gap(result.final - target)[0] }', f'bold { colour }',
+        ))
+
+    return parts
 
 
 def reach(projection: Projection) -> list[Parts]:
@@ -262,6 +295,8 @@ def standing(result: Result) -> tuple[str, str]:
     """
     if result.flag == DNF:
         return DNF, 'bad'
+    if result.target is not None:
+        return outrun(result.final, result.target)
     if result.flag == PLUS_TWO:
         return PLUS_TWO, 'caution'
 
@@ -301,6 +336,8 @@ def draw_result(
     ]
 
     rows = [('Duration', 'duration', first)]
+    if result.target is not None:
+        rows.append(('Ghost', 'record', [raced(result, result.target)]))
     rows += [
         (
             '' if index else 'Record', 'record',
@@ -372,6 +409,8 @@ def plain_result(result: Result) -> list[str]:
 
     """
     pairs = [('Duration', spell(duration(result)))]
+    if result.target is not None:
+        pairs.append(('Ghost', spell(raced(result, result.target))))
     if result.delta is not None:
         pairs.append(('Gap', gap(result.delta)[0]))
     pairs += [

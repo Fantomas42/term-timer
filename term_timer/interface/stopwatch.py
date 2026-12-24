@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from rich.text import Text
 
 from term_timer.config import TIMER_MOTTO
-from term_timer.constants import GHOST_EMOJI
 from term_timer.constants import REFRESH
 from term_timer.constants import SECOND
 from term_timer.formatter import format_time
@@ -46,6 +45,7 @@ class StopWatch:
         start_time: Nanosecond timestamp when the solve started.
         end_time: Nanosecond timestamp when the solve ended.
         metronome: Interval in seconds for metronome beeps (0.0 disables).
+        target: The time to beat, None when nothing is raced.
         solve_completed_event: Asyncio event signaling solve completion.
 
     """
@@ -75,9 +75,9 @@ class StopWatch:
         self.end_time: int = 0
 
         self.metronome: float = 0.0
+        self.target: int | None = None
         self.step_width: int = 0
 
-        self.ghost_emoji: str = GHOST_EMOJI
         self.motto: str = TIMER_MOTTO
 
         # The time and the steps as they are drawn, and the style they were
@@ -143,7 +143,7 @@ class StopWatch:
         return Running(
             self.attempt, self.motto, self.shown_style or 'timer_base',
             self.clock, tuple(self.done_steps), self.step_width,
-            self.ghost_emoji, total,
+            self.target, total,
         )
 
     def draw_attempt(self, theme: TerminalTheme, width: int) -> list[Text]:

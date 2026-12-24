@@ -6,24 +6,29 @@ from rich.text import Text
 
 from term_timer.constants import SECOND
 from term_timer.formatter import format_duration
-from term_timer.formatter import format_ghost_delta
 from term_timer.formatter import format_time
 from term_timer.interface.design.bricks.bar import FULL
 from term_timer.interface.design.bricks.bar import bar
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
 from term_timer.interface.design.bricks.frame import living_frame
+from term_timer.interface.design.bricks.gap import gap
 from term_timer.interface.design.bricks.row import row
 from term_timer.interface.design.bricks.table import Column
 from term_timer.interface.design.bricks.text import Content
 from term_timer.interface.design.bricks.text import align
 from term_timer.interface.design.bricks.text import hold
-from term_timer.interface.design.bricks.text import markup
 from term_timer.interface.design.bricks.text import paint
 from term_timer.interface.design.bricks.text import wrap
 from term_timer.interface.design.plain import plain_heading
 from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
+from term_timer.interface.screens.race import draw_gaps
+from term_timer.interface.screens.race import draw_lead
+from term_timer.interface.screens.race import draw_target
+from term_timer.interface.screens.race import margin
+from term_timer.interface.screens.race import outrun
+from term_timer.interface.screens.race import spell_target
 from term_timer.interface.screens.reconstruction import step_colours
 
 # Seconds left under which the inspection gets urgent, then critical
@@ -61,6 +66,11 @@ class Step(NamedTuple):
     htm: int
     ghost: int | None = None
 
+    @property
+    def gap(self) -> int | None:
+        """Time lost on the ghost, under zero when ahead of it."""
+        return None if self.ghost is None else self.time - self.ghost
+
 
 class Running(NamedTuple):
     """
@@ -73,7 +83,7 @@ class Running(NamedTuple):
         clock: The running time, as it is written.
         steps: Steps done, in their order.
         names: Columns of the longest name, for the others not to move.
-        sign: What tells the times of the ghost.
+        target: The time to beat, None when nothing is raced.
         total: Time it was stopped at, None while it runs, 0 for an
             attempt given up.
 
@@ -85,7 +95,7 @@ class Running(NamedTuple):
     clock: str
     steps: tuple[Step, ...] = ()
     names: int = 0
-    sign: str = ''
+    target: int | None = None
     total: int | None = None
 
 
@@ -152,7 +162,8 @@ def step_lines(
     """
     Draw the steps done, a line each.
 
-    Their bars share a scale, up to the last step done.
+    Their bars share a scale: the time up to the last step done, or in a
+    race the largest gap with the ghost.
 
     Args:
         theme: The theme to take the colours from.
@@ -165,7 +176,8 @@ def step_lines(
     """
     steps = view.steps
     colours = step_colours([step.name for step in steps])
-    raced = any(step.ghost is not None for step in steps)
+    gaps = [step.gap for step in steps]
+    raced = any(delta is not None for delta in gaps)
 
     columns: list[tuple[bool, list[Content]]] = [
         (False, [
@@ -185,15 +197,13 @@ def step_lines(
         columns += [
             (True, [
                 '' if step.ghost is None else paint(
-                    theme, f'{ view.sign } ',
+                    theme, ('ghost ', 'dim'),
                     (format_duration(step.ghost), 'text'),
                 )
                 for step in steps
             ]),
             (True, [
-                '' if step.ghost is None
-                else markup(theme, format_ghost_delta(step.time - step.ghost))
-                for step in steps
+                '' if delta is None else gap(theme, delta) for delta in gaps
             ]),
         ]
 
@@ -205,7 +215,13 @@ def step_lines(
 
     lines = [Text(GAP).join(line) for line in zip(*cells, strict=True)]
     room = min(LONGEST_BAR, width - lines[0].cell_len - len(GAP))
-    if room >= SHORTEST_BAR and not raced:
+    if raced:
+        # None of them when there is no room
+        for line, drawn in zip(
+                lines, draw_gaps(theme, gaps, room), strict=False,
+        ):
+            line.append(GAP).append_text(drawn)
+    elif room >= SHORTEST_BAR:
         for line, step, colour in zip(lines, steps, colours, strict=True):
             line.append_text(paint(
                 theme, GAP, *step_part(step, steps[-1].time, room, colour),
@@ -245,7 +261,8 @@ def outcome(view: Running) -> tuple[str, str]:
     Tell how an attempt ended.
 
     It is solved when its last step is what stopped the time. Then only
-    does it win or lose against a ghost.
+    does it win or lose, against the time to beat: the last one of the
+    steps of the ghost leaves its penalty out.
 
     Args:
         view: The attempt, stopped.
@@ -260,10 +277,10 @@ def outcome(view: Running) -> tuple[str, str]:
     last = view.steps[-1] if view.steps else None
     if last is None or last.time != view.total:
         return 'stopped', 'caution'
-    if last.ghost is None:
+    if view.target is None:
         return 'solved', 'good'
 
-    return ('WIN', 'good') if last.time <= last.ghost else ('LOSS', 'bad')
+    return outrun(view.total, view.target)
 
 
 def draw_running(
@@ -286,20 +303,28 @@ def draw_running(
 
     if view.total is not None:
         word, colour = outcome(view)
-        raced = word in {'WIN', 'LOSS'}
+        if view.target is None or word not in {'WIN', 'LOSS'}:
+            return frame(
+                theme, title, body, width, dot=colour,
+                state=paint(theme, (word, 'dim')),
+            )
         return frame(
-            theme, title, body, width, dot=colour,
-            colour=colour if raced else 'line',
-            state=paint(theme, (word, f'bold { colour }' if raced else 'dim')),
+            theme, title, body, width, colour=colour,
+            state=paint(
+                theme, (word, f'bold { colour }'),
+                (hold(f' { margin(view.total, view.target) }'), 'text'),
+            ),
         )
 
     clock = paint(theme, (hold(view.clock), 'bold text'))
     if view.motto:
         clock = paint(theme, (view.motto, f'bold { view.colour }'), ' ', clock)
+    if view.steps and (delta := view.steps[-1].gap) is not None:
+        clock = paint(theme, clock, GAP, draw_lead(theme, delta))
 
     return living_frame(
         theme, title, [*body, clock], width,
-        state=paint(theme, ('solving', 'accent')),
+        state=draw_target(theme, view.target, 'solving', 'accent'),
     )
 
 
@@ -336,7 +361,14 @@ def plain_running(view: Running) -> list[str]:
                 ],
             )
 
+    word = outcome(view)[0]
+    notes = [word]
+    if view.target is not None:
+        if view.total and word in {'WIN', 'LOSS'}:
+            notes = [f'{ word } { margin(view.total, view.target) }']
+        notes.append(spell_target(view.target))
+
     return [
-        plain_heading(view.title, outcome(view)[0]),
+        plain_heading(view.title, *notes),
         *plain_table(columns, rows),
     ]

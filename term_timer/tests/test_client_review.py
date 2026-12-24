@@ -1,4 +1,5 @@
 """Tests for what is shown of the attempts made on one scramble."""
+import re
 import unittest
 from argparse import Namespace
 from typing import TYPE_CHECKING
@@ -15,7 +16,6 @@ from term_timer.client.request import race_request
 from term_timer.client.review import Subject
 from term_timer.client.review import print_scramble_doctor
 from term_timer.client.review import print_scramble_review
-from term_timer.client.review import race_header
 from term_timer.interface.console import theme as console_theme
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.stats import SolveStatisticsReporter
@@ -24,26 +24,6 @@ from term_timer.tests.test_ghost import make_solve
 
 if TYPE_CHECKING:
     from term_timer.annotations import DoctorReport
-
-
-class TestRaceHeader(unittest.TestCase):
-    """Tests for the header line of a raced session."""
-
-    def test_header_carries_the_time_to_beat(self) -> None:
-        """The elected ghost puts its official time in the header."""
-        header = race_header(
-            '[daily]📅 Daily Scramble - 2026-07-26[/daily]',
-            2_608_404_439,
-        )
-
-        self.assertIn('Daily Scramble - 2026-07-26', header)
-        self.assertIn('2.60', header)
-
-    def test_header_without_ghost_omits_the_time(self) -> None:
-        """A ghostless session still announces what it runs."""
-        header = race_header('[ghost]Ghost Race - Scramble #3[/ghost]', None)
-
-        self.assertEqual(header, '[ghost]Ghost Race - Scramble #3[/ghost]')
 
 
 class TestPrintScrambleDoctor(unittest.TestCase):
@@ -216,6 +196,77 @@ class TestPrintScrambleReview(unittest.TestCase):
             self.review(options),
             ['print_summary', 'attempts_listing'],
         )
+
+
+class TestRace(unittest.IsolatedAsyncioTestCase):
+    """What a race adds to a session: its name and the time to beat."""
+
+    @staticmethod
+    def build(kind: str, *arguments: str) -> DailyClient | GhostClient:
+        """
+        Build the client of a race that is open.
+
+        Returns:
+            The client.
+
+        """
+        options = get_parser().parse_args([kind, *arguments])
+        client = (DailyClient if kind == 'daily' else GhostClient)(
+            options, race_request(options),
+        )
+        client.info = {
+            'name': '2026-12-31' if kind == 'daily' else '79ea140539ce9a4d',
+            'race': {'label': '#500', 'scramble': 'R U', 'time': None},
+        }
+
+        return client
+
+    async def test_name(self) -> None:
+        """The day is the one of the opening, whatever the day it is."""
+        for kind, arguments, name, title in (
+                ('daily', (), 'Daily 2026-12-31', '2026-12-31'),
+                ('ghost', ('500',), 'Ghost #500', '#500'),
+        ):
+            client = self.build(kind, *arguments)
+            with mock.patch.object(client, 'read_info'):
+                self.assertTrue(client.announce())
+            client.screen.counter = 2
+            self.assertEqual(client.screen.attempt, f'{ name } attempt #2')
+            client.tell_session()
+            self.assertEqual(client.footer.state.name, title)
+            self.assertEqual(client.footer.state.count, '#2')
+
+    async def test_target(self) -> None:
+        """The time to beat is the one told before the scramble."""
+        client = self.build('daily')
+        await client.on_scramble({})
+        self.assertIsNone(client.screen.target)
+        race = {**client.info['race'], 'time': 10 ** 10}
+        await client.on_info({**client.info, 'race': race})
+        self.assertIsNone(client.screen.target)
+        await client.on_scramble({})
+        self.assertEqual(client.screen.target, 10 ** 10)
+
+    async def test_penalty(self) -> None:
+        """Two seconds more lose a race, a DNF needing no word."""
+        client = self.build('daily')
+        for flag, target, changed, wanted in (
+                ('+2', 10 ** 10, True, '[bad]LOSS +1.00[/bad]'),
+                ('+2', 11 * 10 ** 9, True, '[good]WIN 0.00[/good]'),
+                ('', 10 ** 10, True, '[good]WIN -1.00[/good]'),
+                ('', 10 ** 10, False, ''), ('+2', None, True, ''),
+                ('DNF', 10 ** 10, True, ''),
+        ):
+            with self.subTest(flag=flag, target=target, changed=changed):
+                solve = client.build_solve({
+                    'date': 1, 'time': 9 * 10 ** 9, 'scramble': 'R U',
+                    'flag': flag,
+                }, 2)
+                client.screen.target = target
+                message, _kind = client.verdict(solve, changed=changed)
+                self.assertEqual(
+                    ''.join(re.findall(r'\[(?:good|bad)\].*', message)), wanted,
+                )
 
 
 class TestReviewOfARace(unittest.IsolatedAsyncioTestCase):

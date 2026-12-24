@@ -8,6 +8,7 @@ from rich.cells import cell_len
 from term_timer.constants import DNF
 from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
+from term_timer.constants import SolveFlag
 from term_timer.interface.design.bricks.text import HARD_SPACE
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.screens.notice import remark
@@ -104,6 +105,33 @@ class TestResultScreen(ScreenTestCase):
                     span.style for span in top.spans
                 ])
                 self.assertIn(f'Duration { duration }', words(first.plain))
+
+    def test_race(self) -> None:
+        """The time to beat, and who wins, penalty included."""
+        theme = TerminalTheme('nuit', {})
+        plain = FULL._replace(records=(), projections=(), averages=())
+        cases: tuple[tuple[SolveFlag, int, str, str, str], ...] = (
+            ('', 28, 'WIN', 'good', '00:28.000 WIN -1.00'),
+            ('', 27, 'WIN', 'good', '00:27.000 WIN 0.00'),
+            ('', 26, 'LOSS', 'bad', '00:26.000 LOSS +1.00'),
+            ('+2', 28, 'LOSS', 'bad', '00:28.000 LOSS +1.00'),
+            ('DNF', 28, 'DNF', 'bad', '00:28.000 LOSS'),
+        )
+        for flag, target, state, colour, ghost in cases:
+            result = plain._replace(flag=flag, target=target * SECOND)
+            with self.subTest(flag=flag, target=target):
+                top = draw_result(result, theme, 100)[0]
+                self.assertIn(f'─ { state } ─╮', top.plain)
+                self.assertIn(theme.style(colour), [
+                    span.style for span in top.spans
+                ])
+                for text in self.draw_all(
+                        partial(draw_result, result),
+                ).values():
+                    self.assertIn(f'Ghost { ghost }', words(text))
+                self.assertIn(f'Ghost { ghost }', [
+                    ' '.join(line.split()) for line in plain_result(result)
+                ])
 
     def test_first(self) -> None:
         """The first solve of a session, by hand, is a time alone."""

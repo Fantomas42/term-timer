@@ -42,6 +42,9 @@ class Scrambler:
         # Attributes from Inspecter mixin
         inspection_length: float
 
+        # Attributes from StopWatch mixin
+        target: int | None
+
         # Attributes of the classes using the mixin
         show_cube: bool
         bluetooth_interface: BluetoothInterface | None
@@ -105,6 +108,7 @@ class Scrambler:
             advice=self.advice,
             picture=picture,
             followed=self.bluetooth_interface is not None,
+            target=self.target,
         )
 
         if SCREEN.region is None:

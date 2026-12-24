@@ -8,7 +8,6 @@ from typing import NamedTuple
 
 from term_timer.aggregator import SolvesDoctorAggregator
 from term_timer.formatter import format_cube_option
-from term_timer.formatter import format_time
 from term_timer.formatter import plural
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.screens.doctor import DoctorView
@@ -107,24 +106,6 @@ def read_attempts(
         )
         for rank, data in enumerate(stored, 1)
     ]
-
-
-def race_header(title: str, time: int | None) -> str:
-    """
-    Build the session header, carrying the time to beat when there is one.
-
-    Args:
-        title: The styled title naming the session.
-        time: The time of the ghost, None when nothing is raced yet.
-
-    Returns:
-        The header line to print.
-
-    """
-    if time is None:
-        return title
-
-    return f'{ title } [time]{ format_time(time) }[/time]'
 
 
 def print_scramble_doctor(options: Namespace, stack: list[Solve]) -> None:

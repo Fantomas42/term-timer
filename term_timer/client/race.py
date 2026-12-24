@@ -3,7 +3,7 @@ The clients of the sessions made on one scramble: daily and ghost.
 
 A race is a solving session whose attempts share a scramble. The daemon
 finds it, elects the ghost to beat and gives its times; what is added
-here is a header, and the review of the scramble at the end.
+here is the time to beat, and the review of the scramble at the end.
 """
 import logging
 from argparse import Namespace
@@ -16,14 +16,14 @@ from term_timer.client.review import Subject
 from term_timer.client.review import daily_subject
 from term_timer.client.review import ghost_subject
 from term_timer.client.review import print_scramble_review
-from term_timer.client.review import race_header
-from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import SolveClient
 from term_timer.constants import DAILY_DIRECTORY
-from term_timer.constants import GHOST_EMOJI
 from term_timer.constants import GHOSTS_DIRECTORY
 from term_timer.engine.race import join_reference
 from term_timer.exceptions import ReplayError
+from term_timer.interface.design.bricks.message import MessageKind
+from term_timer.interface.screens.race import outrun
+from term_timer.interface.screens.result import gap
 from term_timer.protocol.frames import Kind
 from term_timer.solve import Solve
 
@@ -55,24 +55,6 @@ class RaceClient(SolveClient):
         # Read once the scramble is known, the replay having to solve it
         self.replaying = bool(options.replay)
 
-    def build_screen(self) -> SolveScreen:
-        """
-        Prepare what draws the session.
-
-        Returns:
-            The screen, its scramble being the one of every attempt.
-
-        """
-        screen = super().build_screen()
-        screen.noun = 'Attempt'
-
-        return screen
-
-    @property
-    def heading(self) -> str:
-        """What the race is called, at its beginning."""
-        raise NotImplementedError
-
     @property
     def title(self) -> str:
         """What the race is called in the status bar."""
@@ -92,7 +74,7 @@ class RaceClient(SolveClient):
 
     def announce(self) -> bool:
         """
-        Name the race and the time to beat.
+        Name the attempts after the race, once it is known.
 
         Returns:
             Whether it can be run: a replay of another scramble cannot.
@@ -109,12 +91,48 @@ class RaceClient(SolveClient):
             self.code = 1
             return False
 
-        super().announce()
-        self.screen.console.print(
-            race_header(self.heading, self.race['time']),
-        )
+        self.screen.noun = f'{ self.subject.title } attempt'
 
-        return True
+        return super().announce()
+
+    async def on_scramble(self, data: dict[str, Any]) -> None:
+        """
+        Note the scramble, and the time to beat on it.
+
+        It is told before the scramble, and holds until the next one: an
+        attempt that wins is only raced by those after it.
+
+        Args:
+            data: The scramble.
+
+        """
+        await super().on_scramble(data)
+        self.screen.target = self.race['time']
+
+    def verdict(
+            self, solve: Solve, *, changed: bool,
+    ) -> tuple[str, MessageKind]:
+        """
+        Tell what became of an attempt that is kept.
+
+        Two seconds more can lose a race that was won.
+
+        Args:
+            solve: The attempt.
+            changed: Whether its penalty is not the one it stopped with.
+
+        Returns:
+            The words after its name, and what the light tells.
+
+        """
+        message, kind = super().verdict(solve, changed=changed)
+        time, target = solve.final_time, self.screen.target
+        if changed and time and target is not None:
+            word, colour = outrun(time, target)
+            message += f' [{ colour }]{ word } { gap(time - target)[0] }'
+            message += f'[/{ colour }]'
+
+        return message, kind
 
     def build_solve(self, data: dict[str, Any], rank: int) -> Solve:
         """
@@ -183,11 +201,6 @@ class DailyClient(RaceClient):
     directory = DAILY_DIRECTORY
 
     @property
-    def heading(self) -> str:
-        """What the race is called, at its beginning."""
-        return f'[daily]📅 Daily Scramble - { self.info["name"] }[/daily]'
-
-    @property
     def subject(self) -> Subject:
         """The scramble, for the review of its attempts."""
         return daily_subject(self.info['name'], self.options.cube)
@@ -198,14 +211,6 @@ class GhostClient(RaceClient):
 
     kind = Kind.GHOST
     directory = GHOSTS_DIRECTORY
-
-    @property
-    def heading(self) -> str:
-        """What the race is called, at its beginning."""
-        return (
-            f'[ghost]{ GHOST_EMOJI } Ghost Race - '
-            f'Scramble { self.race["label"] }[/ghost]'
-        )
 
     @property
     def title(self) -> str:

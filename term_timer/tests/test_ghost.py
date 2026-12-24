@@ -14,7 +14,6 @@ from rich.theme import Theme
 from term_timer.arguments import get_parser
 from term_timer.client import review as review_mod
 from term_timer.client.consultation import ConsultationError
-from term_timer.formatter import format_ghost_delta
 from term_timer.in_out import scramble_to_key
 from term_timer.interface import stats as stats_mod
 from term_timer.interface.console import theme as console_theme
@@ -175,38 +174,6 @@ class TestGhostSplits(unittest.TestCase):
         """A solve without moves yields no splits."""
         solve = make_solve(moves=None)
         self.assertEqual(solve.ghost_splits(build_groups('cfop')), ())
-
-
-class TestFormatGhostDelta(unittest.TestCase):
-    """Tests for the ghost delta formatter."""
-
-    def test_behind_is_red_down(self) -> None:
-        """A positive delta renders a red down arrow with a plus sign."""
-        self.assertEqual(
-            format_ghost_delta(390_000_000),
-            '[red]▼  +0.39[/red]',
-        )
-
-    def test_ahead_is_green_up(self) -> None:
-        """A negative delta renders a green up arrow with a minus sign."""
-        self.assertEqual(
-            format_ghost_delta(-390_000_000),
-            '[green]▲  -0.39[/green]',
-        )
-
-    def test_tie_counts_as_ahead(self) -> None:
-        """A zero delta renders as ahead."""
-        self.assertEqual(
-            format_ghost_delta(0),
-            '[green]▲   0.00[/green]',
-        )
-
-    def test_values_share_a_column(self) -> None:
-        """Deltas of different magnitudes render on the same width."""
-        self.assertEqual(
-            len(format_ghost_delta(390_000_000).replace('red', '')),
-            len(format_ghost_delta(-13_180_000_000).replace('green', '')),
-        )
 
 
 class TestGhostSounds(unittest.TestCase):

@@ -7,9 +7,6 @@ write = 1
 ["client/drill.py"]
 write = 3
 
-["client/race.py"]
-write = 1
-
 ["client/routine.py"]
 write = 4
 

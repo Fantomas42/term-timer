@@ -221,11 +221,11 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         terminal.press(' ')
 
         terminal.wait('Routine 3/6: Daily')
-        terminal.wait('Attempt #1   scrambling')
+        terminal.wait(f'Daily { DAY } attempt #1   scrambling')
         self.solve_on_cube(terminal, daily_scramble(3, DAY))
 
         terminal.wait('Routine 4/6: Ghost')
-        terminal.wait('Attempt #2   scrambling')
+        terminal.wait('attempt #2   to beat')
         self.solve_on_cube(terminal, SCRAMBLE)
 
         terminal.wait('Routine 5/6: Train')

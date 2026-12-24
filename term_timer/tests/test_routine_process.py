@@ -107,7 +107,7 @@ class TestRoutine(RoutineTestCase):
         self.cube.turn(SEXY)
 
         terminal.wait('Routine 3/4: Daily')
-        terminal.wait('Attempt #1   scrambling')
+        terminal.wait(f'Daily { DAY } attempt #1   scrambling')
         # The drill left the cube unsolved
         self.cube.turn(UNDO)
         self.solve_on_cube(terminal, daily_scramble(3, DAY))

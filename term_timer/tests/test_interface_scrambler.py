@@ -25,6 +25,7 @@ class LoneScrambler(Scrambler):
     orientation_faces = 'UF'
     cube_orientation_moves = parse_moves('')
     inspection_length = 0
+    target = None
 
     def __init__(self, moves: str = MOVES, size: int = 3) -> None:
         """

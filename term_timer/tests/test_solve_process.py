@@ -139,6 +139,9 @@ RESULT: Final = 'Duration    '
 class SolveTestCase(ProcessTestCase):
     """The same, solving."""
 
+    # What follows the name of an attempt while it is scrambled
+    scrambling = 'scrambling'
+
     def run_client(self, *arguments: str, **options: Any) -> PseudoTerminal:  # ruff: ignore[any-type]
         """
         Solve in a terminal.
@@ -195,10 +198,9 @@ class SolveTestCase(ProcessTestCase):
         """Flag of each solve written."""
         return [solve.get('flag', '') for solve in self.solves()]
 
-    @staticmethod
-    def start(terminal: PseudoTerminal, number: int) -> None:
+    def start(self, terminal: PseudoTerminal, number: int) -> None:
         """Start an attempt by hand."""
-        terminal.wait(f'#{ number }   scrambling')
+        terminal.wait(f'#{ number }   { self.scrambling }')
         terminal.wait('any key Scrambled')
         time.sleep(0.1)
         terminal.press(' ')
