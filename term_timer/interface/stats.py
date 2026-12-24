@@ -8,7 +8,6 @@ from bisect import bisect_right
 from datetime import date
 from functools import partial
 
-import plotext as plt
 from cubing_algs.annotations import CubeOrientation
 
 from term_timer.config import STATS_GRAPH_SERIES
@@ -19,9 +18,6 @@ from term_timer.constants import DAILY_ZONE_SQUARES
 from term_timer.constants import DNF
 from term_timer.constants import GRAPH_CONSOLE_LIMIT
 from term_timer.constants import SECOND
-from term_timer.formatter import format_fluency
-from term_timer.formatter import format_time
-from term_timer.interface.console import console
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.screens.attempts import Attempt
 from term_timer.interface.screens.attempts import AttemptsView
@@ -40,7 +36,6 @@ from term_timer.interface.screens.trend import has_trend
 from term_timer.interface.screens.trend import plain_trend
 from term_timer.solve import Solve
 from term_timer.stats import DailySummary
-from term_timer.stats import DrillStatistics
 from term_timer.stats import SolveStatistics
 
 
@@ -273,75 +268,3 @@ class DailySummaryReporter(DailySummary):
         time = f'{ best / SECOND:.2f}' if best else DNF
 
         return f'{ title } · { day } · { time }\n{ self.squares(day) }'
-
-
-class DrillStatisticsReporter(DrillStatistics):
-    """Displays the statistics of a drill session."""
-
-    def time_graph(self) -> None:
-        """Display a terminal line graph of rep times."""
-        plt.clear_figure()
-        times = [t / SECOND for t in self.stack_time]
-        plt.plot(times, marker='braille', label='Time', color=45)
-        plt.hline(self.mean / SECOND, 'red')
-        plt.xticks(list(range(1, len(times) + 1)))
-        plt.title('Rep Times (seconds)')
-        plt.plot_size(height=15)
-        plt.canvas_color('default')
-        plt.axes_color('default')
-        plt.ticks_color((0, 175, 255))
-        plt.ticks_style('bold')
-        plt.show()
-
-    def tps_graph(self) -> None:
-        """Display a terminal line graph of TPS per rep."""
-        plt.clear_figure()
-        plt.plot(self.rep_tps, marker='braille', label='TPS', color=119)
-        plt.hline(self.mean_tps, 'red')
-        plt.xticks(list(range(1, len(self.rep_tps) + 1)))
-        plt.title('Turns Per Second')
-        plt.plot_size(height=15)
-        plt.canvas_color('default')
-        plt.axes_color('default')
-        plt.ticks_color((0, 175, 255))
-        plt.ticks_style('bold')
-        plt.show()
-
-    def print_summary(self) -> None:
-        """Display drill session statistics summary."""
-        has_fluency = bool(self.mean_fluency)
-
-        console.print('[title]Drill summary[/title]')
-        console.print(
-            '[stats]Reps  :[/stats]',
-            f'[result]{ self.total }[/result]',
-        )
-        if self.total_moves:
-            console.print(
-                '[stats]Moves :[/stats]',
-                f'[result]{ self.total_moves }[/result]',
-            )
-        console.print(
-            '[stats]Time  :[/stats]',
-            f'[result]{ format_time(self.total_time) }[/result]',
-        )
-        console.print(
-            '[stats]Mean  :[/stats]',
-            f'[result]{ format_time(self.mean) }[/result]',
-            f'[tps]{ self.mean_tps:05.2f} TPS[/tps]',
-            f'{ format_fluency(self.mean_fluency) if has_fluency else "" }',
-        )
-        console.print(
-            '[stats]Best  :[/stats]',
-            f'[green]{ format_time(self.best) }[/green]',
-            f'[tps]{ self.best_tps:05.2f} TPS[/tps]',
-            f'{ format_fluency(self.best_fluency) if has_fluency else "" }',
-        )
-        console.print(
-            '[stats]Worst :[/stats]',
-            f'[red]{ format_time(self.worst) }[/red]',
-            f'[tps]{ self.worst_tps:05.2f} TPS[/tps]',
-            f'{ format_fluency(self.worst_fluency) if has_fluency else "" }',
-        )
-        self.time_graph()
-        self.tps_graph()

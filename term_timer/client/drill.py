@@ -7,20 +7,31 @@ says of them.
 """
 import time
 from argparse import Namespace
+from functools import partial
 from typing import Any
 
 from term_timer.client.cube import CubeSource
+from term_timer.client.footer import Footer
 from term_timer.client.request import complete_options
 from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import SolveClient
 from term_timer.config import CUBE_METHOD
-from term_timer.formatter import format_delta
-from term_timer.formatter import format_fluency
-from term_timer.formatter import format_time
+from term_timer.interface.screens.drill import Drill
+from term_timer.interface.screens.drill import Rep
+from term_timer.interface.screens.drill import draw_drill
+from term_timer.interface.screens.drill import draw_drill_summary
+from term_timer.interface.screens.drill import draw_rep
+from term_timer.interface.screens.drill import draw_rep_titles
+from term_timer.interface.screens.drill import plain_drill
+from term_timer.interface.screens.drill import plain_drill_summary
+from term_timer.interface.screens.drill import plain_rep
+from term_timer.interface.screens.drill import plain_rep_titles
+from term_timer.interface.screens.notice import parting
+from term_timer.interface.screens.notice import remark
 from term_timer.interface.sounds import SOUND_PLAYER
-from term_timer.interface.stats import DrillStatisticsReporter
 from term_timer.protocol.frames import DRILL_TOPIC
 from term_timer.protocol.frames import Kind
+from term_timer.stats import DrillStatistics
 
 
 class DrillScreen(SolveScreen):
@@ -28,49 +39,53 @@ class DrillScreen(SolveScreen):
 
     noun = 'Rep'
 
-    def header_line(
-            self, drill: dict[str, Any], times: int, duration: int,
+    def __init__(
+            self, options: Namespace, footer: Footer | None = None,
     ) -> None:
+        """
+        Prepare the screen.
+
+        Args:
+            options: The command line, for what it shows.
+            footer: The keys and the status bar to pin at the bottom.
+
+        """
+        super().__init__(options, footer)
+
+        # Time of the first rep shown, 0 before it
+        self.first = 0
+
+    def header_line(self, drill: Drill) -> None:
         """
         Show what is drilled.
 
         Args:
-            drill: The algorithm and its length, as told by the daemon.
-            times: Reps to do, 0 for no limit.
-            duration: Seconds it lasts, 0 for no limit.
+            drill: The algorithm and its limits.
 
         """
-        suffix = f' x{ times }' if times else ''
-        if duration:
-            minutes, seconds = divmod(duration, 60)
-            suffix += ' | ' + (
-                f'{ minutes }:{ seconds:02d}' if minutes else f'{ seconds }s'
-            )
-
-        self.console.print(
-            f'Drilling: [moves]{ drill["algorithm"] }[/moves]'
-            f' ({ drill["htm"] } HTM){ suffix }',
-            style='driller',
+        self.write_lines(
+            partial(draw_drill, drill), partial(plain_drill, drill),
         )
 
     def rep_line(self, rep: dict[str, Any], delta: int | None) -> None:
         """
-        Show what a rep is worth.
+        Show what a rep is worth, under titles written once.
 
         Args:
             rep: The rep, as told by the daemon.
             delta: Its difference with the one before, None without one.
 
         """
-        fluency = rep['fluency']
+        if not self.first:
+            self.first = rep['time']
+            self.write_lines(*parting())
+            self.write_lines(draw_rep_titles, plain_rep_titles)
 
-        self.console.print(
-            f'[duration]Rep #{ rep["counter"]:03d}:[/duration]',
-            f'[time]{ format_time(rep["time"]) }[/time]'
-            f' [tps]{ rep["tps"]:05.2f} TPS[/tps]'
-            f'{ f" { format_fluency(fluency) }" if fluency else "" }'
-            f'{ "" if delta is None else f" { format_delta(delta) }" }',
+        view = Rep(
+            rep['counter'], rep['time'], rep['tps'], rep['fluency'], delta,
+            self.first,
         )
+        self.write_lines(partial(draw_rep, view), partial(plain_rep, view))
 
     def bad_move_line(self, move: str, expected: str) -> None:
         """
@@ -81,11 +96,11 @@ class DrillScreen(SolveScreen):
             expected: The one of the algorithm.
 
         """
-        self.console.print(
-            '😵 [warning]Bad move: '
-            f'[moves]{ move }[/moves] - expected '
-            f'[moves]{ expected }[/moves][/warning]',
-        )
+        self.write_lines(*remark(
+            'bad',
+            f'[bad]Bad move:[/bad] [bold text]{ move }[/bold text]'
+            f' [dim]expected[/dim] [bold text]{ expected }[/bold text]',
+        ))
 
 
 class DrillClient(SolveClient):
@@ -144,7 +159,7 @@ class DrillClient(SolveClient):
 
     def announce(self) -> bool:
         """
-        Say what is drilled.
+        Learn what is drilled, said once the cube is there.
 
         Returns:
             Whether it can go on.
@@ -152,11 +167,19 @@ class DrillClient(SolveClient):
         """
         self.read_info()
         self.opened = time.monotonic()
-        self.screen.header_line(
-            self.info['drill'], self.options.times, self.options.duration,
-        )
 
         return True
+
+    async def connect_cube(self) -> None:
+        """Look for the cube, then say what is drilled, on it or by hand."""
+        await super().connect_cube()
+
+        drill = self.info['drill']
+        self.screen.header_line(Drill(
+            drill['algorithm'], drill['htm'],
+            self.options.times, self.options.duration,
+            cubed=self.cube.connected,
+        ))
 
     @property
     def remaining(self) -> dict[str, Any] | None:
@@ -243,9 +266,15 @@ class DrillClient(SolveClient):
         ):
             return
 
-        DrillStatisticsReporter(
+        drill = self.info['drill']
+        stats = DrillStatistics(
             [rep['time'] for rep in self.reps],
             [rep['tps'] for rep in self.reps],
             [rep['fluency'] for rep in self.reps],
-            qtm=self.info['drill']['qtm'],
-        ).print_summary()
+            qtm=drill['qtm'],
+        )
+        self.screen.write_lines(*parting())
+        self.screen.write_lines(
+            partial(draw_drill_summary, stats, drill['algorithm']),
+            partial(plain_drill_summary, stats, drill['algorithm']),
+        )

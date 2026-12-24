@@ -26,7 +26,10 @@ def build_client(*arguments: str, algorithm: str = 'R U') -> DrillClient:
         The client, in a session.
 
     """
-    with patch('sys.argv', ['term-timer', 'drill', algorithm, *arguments]):
+    # Never on the cube of whoever runs the tests
+    with patch('sys.argv', [
+            'term-timer', 'drill', algorithm, '-b', 'off', *arguments,
+    ]):
         options = get_arguments()
     client = DrillClient(options, drill_request(options))
     client.sid = 's1'
@@ -72,19 +75,42 @@ class TestDrillClient(unittest.IsolatedAsyncioTestCase):
         client.request['algorithm'] = 'R F'
         self.assertFalse(client.is_ours(session))
 
-    def test_header(self) -> None:
-        """The algorithm is shown with its limits."""
-        for arguments, suffix in (
-                ((), ''), (('-t', '3'), ' x3'), (('-d', '45'), ' | 45s'),
-                (('-t', '3', '-d', '90'), ' x3 | 1:30'),
+    async def test_header(self) -> None:
+        """The algorithm is shown with its limits, here by hand."""
+        for arguments, reps, limit in (
+                ((), 'no limit', 'none'), (('-t', '3'), '3', 'none'),
+                (('-t', '3', '-d', '90'), '3', '1:30'),
         ):
             with self.subTest(arguments):
                 client = build_client(*arguments)
                 with console.capture() as capture:
                     self.assertTrue(client.announce())
-                self.assertEqual(
-                    capture.get().strip(), f'Drilling: R U (2 HTM){ suffix }',
-                )
+                    await client.connect_cube()
+                self.assertEqual(capture.get().splitlines(), [
+                    '# drill, R U, 2 HTM',
+                    f'Reps        { reps }', f'Time limit  { limit }',
+                ])
+
+    async def test_reps(self) -> None:
+        """The titles are written once, a wrong move under the reps."""
+        client = build_client()
+        with console.capture() as capture:
+            for rep, delta in zip(REPS, (None, -100_000_000), strict=True):
+                client.stats = {'delta': delta}
+                await client.on_drill(rep)
+            await client.on_cancel({
+                'reason': 'bad_move', 'move': "F'", 'expected': 'U2',
+            })
+        self.assertEqual(capture.get().splitlines(), [
+            '',
+            '  Rep       Time    Delta    TPS  Fluency',
+            ' #001  00:00.800        -   2.50        -',
+            ' #002  00:00.700    -0.10   2.50        -',
+            "Bad move: F' expected U2",
+        ])
+        self.assertEqual((client.attempts, client.screen.first), (
+            2, 800_000_000,
+        ))
 
     def test_time_left(self) -> None:
         """A daemon lost does not give the time already spent back."""
@@ -105,6 +131,7 @@ class TestDrillClient(unittest.IsolatedAsyncioTestCase):
         """It takes two reps, and a routine asking for it."""
         for reps, chained, show_stats, shown in (
                 (2, False, False, True), (1, False, False, False),
+                (0, False, False, False),
                 (2, True, False, False), (2, True, True, True),
         ):
             with self.subTest(reps=reps, chained=chained, stats=show_stats):
@@ -112,12 +139,9 @@ class TestDrillClient(unittest.IsolatedAsyncioTestCase):
                 client.reps = REPS[:reps]
                 client.chained = chained
                 client.options.show_stats = show_stats
-                with (
-                        console.capture() as capture,
-                        patch('term_timer.interface.stats.plt'),
-                ):
+                with console.capture() as capture:
                     await client.summarize()
-                self.assertIs('Drill summary' in capture.get(), shown)
+                self.assertIs('# drill, R U, summary' in capture.get(), shown)
 
 
 if __name__ == '__main__':

@@ -19,7 +19,6 @@ from term_timer.constants import TREND_MIN_TIMINGS
 from term_timer.constants import SolveFlag
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.stats import DailySummaryReporter
-from term_timer.interface.stats import DrillStatisticsReporter
 from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
 from term_timer.stats import TARGET_ALWAYS
@@ -233,7 +232,6 @@ class TestNormalizeTrim(unittest.TestCase):
 
 
 @patch('term_timer.stats.np.histogram')
-@patch('term_timer.interface.stats.console')
 class TestStatistics(unittest.TestCase):
     """Tests for Statistics class."""
 
@@ -1642,103 +1640,6 @@ class TestDrillStatistics(unittest.TestCase):
         self.assertEqual(stats.best_fluency, 0)
         self.assertEqual(stats.worst_fluency, 0)
         self.assertEqual(stats.mean_fluency, 0)
-
-
-class TestDrillStatisticsPrintSummary(unittest.TestCase):
-    """Tests for DrillStatistics print_summary and graphs."""
-
-    def setUp(self) -> None:
-        """Set up a drill session of three reps."""
-        self.stats = DrillStatisticsReporter(
-            [2 * SECOND, 1 * SECOND, 3 * SECOND],
-            [4.0, 8.0, 2.0],
-            [80, 60, 70],
-            qtm=10,
-        )
-
-    @staticmethod
-    def summary(stats: DrillStatisticsReporter) -> str:
-        """
-        Run print_summary and return the whole rendered summary.
-
-        Args:
-            stats: The drill statistics to render.
-
-        Returns:
-            Every printed line, joined.
-
-        """
-        with patch('term_timer.interface.stats.plt'), \
-                patch('term_timer.interface.console.console.print') as mock:
-            stats.print_summary()
-
-        return '\n'.join(
-            ' '.join(str(arg) for arg in call[0])
-            for call in mock.call_args_list
-        )
-
-    def test_print_summary_reports_the_session(self) -> None:
-        """The summary reads reps, moves, total time, mean, best, worst."""
-        summary = self.summary(self.stats)
-
-        self.assertIn('[title]Drill summary[/title]', summary)
-        self.assertIn('[stats]Reps  :[/stats] [result]3[/result]', summary)
-        self.assertIn('[stats]Moves :[/stats] [result]30[/result]', summary)
-        self.assertIn('[result]00:06.000[/result]', summary)
-        self.assertIn('[result]00:02.000[/result]', summary)
-        self.assertIn('[green]00:01.000[/green]', summary)
-        self.assertIn('[red]00:03.000[/red]', summary)
-
-    def test_print_summary_shows_tps(self) -> None:
-        """Each aggregate line carries the matching TPS."""
-        summary = self.summary(self.stats)
-
-        self.assertIn('[tps]04.67 TPS[/tps]', summary)
-        self.assertIn('[tps]08.00 TPS[/tps]', summary)
-        self.assertIn('[tps]02.00 TPS[/tps]', summary)
-
-    def test_print_summary_shows_fluency(self) -> None:
-        """Measured fluencies are rendered next to the times."""
-        summary = self.summary(self.stats)
-
-        self.assertIn('[success]70% Fluency[/success]', summary)
-        self.assertIn('[success]80% Fluency[/success]', summary)
-        self.assertIn('[success]60% Fluency[/success]', summary)
-
-    def test_print_summary_without_fluency(self) -> None:
-        """A session without fluency data drops the fluency column."""
-        stats = DrillStatisticsReporter(
-            [2 * SECOND, 1 * SECOND],
-            [4.0, 8.0],
-            [0, 0],
-            qtm=10,
-        )
-        summary = self.summary(stats)
-
-        self.assertNotIn('Fluency', summary)
-        self.assertIn('[tps]06.00 TPS[/tps]', summary)
-
-    def test_print_summary_without_moves(self) -> None:
-        """Without a move count, the moves line is not printed."""
-        stats = DrillStatisticsReporter(
-            [2 * SECOND, 1 * SECOND], [4.0, 8.0], [80, 60],
-        )
-        summary = self.summary(stats)
-
-        self.assertNotIn('Moves', summary)
-
-    def test_print_summary_draws_both_graphs(self) -> None:
-        """The summary ends on the time graph and the TPS graph."""
-        with patch('term_timer.interface.stats.plt') as mock_plt, \
-                patch('term_timer.interface.console.console.print'):
-            self.stats.print_summary()
-
-        labels = [
-            call.kwargs.get('label')
-            for call in mock_plt.plot.call_args_list
-        ]
-        self.assertEqual(labels, ['Time', 'TPS'])
-        self.assertEqual(mock_plt.show.call_count, 2)
 
 
 class TestDailySummaryReporter(unittest.TestCase):  # ruff: ignore[too-many-public-methods]

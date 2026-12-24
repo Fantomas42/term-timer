@@ -8,11 +8,13 @@ to measure the very same reps, and its client to say the same of them.
 """
 import asyncio
 import json
+import re
 import unittest
 from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from typing import Final
 from unittest.mock import patch
 
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
@@ -39,6 +41,17 @@ SETTINGS = Settings(
 TERM = Party('c1', 'term')
 
 MS = 1_000_000
+
+HEADER: Final = re.compile(
+    r'Drilling: (?P<algorithm>.+) \((?P<htm>\d+) HTM\)'
+    r'(?: x(?P<times>\d+))?(?: \| (?P<limit>\S+))?',
+)
+
+# A rep, or a line of the summary
+FIGURES: Final = re.compile(
+    r'(?:Rep )?(#\d+|Mean|Best|Worst) *: (\S+) (\S+) TPS'
+    r'(?: (\d+%) Fluency)?(?: ([-+]\S+))?',
+)
 
 
 class Replay:
@@ -127,7 +140,7 @@ class Replay:
         Have the client draw what was told.
 
         Returns:
-            The lines staying on the screen.
+            The lines of a file, whatever parts their columns.
 
         """
         client = DrillClient(self.options, drill_request(self.options))
@@ -136,21 +149,20 @@ class Replay:
 
         with (
                 console.capture() as capture,
-                patch('term_timer.interface.stats.plt'),
                 patch.object(client.screen, 'clear_line'),
                 patch.object(client.screen, 'start_stopwatch'),
                 patch.object(client, 'inspect'),
         ):
             client.announce()
+            await client.connect_cube()
             for topic, data in self.told:
                 if topic in client.handlers:
                     await client.handlers[topic](data)
             await client.summarize()
 
         return [
-            line for text in capture.get().split('\n') if (
-                line := text.rstrip()
-            )
+            ' '.join(line.split())
+            for line in capture.get().split('\n') if line
         ]
 
     def states(self) -> list[str]:
@@ -196,6 +208,53 @@ def expected_states(scenario: dict[str, Any]) -> list[str]:
         del states[-1]
 
     return states
+
+
+def expected_screen(scenario: dict[str, Any]) -> list[str]:
+    """
+    Write the screen of the former driller as the client does now.
+
+    Every figure is the one of the time: only the words around them have
+    changed, with the columns saying what they are without.
+
+    Args:
+        scenario: What was frozen.
+
+    Returns:
+        The lines, an empty one being left out.
+
+    """
+    algorithm = scenario['options']['algorithm']
+    lines = []
+    for line in scenario['screen']:
+        if found := HEADER.fullmatch(line):
+            lines += [
+                f'# drill, { found["algorithm"] }, { found["htm"] } HTM',
+                f'Reps { found["times"] or "no limit" }',
+                f'Time limit { found["limit"] or "none" }',
+            ]
+        elif found := FIGURES.fullmatch(line):
+            name, time, tps, fluency, delta = found.groups()
+            figures = f'{ float(tps):.2f} { fluency or "-" }'
+            if not name.startswith('#'):
+                if name == 'Mean':
+                    lines.append('Rep Time TPS Fluency')
+                lines.append(f'{ name } { time } { figures }')
+                continue
+            if name == '#001':
+                lines.append('Rep Time Delta TPS Fluency')
+            # The same time twice had no difference, as the first rep
+            delta = delta or ('-' if name == '#001' else '0.00')
+            lines.append(f'{ name } { time } { delta } { figures }')
+        elif line == 'Drill summary':
+            lines.append(f'# drill, { algorithm }, summary')
+        else:
+            # A total, its label padded up to the colon, or the wrong move
+            lines.append(re.sub(r' +: ', ' ', line).removeprefix(
+                '😵 ',
+            ).replace(' - expected', ' expected'))
+
+    return lines
 
 
 class TestFormerDriller(unittest.TestCase):
@@ -244,7 +303,9 @@ class TestFormerDriller(unittest.TestCase):
         self.assertEqual(replay.states(), expected_states(scenario))
 
         with patch.object(client_module, 'SOUND_PLAYER') as sounds:
-            self.assertEqual(asyncio.run(replay.show()), scenario['screen'])
+            self.assertEqual(
+                asyncio.run(replay.show()), expected_screen(scenario),
+            )
         self.assertEqual(
             sounds.solve_step.call_count, len(scenario['drills']),
         )

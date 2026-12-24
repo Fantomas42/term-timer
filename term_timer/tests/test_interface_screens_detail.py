@@ -654,7 +654,6 @@ class TestDetailCommand(CommandTestCase):
         )
         with (
                 patch('term_timer.interface.stats.SCREEN', Screen(console)),
-                patch('term_timer.interface.stats.console', console),
                 patch('term_timer.interface.report.SCREEN', Screen(console)),
         ):
             yield output

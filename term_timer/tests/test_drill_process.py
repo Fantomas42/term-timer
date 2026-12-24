@@ -77,7 +77,7 @@ class DrillTestCase(SolveTestCase):
         terminal.wait('Go Go Go:')
         time.sleep(0.1)
         terminal.press(' ')
-        terminal.wait(f'Rep #{ number:03d}:')
+        terminal.wait(f'#{ number:03d}  00:')
         time.sleep(0.1)
 
 
@@ -102,15 +102,31 @@ class TestDrill(DrillTestCase):
         terminal = self.drill_on_cube('-t', '2')
         for number in (1, 2):
             self.cube.turn(SEXY)
-            terminal.wait(f'Rep #{ number:03d}:')
-        terminal.wait('Drill summary')
+            terminal.wait(f'#{ number:03d}  00:')
+        screen = terminal.wait('Drill summary')
         self.end(terminal)
+        # What is drilled is told once the cube is there
+        self.assertLess(
+            screen.index('Fake v1 connected'),
+            screen.index('Execute the algorithm on the cube'),
+        )
+        self.assertEqual(screen.count('Rep       Time'), 1)
+
+    def test_no_rep(self) -> None:
+        """Nothing is told of a drill left before its first rep."""
+        terminal = self.drill()
+        terminal.wait(READY)
+        time.sleep(0.1)
+        terminal.press('q')
+        self.end(terminal)
+        for words in ('Execute the', 'Rep       Time', 'Drill summary'):
+            self.assertNotIn(words, terminal.text)
 
     def test_bad_move(self) -> None:
         """A wrong move is shown, and is no failure."""
         terminal = self.drill_on_cube()
         self.cube.turn('R F')
-        terminal.wait('Bad move: F - expected U')
+        terminal.wait('Bad move: F expected U')
         self.end(terminal)
 
     def test_duration(self) -> None:
@@ -209,7 +225,7 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         terminal.wait(READY)
         time.sleep(0.1)
         self.cube.turn(SEXY)
-        terminal.wait('Rep #001:')
+        terminal.wait('#001  00:')
 
         terminal.wait('Routine 2/6: Solve')
         terminal.wait('Solve #1 ')
@@ -244,9 +260,11 @@ class TestEveryKindInRoutine(TrainTestCase, RoutineTestCase):
         terminal.wait(READY)
         time.sleep(0.1)
         self.cube.turn(SEXY)
-        screen = terminal.wait('Routine complete')
+        terminal.wait('Routine complete')
         self.end(terminal)
 
+        # The cube is let go after the last word of the routine
+        screen = terminal.text
         self.assertEqual(screen.count('Fake v1 connected'), 1)
         self.assertEqual(screen.count('disconnecting'), 1)
         self.assertEqual(self.flags, [''])

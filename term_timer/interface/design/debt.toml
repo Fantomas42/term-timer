@@ -4,9 +4,6 @@
 ["banner.py"]
 write = 1
 
-["client/drill.py"]
-write = 3
-
 ["client/routine.py"]
 write = 4
 
@@ -18,11 +15,6 @@ write = 1
 
 ["interface/sounds.py"]
 write = 9
-
-["interface/stats.py"]
-colour = 2
-import = 1
-write = 7
 
 ["manage.py"]
 write = 14
