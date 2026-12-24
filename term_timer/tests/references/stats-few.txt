@@ -1,0 +1,60 @@
+=== 60 columns
+── ● Statistics 3x3x3 ──────────────────────────────────────
+Total   2/3 1 DNF   Mean    00:11.000   Stdev   00:01.000
+Time    00:31.000   Median  00:11.000
+
+Average  Current  Best  Gap
+───────────────────────────
+Mo3          DNF   DNF
+
+Extreme     Single        Of three    Gap
+─────────────────────────────────────────
+Best     00:10.000  MB3  00:11.000  +1.00
+Worst    00:12.000  MW3  00:11.000  -1.00
+
+Distribution ───────────────────────────────────────────────
++10s  1  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  33.33%  33.33%
++12s  1  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  33.33%  66.67%
+─────────────────────────────── session soir · 2/3 solves ──
+=== 100 columns
+╭─ ● Statistics 3x3x3 ─────────────────────────────────────────────────────────────────────────────╮
+│ Total   2/3 1 DNF   Mean    00:11.000   Stdev   00:01.000                                        │
+│ Time    00:31.000   Median  00:11.000                                                            │
+│                                                                                                  │
+│ Average  Current  Best  Gap      Extreme     Single        Of three    Gap                       │
+│ ───────────────────────────      ─────────────────────────────────────────                       │
+│ Mo3          DNF   DNF           Best     00:10.000  MB3  00:11.000  +1.00                       │
+│                                  Worst    00:12.000  MW3  00:11.000  -1.00                       │
+│                                                                                                  │
+│ Distribution ─────────────────────────────────────────────────────────────────────────────────── │
+│ +10s  1  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  33.33%  33.33% │
+│ +12s  1  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  33.33%  66.67% │
+╰────────────────────────────────────────────────────────────────────── session soir · 2/3 solves ─╯
+=== 140 columns
+╭─ ● Statistics 3x3x3 ──────────────────────────────────────────────╮ ╭─ Shape ────────────────────────────────────────────────────────────╮
+│ Total   2/3 1 DNF   Mean    00:11.000   Stdev   00:01.000         │ │ Distribution ───────────────────────────────────────────────────── │
+│ Time    00:31.000   Median  00:11.000                             │ │ +10s  1  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  33.33%  33.33% │
+│                                                                   │ │ +12s  1  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  33.33%  66.67% │
+│ Average  Current  Best  Gap                                       │ │                                                                    │
+│ ───────────────────────────                                       │ │ Last 3 ────────────────────────────────────────────── up is faster │
+│ Mo3          DNF   DNF                                            │ │ 10.0 ┤⠁                                                            │
+│                                                                   │ │ 10.7 ┤                                                             │
+│ Extreme     Single        Of three    Gap                         │ │ 11.3 ┤                                                             │
+│ ─────────────────────────────────────────                         │ │ 12.0 ┤                                                           ⢀ │
+│ Best     00:10.000  MB3  00:11.000  +1.00                         │ │                                                                    │
+│ Worst    00:12.000  MW3  00:11.000  -1.00                         │ │                                                                    │
+╰───────────────────────────────────────────────────────────────────╯ ╰──────────────────────────────────────── session soir · 2/3 solves ─╯
+=== styles, 100 columns
+  1 accent[╭─] accent[●] bold text[Statistics] dim[3x3x3] accent[─╮]
+  2 accent[│] dim[Total] bold text[2/3] dnf[1 DNF] dim[Mean] text[00:11.000] dim[Stdev] text[00:01.000] accent[│]
+  3 accent[│] dim[Time] text[00:31.000] dim[Median] text[00:11.000] accent[│]
+  4 accent[│] accent[│]
+  5 accent[│] dim[Average] dim[Current] dim[Best] dim[Gap] dim[Extreme] dim[Single] dim[Of three] dim[Gap] accent[│]
+  6 accent[│] faint[─] faint[─] accent[│]
+  7 accent[│] mo3[Mo3] dnf[DNF] dnf[DNF] best[Best] best[00:10.000] dim[MB3] text[00:11.000] bad[+1.00] accent[│]
+  8 accent[│] bad[Worst] bad[00:12.000] dim[MW3] text[00:11.000] good[-1.00] accent[│]
+  9 accent[│] accent[│]
+ 10 accent[│] dim[Distribution] faint[─] accent[│]
+ 11 accent[│] dim[+10s] bold text[1] bar[━] text[33.33%] dim[33.33%] accent[│]
+ 12 accent[│] dim[+12s] bold text[1] bar[━] text[33.33%] dim[66.67%] accent[│]
+ 13 accent[╰─] dim[session soir ·] text[2/3 solves] accent[─╯]

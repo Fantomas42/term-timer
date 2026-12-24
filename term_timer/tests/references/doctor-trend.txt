@@ -1,0 +1,96 @@
+=== 60 columns
+── ● Doctor 3x3x3 ──────────────────────── last 50 solves ──
+Global 4.90s/solve ─────────────────────────────────────────
+■■■■ critical Pauses                                   3.00s
+  20.0% (norm 10%) · on 50% of solves                ▲ +1.00
+■■□□ medium   Turning speed                            1.00s
+  2.10 TPS (norm 2.5) · on 24% of solves             ▼ -1.00
+■□□□ low      Turning rhythm                           0.50s
+  55% (norm 61.5%) · on 10% of solves                      =
+■■■□ high     Wasted moves in transitions              0.40s
+  6 QTM · on 2% of solves                                new
+
+PLL 1.50s/solve ────────── → term-timer train -s pll -c "Ua"
+■■■□ high     Recognition                              1.50s
+  31.5% (norm 10%) · on 100% of solves                     =
+
+✦ Resolved Recognition (OLL) · Time share (Global)
+session soir · cost per solve · share of solves · trend
+── ● Focus ─────────────────────────────────────────────────
+1 Pauses in Global                               3.00s/solve
+  Practice slow solves.
+  Never stop turning.
+
+2 Recognition in PLL                             1.50s/solve
+  Read the PLL [early].
+  → term-timer train -s pll -c "Ua"
+
+3 Turning speed in Global                        1.00s/solve
+  Practice slow solves.
+  Never stop turning.
+=== 100 columns
+╭─ ● Doctor 3x3x3 ──────────────────────────────────────────────────────────────── last 50 solves ─╮
+│ Global 4.90s/solve ───────────────────────────────────────────────────────────────────────────── │
+│ ■■■■ critical Pauses                         20.0% norm 10%   3.00s  50% ▲ +1.00                 │
+│ ■■□□ medium   Turning speed               2.10 TPS norm 2.5   1.00s  24% ▼ -1.00                 │
+│ ■□□□ low      Turning rhythm                   55% norm 61.5% 0.50s  10% =                       │
+│ ■■■□ high     Wasted moves in transitions    6 QTM            0.40s   2% new                     │
+│                                                                                                  │
+│ PLL 1.50s/solve ────────────────────────────────────────────── → term-timer train -s pll -c "Ua" │
+│ ■■■□ high     Recognition                    31.5% norm 10%   1.50s 100% =                       │
+│                                                                                                  │
+│ ✦ Resolved Recognition (OLL) · Time share (Global)                                               │
+╰──────────────────────────────────────── session soir · cost per solve · share of solves · trend ─╯
+╭─ ● Focus ────────────────────────────────────────────────────────────────────────────────────────╮
+│ 1 Pauses in Global                                                                   3.00s/solve │
+│   Practice slow solves.                                                                          │
+│   Never stop turning.                                                                            │
+│                                                                                                  │
+│ 2 Recognition in PLL                                                                 1.50s/solve │
+│   Read the PLL [early].                                                                          │
+│   → term-timer train -s pll -c "Ua"                                                              │
+│                                                                                                  │
+│ 3 Turning speed in Global                                                            1.00s/solve │
+│   Practice slow solves.                                                                          │
+│   Never stop turning.                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+=== 140 columns
+╭─ ● Doctor 3x3x3 ──────────────────────────────────────────────── last 50 solves ─╮ ╭─ ● Focus ───────────────────────────────────────────╮
+│ Global 4.90s/solve ───────────────────────────────────────────────────────────── │ │ 1 Pauses in Global                      3.00s/solve │
+│ ■■■■ critical Pauses                         20.0% norm 10%   3.00s  50% ▲ +1.00 │ │   Practice slow solves.                             │
+│ ■■□□ medium   Turning speed               2.10 TPS norm 2.5   1.00s  24% ▼ -1.00 │ │   Never stop turning.                               │
+│ ■□□□ low      Turning rhythm                   55% norm 61.5% 0.50s  10% =       │ │                                                     │
+│ ■■■□ high     Wasted moves in transitions    6 QTM            0.40s   2% new     │ │ 2 Recognition in PLL                    1.50s/solve │
+│                                                                                  │ │   Read the PLL [early].                             │
+│ PLL 1.50s/solve ────────────────────────────── → term-timer train -s pll -c "Ua" │ │   → term-timer train -s pll -c "Ua"                 │
+│ ■■■□ high     Recognition                    31.5% norm 10%   1.50s 100% =       │ │                                                     │
+│                                                                                  │ │ 3 Turning speed in Global               1.00s/solve │
+│ ✦ Resolved Recognition (OLL) · Time share (Global)                               │ │   Practice slow solves.                             │
+│                                                                                  │ │   Never stop turning.                               │
+╰──────────────────────── session soir · cost per solve · share of solves · trend ─╯ ╰─────────────────────────────────────────────────────╯
+=== styles, 100 columns
+  1 line[╭─] caution[●] bold text[Doctor] dim[3x3x3] line[─] dim[last 50 solves] line[─╮]
+  2 line[│] bold examen[Global] bold text[4.90s/solve] faint[─] line[│]
+  3 line[│] critical[■■■■ critical] text[Pauses] text[20.0%] dim[norm 10%] bold text[3.00s] dim[50%] trend-down[▲ +1.00] line[│]
+  4 line[│] medium[■■□□ medium] text[Turning speed] text[2.10 TPS] dim[norm 2.5] bold text[1.00s] dim[24%] trend-up[▼ -1.00] line[│]
+  5 line[│] low[■□□□ low] text[Turning rhythm] text[55%] dim[norm 61.5%] bold text[0.50s] dim[10%] trend-flat[=] line[│]
+  6 line[│] high[■■■□ high] text[Wasted moves in transitions] text[6 QTM] bold text[0.40s] dim[2%] trend-down[new] line[│]
+  7 line[│] line[│]
+  8 line[│] bold examen[PLL] bold text[1.50s/solve] faint[─] accent[→] link[term-timer train -s pll -c "Ua"] line[│]
+  9 line[│] high[■■■□ high] text[Recognition] text[31.5%] dim[norm 10%] bold text[1.50s] dim[100%] trend-flat[=] line[│]
+ 10 line[│] line[│]
+ 11 line[│] good[✦ Resolved] text[Recognition (OLL) · Time share (Global)] line[│]
+ 12 line[╰─] dim[session soir · cost per solve · share of solves · trend] line[─╯]
+ 13 accent[╭─] accent[●] bold text[Focus] accent[─╮]
+ 14 accent[│] bold accent[1] bold text[Pauses] dim[in] bold examen[Global] bold text[3.00s/solve] accent[│]
+ 15 accent[│] dim[Practice slow solves.] accent[│]
+ 16 accent[│] dim[Never stop turning.] accent[│]
+ 17 accent[│] accent[│]
+ 18 accent[│] bold accent[2] bold text[Recognition] dim[in] bold examen[PLL] bold text[1.50s/solve] accent[│]
+ 19 accent[│] dim[Read the PLL [early].] accent[│]
+ 20 accent[│   →] link[term-timer train -s pll -c "Ua"] accent[│]
+ 21 accent[│] accent[│]
+ 22 accent[│] bold accent[3] bold text[Turning speed] dim[in] bold examen[Global] bold text[1.00s/solve] accent[│]
+ 23 accent[│] dim[Practice slow solves.] accent[│]
+ 24 accent[│] dim[Never stop turning.] accent[│]
+ 25 accent[╰─╯]

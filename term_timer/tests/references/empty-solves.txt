@@ -1,0 +1,8 @@
+=== 60 columns
+○ No saved solves for 3x3x3. term-timer solve
+=== 100 columns
+○ No saved solves for 3x3x3. term-timer solve
+=== 140 columns
+○ No saved solves for 3x3x3. term-timer solve
+=== styles, 100 columns
+  1 bold dim[○] text[No saved solves for 3x3x3.] link[term-timer solve]

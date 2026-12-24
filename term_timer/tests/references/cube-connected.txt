@@ -1,0 +1,9 @@
+=== 60 columns
+● GAN12 v1.2 connected · battery 14% · charging ·
+  gyroscope on
+=== 100 columns
+● GAN12 v1.2 connected · battery 14% · charging · gyroscope on
+=== 140 columns
+● GAN12 v1.2 connected · battery 14% · charging · gyroscope on
+=== styles, 100 columns
+  1 bold good[●] text[GAN12 v1.2 connected] dim[·] bold bad[battery 14%] dim[· charging · gyroscope on]

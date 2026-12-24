@@ -1,0 +1,42 @@
+=== 60 columns
+── ● Solve #7 ──────────────────────────────────── new PB ──
+Duration    00:27.000  -6.00  Mo3 00:32.000  Ao5 DNF
+            Ao7 01:01:40.000
+Record      🚀 New PB! 00:27.000 -3.00 was 00:30.000
+            🏆 Best Ao1000 00:32.000 -1.00 was 00:33.000
+Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM
+            11 pauses  Grade B
+Next Ao5    00:32.000 to DNF  PB ≤ 00:31.000
+Next Ao1000 — to 00:36.000  PB any
+Next Ao12   00:32.000 to 00:36.000
+────────────────────────────────────────────── Analysis ↗ ──
+=== 100 columns
+╭─ ● Solve #7 ──────────────────────────────────────────────────────────────────────────── new PB ─╮
+│ Duration    00:27.000  -6.00  Mo3 00:32.000  Ao5 DNF  Ao7 01:01:40.000                           │
+│ Record      🚀 New PB! 00:27.000 -3.00 was 00:30.000                                             │
+│             🏆 Best Ao1000 00:32.000 -1.00 was 00:33.000                                         │
+│ Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM  11 pauses  Grade B                           │
+│ Next Ao5    00:32.000 to DNF  PB ≤ 00:31.000                                                     │
+│ Next Ao1000 — to 00:36.000  PB any                                                               │
+│ Next Ao12   00:32.000 to 00:36.000                                                               │
+╰───────────────────────────────────────────────────────────────────────────────────── Analysis ↗ ─╯
+=== 140 columns
+╭─ ● Solve #7 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── new PB ─╮
+│ Duration    00:27.000  -6.00  Mo3 00:32.000  Ao5 DNF  Ao7 01:01:40.000                                                                   │
+│ Record      🚀 New PB! 00:27.000 -3.00 was 00:30.000                                                                                     │
+│             🏆 Best Ao1000 00:32.000 -1.00 was 00:33.000                                                                                 │
+│ Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM  11 pauses  Grade B                                                                   │
+│ Next Ao5    00:32.000 to DNF  PB ≤ 00:31.000                                                                                             │
+│ Next Ao1000 — to 00:36.000  PB any                                                                                                       │
+│ Next Ao12   00:32.000 to 00:36.000                                                                                                       │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Analysis ↗ ─╯
+=== styles, 100 columns
+  1 good[╭─] good[●] bold text[Solve #7] good[─] bold good[new PB] good[─╮]
+  2 good[│] duration[Duration] bold text[00:27.000] good[-6.00] mo3[Mo3 00:32.000] ao5[Ao5 DNF] average[Ao7 01:01:40.000] good[│]
+  3 good[│] record[Record] text[🚀] bold good[New PB! 00:27.000] good[-3.00] dim[was 00:30.000] good[│]
+  4 good[│] text[🏆] bold good[Best Ao1000 00:32.000] good[-1.00] dim[was 00:33.000] good[│]
+  5 good[│] analysis[Analysis] htm[67 HTM] qtm[77 QTM] tps[2.86 TPS] exec-overhead[2 missed QTM] caution[11 pauses] grade_b[Grade B] good[│]
+  6 good[│] estimate[Next Ao5] text[00:32.000] dim[to] text[DNF] good[PB ≤ 00:31.000] good[│]
+  7 good[│] estimate[Next Ao1000] text[—] dim[to] text[00:36.000] bold good[PB any] good[│]
+  8 good[│] estimate[Next Ao12] text[00:32.000] dim[to] text[00:36.000] good[│]
+  9 good[╰─] link[Analysis] dim[↗] good[─╯]

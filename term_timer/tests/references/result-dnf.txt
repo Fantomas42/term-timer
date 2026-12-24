@@ -1,0 +1,34 @@
+=== 60 columns
+── ● Solve #7 ─────────────────────────────────────── DNF ──
+Duration    DNF (00:27.000)  Mo3 00:32.000  Ao5 DNF
+            Ao7 01:01:40.000
+Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM
+            11 pauses  Grade B
+Next Ao5    00:32.000 to DNF  PB ≤ 00:31.000
+Next Ao1000 — to 00:36.000  PB any
+Next Ao12   00:32.000 to 00:36.000
+────────────────────────────────────────────── Analysis ↗ ──
+=== 100 columns
+╭─ ● Solve #7 ─────────────────────────────────────────────────────────────────────────────── DNF ─╮
+│ Duration    DNF (00:27.000)  Mo3 00:32.000  Ao5 DNF  Ao7 01:01:40.000                            │
+│ Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM  11 pauses  Grade B                           │
+│ Next Ao5    00:32.000 to DNF  PB ≤ 00:31.000                                                     │
+│ Next Ao1000 — to 00:36.000  PB any                                                               │
+│ Next Ao12   00:32.000 to 00:36.000                                                               │
+╰───────────────────────────────────────────────────────────────────────────────────── Analysis ↗ ─╯
+=== 140 columns
+╭─ ● Solve #7 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── DNF ─╮
+│ Duration    DNF (00:27.000)  Mo3 00:32.000  Ao5 DNF  Ao7 01:01:40.000                                                                    │
+│ Analysis    67 HTM  77 QTM  2.86 TPS  2 missed QTM  11 pauses  Grade B                                                                   │
+│ Next Ao5    00:32.000 to DNF  PB ≤ 00:31.000                                                                                             │
+│ Next Ao1000 — to 00:36.000  PB any                                                                                                       │
+│ Next Ao12   00:32.000 to 00:36.000                                                                                                       │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── Analysis ↗ ─╯
+=== styles, 100 columns
+  1 bad[╭─] bad[●] bold text[Solve #7] bad[─] bold bad[DNF] bad[─╮]
+  2 bad[│] duration[Duration] bold bad[DNF] dim[(00:27.000)] mo3[Mo3 00:32.000] ao5[Ao5 DNF] average[Ao7 01:01:40.000] bad[│]
+  3 bad[│] analysis[Analysis] htm[67 HTM] qtm[77 QTM] tps[2.86 TPS] exec-overhead[2 missed QTM] caution[11 pauses] grade_b[Grade B] bad[│]
+  4 bad[│] estimate[Next Ao5] text[00:32.000] dim[to] text[DNF] good[PB ≤ 00:31.000] bad[│]
+  5 bad[│] estimate[Next Ao1000] text[—] dim[to] text[00:36.000] bold good[PB any] bad[│]
+  6 bad[│] estimate[Next Ao12] text[00:32.000] dim[to] text[00:36.000] bad[│]
+  7 bad[╰─] link[Analysis] dim[↗] bad[─╯]

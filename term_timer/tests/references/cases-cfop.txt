@@ -1,0 +1,55 @@
+=== 60 columns
+── ● OLL 2 cases ────────────────────── sorted by count ↑ ──
+Case       Σ  Freq. Reco Exec Time  Ao5 Ao12   QTM  TPS
+───────────────────────────────────────────────────────
+OLL 21     3 12.34% 1.50 3.25 4.75    —    — 17.42 2.75
+Skipped    9 12.34%    —    —    —    —    —     —    —
+OLL 27  1120 12.34% 1.50 3.25 4.75 4.50 4.60 17.42 2.75
+── ● PLL 1 case ─────────────────────── sorted by count ↑ ──
+Case       Σ  Freq. Reco Exec Time  Ao5 Ao12   QTM  TPS
+───────────────────────────────────────────────────────
+PLL Aa  1120 12.34% 1.50 3.25 4.75 4.50 4.60 17.42 2.75
+Skipped 1120 12.34% 0.60 3.25 4.75    —    — 17.42 2.75
+────────────── Grade CFOP B+ 15.43 · 3x3x3 · session soir ──
+=== 100 columns
+╭─ ● OLL 2 cases ────────────────────────────────────────────────────────────── sorted by count ↑ ─╮
+│ Case        Σ   Freq.  Prob.  Reco  Exec  Time   Ao5  Ao12    QTM   TPS  eTPS                    │
+│ ─────────────────────────────────────────────────────────────────────────────                    │
+│ OLL 21      3  12.34%  5.55%  1.50  3.25  4.75     —     —  17.42  2.75  4.02                    │
+│ Skipped     9  12.34%  5.55%     —     —     —     —     —      —     —     —                    │
+│ OLL 27   1120  12.34%  5.55%  1.50  3.25  4.75  4.50  4.60  17.42  2.75  4.02                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● PLL 1 case ─────────────────────────────────────────────────────────────── sorted by count ↑ ─╮
+│ Case        Σ   Freq.  Prob.  Reco  Exec  Time   Ao5  Ao12    QTM   TPS  eTPS                    │
+│ ─────────────────────────────────────────────────────────────────────────────                    │
+│ PLL Aa   1120  12.34%  5.55%  1.50  3.25  4.75  4.50  4.60  17.42  2.75  4.02                    │
+│ Skipped  1120  12.34%  5.55%  0.60  3.25  4.75     —     —  17.42  2.75  4.02                    │
+╰───────────────────────────────────────────────────── Grade CFOP B+ 15.43 · 3x3x3 · session soir ─╯
+=== 140 columns
+╭─ ● OLL 2 cases ────────────────────────────────────────────────────────────────────────────────────────────────────── sorted by count ↑ ─╮
+│ Case        Σ   Freq.  Prob.  Reco  Exec  Time   Ao5  Ao12    QTM   TPS  eTPS  ╌ reco ━ exec                                             │
+│ ───────────────────────────────────────────────────────────────────────────────────────────────────────────                              │
+│ OLL 21      3  12.34%  5.55%  1.50  3.25  4.75     —     —  17.42  2.75  4.02  ╌╌╌╌╌╌╌╌╌━━━━━━━━━━━━━━━━━━━                              │
+│ Skipped     9  12.34%  5.55%     —     —     —     —     —      —     —     —                                                            │
+│ OLL 27   1120  12.34%  5.55%  1.50  3.25  4.75  4.50  4.60  17.42  2.75  4.02  ╌╌╌╌╌╌╌╌╌━━━━━━━━━━━━━━━━━━━                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● PLL 1 case ─────────────────────────────────────────────────────────────────────────────────────────────────────── sorted by count ↑ ─╮
+│ Case        Σ   Freq.  Prob.  Reco  Exec  Time   Ao5  Ao12    QTM   TPS  eTPS  ╌ reco ━ exec                                             │
+│ ───────────────────────────────────────────────────────────────────────────────────────────────────────────                              │
+│ PLL Aa   1120  12.34%  5.55%  1.50  3.25  4.75  4.50  4.60  17.42  2.75  4.02  ╌╌╌╌╌╌╌╌╌━━━━━━━━━━━━━━━━━━━                              │
+│ Skipped  1120  12.34%  5.55%  0.60  3.25  4.75     —     —  17.42  2.75  4.02  ╌╌╌╌━━━━━━━━━━━━━━━━━━━                                   │
+╰───────────────────────────────────────────────────────────────────────────────────────────── Grade CFOP B+ 15.43 · 3x3x3 · session soir ─╯
+=== styles, 100 columns
+  1 accent[╭─] step-oll[●] bold text[OLL] dim[2 cases] accent[─] dim[sorted by count ↑] accent[─╮]
+  2 accent[│] dim[Case] dim[Σ] dim[Freq.] dim[Prob.] dim[Reco] dim[Exec] dim[Time] dim[Ao5] dim[Ao12] dim[QTM] dim[TPS] dim[eTPS] accent[│]
+  3 accent[│] faint[─] accent[│]
+  4 accent[│] link[OLL 21] text[3] good[12.34%] dim[5.55%] text[1.50] text[3.25] bold text[4.75] dim[—] dim[—] qtm[17.42] tps[2.75] tps-e[4.02] accent[│]
+  5 accent[│] skipped[Skipped] text[9] good[12.34%] dim[5.55%] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] accent[│]
+  6 accent[│] link[OLL 27] text[1120] good[12.34%] dim[5.55%] text[1.50] text[3.25] bold text[4.75] ao5[4.50] ao12[4.60] qtm[17.42] tps[2.75] tps-e[4.02] accent[│]
+  7 accent[╰─╯]
+  8 line[╭─] step-pll[●] bold text[PLL] dim[1 case] line[─] dim[sorted by count ↑] line[─╮]
+  9 line[│] dim[Case] dim[Σ] dim[Freq.] dim[Prob.] dim[Reco] dim[Exec] dim[Time] dim[Ao5] dim[Ao12] dim[QTM] dim[TPS] dim[eTPS] line[│]
+ 10 line[│] faint[─] line[│]
+ 11 line[│] link[PLL Aa] text[1120] good[12.34%] dim[5.55%] text[1.50] text[3.25] bold text[4.75] ao5[4.50] ao12[4.60] qtm[17.42] tps[2.75] tps-e[4.02] line[│]
+ 12 line[│] skipped[Skipped] text[1120] good[12.34%] dim[5.55%] text[0.60] text[3.25] bold text[4.75] dim[—] dim[—] qtm[17.42] tps[2.75] tps-e[4.02] line[│]
+ 13 line[╰─] dim[Grade CFOP] bold grade_b+[B+] text[15.43] dim[· 3x3x3 · session soir] line[─╯]

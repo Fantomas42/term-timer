@@ -1,0 +1,59 @@
+=== 60 columns
+── ● PLL Rb #1  R-PLL b   scrambling
+Focus       Review · 6 due (3 relearning)
+          R  R  B        State       Relearning 1/2
+       B  U  U  L  U     Due         overdue 73 days
+       L  U  U  F  R     Stability   153.3 days
+       L  U  U  F  R     Difficulty  2.9
+          F  F  D        Attempt     #16
+                         Best        2.00
+                         Ao5         3.00 ↘ +40%
+                         Ao12        DNF
+
+Solution    z2 U R U R' U' F2  View ↗
+Scramble    z2 R U' F2
+Applied     R
+            ━━━━━━━━━━──────────────────── 1/3
+Apply the scramble
+=== 100 columns
+╭─ ● PLL Rb #1  R-PLL b   scrambling
+│ Focus       Review · 6 due (3 relearning)
+│           R  R  B        State       Relearning 1/2    Attempt     #16
+│        B  U  U  L  U     Due         overdue 73 days   Best        2.00
+│        L  U  U  F  R     Stability   153.3 days        Ao5         3.00 ↘ +40%
+│        L  U  U  F  R     Difficulty  2.9               Ao12        DNF
+│           F  F  D
+│
+│ Solution    z2 U R U R' U' F2  View ↗
+│ Scramble    z2 R U' F2
+│ Applied     R
+│             ━━━━━━━━━━──────────────────── 1/3
+│ Apply the scramble
+=== 140 columns
+╭─ ● PLL Rb #1  R-PLL b   scrambling
+│ Focus       Review · 6 due (3 relearning)
+│           R  R  B        State       Relearning 1/2    Attempt     #16
+│        B  U  U  L  U     Due         overdue 73 days   Best        2.00
+│        L  U  U  F  R     Stability   153.3 days        Ao5         3.00 ↘ +40%
+│        L  U  U  F  R     Difficulty  2.9               Ao12        DNF
+│           F  F  D
+│
+│ Solution    z2 U R U R' U' F2  View ↗
+│ Scramble    z2 R U' F2
+│ Applied     R
+│             ━━━━━━━━━━──────────────────── 1/3
+│ Apply the scramble
+=== styles, 100 columns
+  1 accent[╭─ ●] bold link[PLL Rb #1] dim[R-PLL b] dim[scrambling]
+  2 accent[│] fsrs-focus[Focus] text[Review · 6 due (3 relearning)]
+  3 accent[│] dim[State] bold relearning[Relearning] dim[1/2] dim[Attempt] text[#16]
+  4 accent[│] dim[Due] bad[overdue 73 days] dim[Best] best[2.00]
+  5 accent[│] dim[Stability] text[153.3 days] dim[Ao5] ao5[3.00] trend-down[↘ +40%]
+  6 accent[│] dim[Difficulty] text[2.9] dim[Ao12] dnf[DNF]
+  7 accent[│]
+  8 accent[│]
+  9 accent[│] solution[Solution] bold rotation[z2] bold underline pre-auf[U] bold underline sexy-move[R U R' U'] bold text[F2] link[View] dim[↗]
+ 10 accent[│] scramble[Scramble] bold rotation[z2] dim[R] bold underline accent[U'] bold moves[F2]
+ 11 accent[│] applied[Applied] text[R]
+ 12 accent[│] applied[━] faint[─] dim[1/3]
+ 13 accent[│] consign[Apply the scramble]

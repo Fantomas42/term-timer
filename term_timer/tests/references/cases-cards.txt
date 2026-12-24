@@ -1,0 +1,67 @@
+=== 60 columns
+── ● CFOP/OLL cards ────────────────────────────────────────
+State       Cases  Overdue  Best  Mean  Worst
+─────────────────────────────────────────────
+New             2        0     —     —      —
+Relearning      1        1  2.00  2.00   2.00
+Stable          1        0  3.00  3.00   3.00
+Total           4        1  2.00  2.50   3.00
+── ● CFOP/OLL cases ────────────────────────────────────────
+Case    Count  Best   Ao5      Ao12  State       Due
+───────────────────────────────────────────────────────────
+OLL 47    118  2.00  2.50  ↗  12.25  Stable      2026-12-27
+OLL 49    118  2.00  2.50  ↘  12.25  Relearning  Overdue
+OLL 50      5   DNF   DNF         —  New         —
+OLL 51      0     —     —         —  New         —
+──────────────────────────────────── 4 cases · filter Dot ──
+=== 100 columns
+╭─ ● CFOP/OLL cards ───────────────────────────────────────────────────────────────────────────────╮
+│ State       Cases  Overdue  Best  Mean  Worst                                                    │
+│ ─────────────────────────────────────────────                                                    │
+│ New             2        0     —     —      —                                                    │
+│ Relearning      1        1  2.00  2.00   2.00                                                    │
+│ Stable          1        0  3.00  3.00   3.00                                                    │
+│ Total           4        1  2.00  2.50   3.00                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● CFOP/OLL cases ───────────────────────────────────────────────────────────────────────────────╮
+│ Case    Name                Count  Last        Best   Ao5      Ao12  State       Due             │
+│ ───────────────────────────────────────────────────────────────────────────────────────────      │
+│ OLL 47  Anti-breakneck        118  2023-11-14  2.00  2.50  ↗  12.25  Stable      2026-12-27      │
+│ OLL 49  Right Back Squeezy    118  2023-11-14  2.00  2.50  ↘  12.25  Relearning  Overdue         │
+│ OLL 50                          5  2023-11-14   DNF   DNF         —  New         —               │
+│ OLL 51                          0  —              —     —         —  New         —               │
+╰─────────────────────────────────────────────────────────────────────────── 4 cases · filter Dot ─╯
+=== 140 columns
+╭─ ● CFOP/OLL cards ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ State       Cases  Overdue  Best  Mean  Worst                                                                                            │
+│ ─────────────────────────────────────────────                                                                                            │
+│ New             2        0     —     —      —                                                                                            │
+│ Relearning      1        1  2.00  2.00   2.00                                                                                            │
+│ Stable          1        0  3.00  3.00   3.00                                                                                            │
+│ Total           4        1  2.00  2.50   3.00                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● CFOP/OLL cases ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Case    Name                Count  Last        Best   Ao5      Ao12  State       Due                                                     │
+│ ───────────────────────────────────────────────────────────────────────────────────────────                                              │
+│ OLL 47  Anti-breakneck        118  2023-11-14  2.00  2.50  ↗  12.25  Stable      2026-12-27                                              │
+│ OLL 49  Right Back Squeezy    118  2023-11-14  2.00  2.50  ↘  12.25  Relearning  Overdue                                                 │
+│ OLL 50                          5  2023-11-14   DNF   DNF         —  New         —                                                       │
+│ OLL 51                          0  —              —     —         —  New         —                                                       │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 4 cases · filter Dot ─╯
+=== styles, 100 columns
+  1 accent[╭─] accent[●] bold text[CFOP/OLL] dim[cards] accent[─╮]
+  2 accent[│] dim[State] dim[Cases] dim[Overdue] dim[Best] dim[Mean] dim[Worst] accent[│]
+  3 accent[│] faint[─] accent[│]
+  4 accent[│] bold new[New] text[2] dim[0] dim[—] dim[—] dim[—] accent[│]
+  5 accent[│] bold relearning[Relearning] text[1] bold bad[1] best[2.00] ao5[2.00] cold[2.00] accent[│]
+  6 accent[│] bold stable[Stable] text[1] dim[0] best[3.00] ao5[3.00] cold[3.00] accent[│]
+  7 accent[│] bold text[Total] text[4] bold bad[1] best[2.00] ao5[2.50] cold[3.00] accent[│]
+  8 accent[╰─╯]
+  9 line[╭─] line[●] bold text[CFOP/OLL] dim[cases] line[─╮]
+ 10 line[│] dim[Case] dim[Name] dim[Count] dim[Last] dim[Best] dim[Ao5] dim[Ao12] dim[State] dim[Due] line[│]
+ 11 line[│] faint[─] line[│]
+ 12 line[│] link[OLL 47] dim[Anti-breakneck] text[118] dim[2023-11-14] best[2.00] ao5[2.50] trend-up[↗] ao12[12.25] bold stable[Stable] text[2026-12-27] line[│]
+ 13 line[│] link[OLL 49] dim[Right Back Squeezy] text[118] dim[2023-11-14] best[2.00] ao5[2.50] trend-down[↘] ao12[12.25] bold relearning[Relearning] bold bad[Overdue] line[│]
+ 14 line[│] text[OLL 50] text[5] dim[2023-11-14] dnf[DNF] dnf[DNF] dim[—] bold new[New] dim[—] line[│]
+ 15 line[│] text[OLL 51] dim[0] dim[—] dim[—] dim[—] dim[—] bold new[New] dim[—] line[│]
+ 16 line[╰─] text[4 cases] dim[·] accent[filter Dot] line[─╯]

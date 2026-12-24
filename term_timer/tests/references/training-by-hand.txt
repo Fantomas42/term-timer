@@ -1,0 +1,39 @@
+=== 60 columns
+── ● PLL Rb #1 ────────────────────────────────── to rate ──
+Duration    00:03.000  -1.00  Ao5 00:04.000  Ao7 DNF  ↗
+Record      💥 Best Ao5 00:04.000 -1.00 was 00:05.000
+Executed    13 HTM  2 pauses
+OLL         R U R'
+PLL         F U F' // +1 pre-AUF
+Rating      Rate it:
+            1 Again  2 Hard  3 Good  4 Easy
+=== 100 columns
+╭─ ● PLL Rb #1 ────────────────────────────────────────────────────────────────────────── to rate ─╮
+│ Duration    00:03.000  -1.00  Ao5 00:04.000  Ao7 DNF  ↗                                          │
+│ Record      💥 Best Ao5 00:04.000 -1.00 was 00:05.000                                            │
+│ Executed    13 HTM  2 pauses                                                                     │
+│ OLL         R U R'                                                                               │
+│ PLL         F U F' // +1 pre-AUF                                                                 │
+│ Rating      Rate it:                                                                             │
+│             1 Again  2 Hard  3 Good  4 Easy                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+=== 140 columns
+╭─ ● PLL Rb #1 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────── to rate ─╮
+│ Duration    00:03.000  -1.00  Ao5 00:04.000  Ao7 DNF  ↗                                                                                  │
+│ Record      💥 Best Ao5 00:04.000 -1.00 was 00:05.000                                                                                    │
+│ Executed    13 HTM  2 pauses                                                                                                             │
+│ OLL         R U R'                                                                                                                       │
+│ PLL         F U F' // +1 pre-AUF                                                                                                         │
+│ Rating      Rate it:                                                                                                                     │
+│             1 Again  2 Hard  3 Good  4 Easy                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+=== styles, 100 columns
+  1 caution[╭─] caution[●] bold text[PLL Rb #1] caution[─] bold caution[to rate] caution[─╮]
+  2 caution[│] duration[Duration] bold text[00:03.000] good[-1.00] ao5[Ao5 00:04.000] average[Ao7 DNF] trend-up[↗] caution[│]
+  3 caution[│] record[Record] text[💥] bold good[Best Ao5 00:04.000] good[-1.00] dim[was 00:05.000] caution[│]
+  4 caution[│] analysis[Executed] htm[13 HTM] caution[2 pauses] caution[│]
+  5 caution[│] step[OLL] text[R U R'] caution[│]
+  6 caution[│] step[PLL] text[F U F'] comment[// +1 pre-AUF] caution[│]
+  7 caution[│] fsrs-result[Rating] caution[Rate it:] caution[│]
+  8 caution[│] bold again[1 Again] bold hard[2 Hard] bold good[3 Good] bold easy[4 Easy] caution[│]
+  9 caution[╰─╯]

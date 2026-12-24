@@ -1,0 +1,16 @@
+=== 60 columns
+── ● Doctor 3x3x3 ──────────────────────── last 12 solves ──
+● No issue detected, sane solves!
+──────────────────────────────────────────── all sessions ──
+=== 100 columns
+╭─ ● Doctor 3x3x3 ──────────────────────────────────────────────────────────────── last 12 solves ─╮
+│ ● No issue detected, sane solves!                                                                │
+╰─────────────────────────────────────────────────────────────────────────────────── all sessions ─╯
+=== 140 columns
+╭─ ● Doctor 3x3x3 ──────────────────────────────────────────────────────────────────────────────────────────────────────── last 12 solves ─╮
+│ ● No issue detected, sane solves!                                                                                                        │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── all sessions ─╯
+=== styles, 100 columns
+  1 line[╭─] good[●] bold text[Doctor] dim[3x3x3] line[─] dim[last 12 solves] line[─╮]
+  2 line[│] bold good[●] text[No issue detected, sane solves!] line[│]
+  3 line[╰─] dim[all sessions] line[─╯]

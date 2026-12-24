@@ -1,0 +1,498 @@
+=== 60 columns
+── ● Solve #0  00:27.357 ────────────────────────── 3x3x3 ──
+Date         2025-07-03 20:53
+Session      default
+Grade        E 5.93
+Grade CF4OP  A 16.00
+
+Recognition  00:09.447 34.53%
+Execution    00:17.912 65.47%
+Moves        73 HTM 80 QTM 73 STM
+Speed        2.92 TPS
+Overhead     10 QTM (+8 execution) (+2 transition)
+Fluency      60%
+Pauses       8
+AUF          3
+
+Scramble  F2 D2 F2 D' U' L2 B2 L2 B2 U L U' B D R2 U L F2 U
+          R2 U2
+
+          B  L  R
+          D  U  B
+          U  R  B
+ D  B  B  L  U  U  R  R  U  F  B  R
+ D  L  D  R  F  F  R  R  L  F  B  F
+ R  L  L  D  L  U  F  B  D  L  F  F
+          B  D  L
+          U  D  U
+          D  U  F  95.83%
+── ● Reconstruction CF4OP ──────────────────────────────────
+━━━━━━━━╌╌╌━━━━╌╌╌╌╌╌━━━━╌╌━━━━━━━━╌╌╌╌━━━╌━━━━━╌╌╌╌╌━━━━━━━
+Cross 3.75 14%   F2L 15.33 56%   OLL 2.94 11%   PLL 5.34 20%
+╌ recognition ━ execution
+
+Orientation z2  // DF
+Step  HTM Reco       Exec        Time        TPS eTPS Flu.
+──────────────────────────────────────────────────────────
+Cross   8 0.00  0.0% 3.75 13.7%  3.75 13.7% 2.93 2.93  78%
+  R2 . U . F L . U F2 U' B2 .
+F2L    37 6.78 24.8% 8.55 31.3% 15.33 56.0% 2.54 4.56  59%
+  1     8 1.32  4.8% 1.89  6.9%  3.21 11.7% 2.49 4.23  88%
+  U' R U R' U B U' B' . // F2L 05 Back Right +1 oHTM
+  2     8 2.43  8.9% 1.89  6.9%  4.32 15.8% 1.85 4.23  93%
+  U F' U F U' F U F' . // F2L 15 Front Left
+  3    13 1.05  3.8% 3.60 13.2%  4.65 17.0% 3.23 4.16  85%
+  U2 . R U' R' . U . U' R U2 R' U F' U' F . // F2L 35
+  Front Right +4 oHTM
+  4     8 1.98  7.2% 1.17  4.3%  3.15 11.5% 2.54 6.84  89%
+  U L U' L' U' B' U B . // F2L 26 Back Left
+OLL    11 0.45  1.6% 2.49  9.1%  2.94 10.7% 3.74 4.42  81%
+  U' . M F U F' . U' F' L F l' . // OLL 32 (Anti-Couch)
+  +1 pre-AUF +1 oHTM
+PLL    17 2.22  8.1% 3.12 11.4%  5.34 19.5% 3.56 6.09  88%
+  R U R' U' R' F R2 U' R' U' R U R' . R R' F' U2 // PLL T
+  +2 post-AUF +6 oHTM
+  ↳ +2 QTM lost in transition
+
+Term-Timer ↗   alg.cubing.net ↗   cubedb.net ↗
+── ● Graphs CF4OP ──────────────────────────────────────────
+Time of each move ──────────────────────────────────────── s
+27.4 ┤                                         ⢀⡠⠤⠤⠤⠤⠤⠔⠒⠒⠒⠉⠉
+     │                               ⢀⣀⣀⡠⠤⠤⠔⠒⠒⠊⠁
+16.4 ┤                     ⢀⣀⣀⣀⠤⠤⠤⠜⠉⠉⠁
+10.9 ┤             ⣀⣀⠤⠤⠤⠒⠉⠉⠁
+     │       ⢀⠤⠤⠤⠔⠊
+ 0.0 ┤⣀⣀⠤⠒⠒⠊⠉⠁
+     └───────┬─────┬────┬─────────┬─────┬──────┬────────────
+      Cross 3.75  F2L 1 6.96  F2L 2 11.28  F2L 3 15.93
+      F2L 4 19.08  OLL 22.02  PLL 27.36
+
+Turns per second ─────────────────────────────────────── TPS
+● Without the recognition   ● TPS
+ 6.8 ┤                               ⡏⠉⠉⠉⠉⠉⠉⢹       ⣀⣀⣀⣀⣀⣀⣀⣀
+     │                               ⡇      ⢸       ⡇
+ 4.8 ┤                               ⡇      ⢸⣀⣀⣀⣀⣀⣀⣀⡇
+ 3.8 ┤       ⢸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉       ⢠⠤⠤⠤⠤⠤⠤⠤⣄⣀⣀⣀⣀⣀⣀⣀
+     │⠤⠤⠤⠤⠤⠤⠤⢼───────────────⡖⠒⠒⠒⠒⠒⠒⠒⡄──────⢸───────────────
+ 1.9 ┤       ⠈⠉⠉⠉⠉⠉⠉⠉⢱⣀⣀⣀⣀⣀⣀⣀⡇       ⠉⠉⠉⠉⠉⠉⠉⠉
+     └────────┬──────┬───────┬───────┬───────┬──────┬───────
+      Cross   F2L 1  F2L 2   F2L 3   F2L 4   OLL    PLL
+      ─ whole solve 2.9 TPS
+
+Fluency ────────────────────────────────────────────────── %
+  93 ┤       ⢀⣀⣀⣀⣀⣀⣀⣀⡸⠉⠉⠉⠉⠉⠉⠉⡇       ⣀⣀⣀⣀⣀⣀⣀⣀       ⣀⣀⣀⣀⣀⣀⣀⣀
+     │       ⢸               ⠧⠤⠤⠤⠤⠤⠤⠤⠃      ⢸       ⡇
+  80 ┤⠤⠤⠤⠤⠤⠤⠤⠼                              ⠈⠉⠉⠉⠉⠉⠉⠉⠁
+  73 ┤
+     │
+  60 ┤──────────────────────────────────────────────────────
+     └────────┬──────┬───────┬───────┬───────┬──────┬───────
+      Cross   F2L 1  F2L 2   F2L 3   F2L 4   OLL    PLL
+      ─ whole solve 60%
+
+Recognition and execution ──────────────────────────────── s
+● Recognition + execution   ● Recognition
+ 5.3 ┤                       ⣀⣀⣀⣀⣀⣀⣀⣀               ⡏⠉⠉⠉⠉⠉⠉⠉
+     │⣀⣀⣀⣀⣀⣀⣀⣀       ⢸⠉⠉⠉⠉⠉⠉⠉⠁       ⡇              ⡇
+ 3.2 ┤       ⠘⠒⠒⠒⠒⠒⠒⠒⠊               ⠓⠒⠒⠒⠒⠒⠒⠲⠤⠤⠤⠤⠤⠤⠤⠇
+ 2.1 ┤               ⢰⠒⠒⠒⠒⠒⠒⠒⡆       ⡤⠤⠤⠤⠤⠤⠤⢤       ⡖⠒⠒⠒⠒⠒⠒⠒
+     │       ⢰⠒⠒⠒⠒⠒⠒⠒⠊       ⠧⠤⠤⠤⠤⠤⠤⠤⠃      ⢸       ⡇
+ 0.0 ┤⣀⣀⣀⣀⣀⣀⣀⣸                              ⠘⠒⠒⠒⠒⠒⠒⠒⠃
+     └────────┬──────┬───────┬───────┬───────┬──────┬───────
+      Cross   F2L 1  F2L 2   F2L 3   F2L 4   OLL    PLL
+── ● Highlights ────────────────────────────────────────────
+✦ 2 F2L pairs solved optimally.
+✦ Keep pushing for sub-26.0.
+── ● Diagnostics ──────────────────────────── worst first ──
+PLL 2.80s ───────────────── → term-timer train -s pll -c "T"
+■■■□ high     PLL recognition is 41.6% of step time    1.69s
+  (norm 10%).
+  Practice 2-side recognition (headlights, blocks, bars)
+  with the trainer.
+  Read the PLL during OLL execution to start it without
+  hesitation.
+■■□□ medium   PLL used 17 HTM (norm 10 plus AUF).      1.12s
+  Compare your algorithm for this case against shorter
+  variants, and check the reconstruction for added moves.
+
+F2L 2.52s ──────────────────────── → term-timer train -s f2l
+■■□□ medium   F2L took 56.0% of solve time (norm       1.65s
+  50%).
+  Drill your slowest F2L cases for efficient solutions.
+  If lookahead diagnostics also fired, pair-finding time is
+  the first lever.
+■■■□ high     F2L recognition, mostly spent finding    0.87s
+  the next pair, is 45.7% of step time (norm 40%).
+  Track the next pair while inserting the current one, at
+  reduced speed if needed so turning never stops.
+  This single habit builds lookahead.
+
+Global 1.88s ───────────────────────────────────────────────
+■■■□ high     8 QTM wasted within steps on do-undo     1.88s
+  sequences and corrections.
+  Focus on clean algorithm execution without corrections,
+  even at lower speed.
+
+Cross 0.46s ──────────────────── → term-timer train -s cross
+■■□□ medium   Cross took 13.7% of solve time (norm     0.46s
+  12%).
+  Bring cross execution to full speed, and plan the first
+  F2L pair during cross to erase the transition.
+=== 100 columns
+╭─ ● Solve #0  00:27.357 ────────────────────────────────────────────────────────────────── 3x3x3 ─╮
+│ Date         2025-07-03 20:53   Grade        E 5.93                                              │
+│ Session      default            Grade CF4OP  A 16.00                                             │
+│                                                                                                  │
+│ Recognition  00:09.447 34.53%                                                                    │
+│ Execution    00:17.912 65.47%                                                                    │
+│ Moves        73 HTM 80 QTM 73 STM                                                                │
+│ Speed        2.92 TPS                                                                            │
+│ Overhead     10 QTM (+8 execution) (+2 transition)                                               │
+│ Fluency      60%                                                                                 │
+│ Pauses       8                                                                                   │
+│ AUF          3                                                                                   │
+│                                                                                                  │
+│ Scramble  F2 D2 F2 D' U' L2 B2 L2 B2 U L U' B D R2 U L F2 U R2 U2                                │
+│                                                                                                  │
+│           B  L  R                                                                                │
+│           D  U  B                                                                                │
+│           U  R  B                                                                                │
+│  D  B  B  L  U  U  R  R  U  F  B  R                                                              │
+│  D  L  D  R  F  F  R  R  L  F  B  F                                                              │
+│  R  L  L  D  L  U  F  B  D  L  F  F                                                              │
+│           B  D  L                                                                                │
+│           U  D  U                                                                                │
+│           D  U  F  95.83%                                                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● Reconstruction CF4OP ─────────────────────────────────────────────────────────────────────────╮
+│ ━━━━━━━━━━━━━╌╌╌╌╌━━━━━━╌╌╌╌╌╌╌╌╌━━━━━━━╌╌╌╌━━━━━━━━━━━━╌╌╌╌╌╌╌━━━━╌╌━━━━━━━━╌╌╌╌╌╌╌╌━━━━━━━━━━━ │
+│ Cross 3.75 14%   F2L 15.33 56%   OLL 2.94 11%   PLL 5.34 20%   ╌ recognition ━ execution         │
+│                                                                                                  │
+│ Orientation z2  // DF                                                                            │
+│ Step   HTM  Reco         Exec          Time          TPS  eTPS  Flu.                             │
+│ ────────────────────────────────────────────────────────────────────                             │
+│ Cross    8  0.00   0.0%  3.75  13.7%   3.75  13.7%  2.93  2.93   78%                             │
+│        R2 . U . F L . U F2 U' B2 .                                                               │
+│ F2L     37  6.78  24.8%  8.55  31.3%  15.33  56.0%  2.54  4.56   59%                             │
+│   1      8  1.32   4.8%  1.89   6.9%   3.21  11.7%  2.49  4.23   88%                             │
+│        U' R U R' U B U' B' . // F2L 05 Back Right +1 oHTM                                        │
+│   2      8  2.43   8.9%  1.89   6.9%   4.32  15.8%  1.85  4.23   93%                             │
+│        U F' U F U' F U F' . // F2L 15 Front Left                                                 │
+│   3     13  1.05   3.8%  3.60  13.2%   4.65  17.0%  3.23  4.16   85%                             │
+│        U2 . R U' R' . U . U' R U2 R' U F' U' F . // F2L 35 Front Right +4 oHTM                   │
+│   4      8  1.98   7.2%  1.17   4.3%   3.15  11.5%  2.54  6.84   89%                             │
+│        U L U' L' U' B' U B . // F2L 26 Back Left                                                 │
+│ OLL     11  0.45   1.6%  2.49   9.1%   2.94  10.7%  3.74  4.42   81%                             │
+│        U' . M F U F' . U' F' L F l' . // OLL 32 (Anti-Couch) +1 pre-AUF +1 oHTM                  │
+│ PLL     17  2.22   8.1%  3.12  11.4%   5.34  19.5%  3.56  6.09   88%                             │
+│        R U R' U' R' F R2 U' R' U' R U R' . R R' F' U2 // PLL T +2 post-AUF +6 oHTM               │
+│        ↳ +2 QTM lost in transition                                                               │
+│                                                                                                  │
+│ Term-Timer ↗   alg.cubing.net ↗   cubedb.net ↗                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● Graphs CF4OP ─────────────────────────────────────────────────────────────────────────────────╮
+│ Time of each move ──────────────────────────────────────────────────────────────────────────── s │
+│ 27.4 ┤                                                                     ⣀⣀⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠒⠒⠒⠒⠒⠒⠉⠉⠉ │
+│      │                                                    ⢀⣀⣀⣀⣀⠤⠤⠤⠤⠤⠤⠒⠒⠒⠒⠒⠉                      │
+│ 16.4 ┤                                    ⢀⣀⣀⣀⣀⡠⠤⠤⠤⠤⠤⠊⠉⠉⠉⠉⠁                                      │
+│ 10.9 ┤                     ⢀⣀⣀⣀⠤⠤⠤⠤⠤⠒⠊⠉⠉⠉⠉⠁                                                      │
+│      │            ⣀⡠⠤⠤⠤⠤⠤⠒⠒⠁                                                                     │
+│  0.0 ┤⣀⣀⣀⠤⠤⠒⠒⠒⠒⠉⠉⠉                                                                               │
+│      └────────────┬────────┬────────┬────────────────┬────────┬────────────┬──────────────────── │
+│       Cross 3.75  F2L 1 6.96  F2L 2 11.28  F2L 3 15.93  F2L 4 19.08  OLL 22.02  PLL 27.36        │
+│                                                                                                  │
+│ Turns per second ─────────────────────────────────────────────────────────────────────────── TPS │
+│ ● Without the recognition   ● TPS                                                                │
+│  6.8 ┤                                                   ⢸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⢱            ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │
+│      │                                                   ⢸            ⢸            ⡇             │
+│  4.8 ┤                                                   ⢸            ⢸⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡇             │
+│  3.8 ┤             ⡏⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁            ⢠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⣄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │
+│      │⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⡃────────────────────────⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⢢────────────⢸───────────────────────── │
+│  1.9 ┤             ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⢹⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣸            ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁                          │
+│      └─────────────┬────────────┬────────────┬───────────┬────────────┬────────────┬──────────── │
+│       Cross        F2L 1        F2L 2        F2L 3       F2L 4        OLL          PLL           │
+│       ─ whole solve 2.9 TPS                                                                      │
+│                                                                                                  │
+│ Fluency ────────────────────────────────────────────────────────────────────────────────────── % │
+│   93 ┤             ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⢹            ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡀            ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │
+│      │             ⡇                        ⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠜            ⢸            ⡇             │
+│   80 ┤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠃                                                  ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁             │
+│   73 ┤                                                                                           │
+│      │                                                                                           │
+│   60 ┤────────────────────────────────────────────────────────────────────────────────────────── │
+│      └─────────────┬────────────┬────────────┬───────────┬────────────┬────────────┬──────────── │
+│       Cross        F2L 1        F2L 2        F2L 3       F2L 4        OLL          PLL           │
+│       ─ whole solve 60%                                                                          │
+│                                                                                                  │
+│ Recognition and execution ──────────────────────────────────────────────────────────────────── s │
+│ ● Recognition + execution   ● Recognition                                                        │
+│  5.3 ┤                                      ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡀                         ⡏⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉ │
+│      │⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀            ⢸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉            ⢸                         ⡇             │
+│  3.2 ┤             ⠓⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠚                         ⠘⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠢⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠇             │
+│  2.1 ┤                         ⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⢲            ⢠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢄            ⡖⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒ │
+│      │             ⡖⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠚            ⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠜            ⢸            ⡇             │
+│  0.0 ┤⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠇                                                  ⠘⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠃             │
+│      └─────────────┬────────────┬────────────┬───────────┬────────────┬────────────┬──────────── │
+│       Cross        F2L 1        F2L 2        F2L 3       F2L 4        OLL          PLL           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● Highlights ───────────────────────────────────────────────────────────────────────────────────╮
+│ ✦ 2 F2L pairs solved optimally.                                                                  │
+│ ✦ Keep pushing for sub-26.0.                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● Diagnostics ──────────────────────────────────────────────────────────────────── worst first ─╮
+│ PLL 2.80s ───────────────────────────────────────────────────── → term-timer train -s pll -c "T" │
+│ ■■■□ high     PLL recognition is 41.6% of step time (norm 10%).                            1.69s │
+│   Practice 2-side recognition (headlights, blocks, bars) with the trainer.                       │
+│   Read the PLL during OLL execution to start it without hesitation.                              │
+│ ■■□□ medium   PLL used 17 HTM (norm 10 plus AUF).                                          1.12s │
+│   Compare your algorithm for this case against shorter variants, and check the reconstruction    │
+│   for added moves.                                                                               │
+│                                                                                                  │
+│ F2L 2.52s ──────────────────────────────────────────────────────────── → term-timer train -s f2l │
+│ ■■□□ medium   F2L took 56.0% of solve time (norm 50%).                                     1.65s │
+│   Drill your slowest F2L cases for efficient solutions.                                          │
+│   If lookahead diagnostics also fired, pair-finding time is the first lever.                     │
+│ ■■■□ high     F2L recognition, mostly spent finding the next pair, is 45.7% of step time   0.87s │
+│   (norm 40%).                                                                                    │
+│   Track the next pair while inserting the current one, at reduced speed if needed so turning     │
+│   never stops.                                                                                   │
+│   This single habit builds lookahead.                                                            │
+│                                                                                                  │
+│ Global 1.88s ─────────────────────────────────────────────────────────────────────────────────── │
+│ ■■■□ high     8 QTM wasted within steps on do-undo sequences and corrections.              1.88s │
+│   Focus on clean algorithm execution without corrections, even at lower speed.                   │
+│                                                                                                  │
+│ Cross 0.46s ──────────────────────────────────────────────────────── → term-timer train -s cross │
+│ ■■□□ medium   Cross took 13.7% of solve time (norm 12%).                                   0.46s │
+│   Bring cross execution to full speed, and plan the first F2L pair during cross to erase the     │
+│   transition.                                                                                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+=== 140 columns
+╭─ ● Solve #0  00:27.357 ──────────────────────────────── 3x3x3 ─╮ ╭─ ● Reconstruction CF4OP ──────────────────────────────────────────────╮
+│ Date         2025-07-03 20:53   Grade        E 5.93            │ │ ━━━━━━━━━╌╌╌╌━━━━━╌╌╌╌╌╌━━━━╌╌╌━━━━━━━━━╌╌╌╌╌━━━╌━━━━━━━╌╌╌╌╌━━━━━━━━ │
+│ Session      default            Grade CF4OP  A 16.00           │ │ Cross 3.75 14%   F2L 15.33 56%   OLL 2.94 11%   PLL 5.34 20%          │
+│                                                                │ │ ╌ recognition ━ execution                                             │
+│ Recognition  00:09.447 34.53%                                  │ │                                                                       │
+│ Execution    00:17.912 65.47%                                  │ │ Orientation z2  // DF                                                 │
+│ Moves        73 HTM 80 QTM 73 STM                              │ │ Step   HTM  Reco         Exec          Time          TPS  eTPS  Flu.  │
+│ Speed        2.92 TPS                                          │ │ ────────────────────────────────────────────────────────────────────  │
+│ Overhead     10 QTM (+8 execution) (+2 transition)             │ │ Cross    8  0.00   0.0%  3.75  13.7%   3.75  13.7%  2.93  2.93   78%  │
+│ Fluency      60%                                               │ │        R2 . U . F L . U F2 U' B2 .                                    │
+│ Pauses       8                                                 │ │ F2L     37  6.78  24.8%  8.55  31.3%  15.33  56.0%  2.54  4.56   59%  │
+│ AUF          3                                                 │ │   1      8  1.32   4.8%  1.89   6.9%   3.21  11.7%  2.49  4.23   88%  │
+│                                                                │ │        U' R U R' U B U' B' . // F2L 05 Back Right +1 oHTM             │
+│ Scramble  F2 D2 F2 D' U' L2 B2 L2 B2 U L U' B D R2 U L F2 U R2 │ │   2      8  2.43   8.9%  1.89   6.9%   4.32  15.8%  1.85  4.23   93%  │
+│           U2                                                   │ │        U F' U F U' F U F' . // F2L 15 Front Left                      │
+│                                                                │ │   3     13  1.05   3.8%  3.60  13.2%   4.65  17.0%  3.23  4.16   85%  │
+│           B  L  R                                              │ │        U2 . R U' R' . U . U' R U2 R' U F' U' F . // F2L 35            │
+│           D  U  B                                              │ │        Front Right +4 oHTM                                            │
+│           U  R  B                                              │ │   4      8  1.98   7.2%  1.17   4.3%   3.15  11.5%  2.54  6.84   89%  │
+│  D  B  B  L  U  U  R  R  U  F  B  R                            │ │        U L U' L' U' B' U B . // F2L 26 Back Left                      │
+│  D  L  D  R  F  F  R  R  L  F  B  F                            │ │ OLL     11  0.45   1.6%  2.49   9.1%   2.94  10.7%  3.74  4.42   81%  │
+│  R  L  L  D  L  U  F  B  D  L  F  F                            │ │        U' . M F U F' . U' F' L F l' . // OLL 32 (Anti-Couch)          │
+│           B  D  L                                              │ │        +1 pre-AUF +1 oHTM                                             │
+│           U  D  U                                              │ │ PLL     17  2.22   8.1%  3.12  11.4%   5.34  19.5%  3.56  6.09   88%  │
+│           D  U  F  95.83%                                      │ │        R U R' U' R' F R2 U' R' U' R U R' . R R' F' U2 // PLL T        │
+╰────────────────────────────────────────────────────────────────╯ │        +2 post-AUF +6 oHTM                                            │
+╭─ ● Highlights ─────────────────────────────────────────────────╮ │        ↳ +2 QTM lost in transition                                    │
+│ ✦ 2 F2L pairs solved optimally.                                │ │                                                                       │
+│ ✦ Keep pushing for sub-26.0.                                   │ │ Term-Timer ↗   alg.cubing.net ↗   cubedb.net ↗                        │
+╰────────────────────────────────────────────────────────────────╯ ╰───────────────────────────────────────────────────────────────────────╯
+╭─ ● Graphs CF4OP ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Time of each move ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── s │
+│ 27.4 ┤                                                                                                   ⢀⣀⣀⣀⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠔⠒⠒⠒⠒⠒⠒⠒⠒⠉⠉⠉⠉ │
+│      │                                                                            ⣀⣀⣀⣀⣀⣀⡠⠤⠤⠤⠤⠤⠤⠤⠤⠒⠒⠒⠒⠒⠒⠒⠊⠁                               │
+│ 16.4 ┤                                                    ⢀⣀⣀⣀⣀⣀⣀⣀⠤⠤⠤⠤⠤⠤⠤⠔⠊⠉⠉⠉⠉⠉⠉⠉                                                       │
+│ 10.9 ┤                               ⣀⣀⣀⣀⡠⠤⠤⠤⠤⠤⠤⠤⠒⠒⠊⠉⠉⠉⠉⠉⠉⠁                                                                              │
+│      │                 ⣀⣀⡠⠤⠤⠤⠤⠤⠤⠤⠔⠒⠒⠉                                                                                                    │
+│  0.0 ┤⣀⣀⣀⣀⠤⠤⠤⠔⠒⠒⠒⠒⠊⠉⠉⠉⠉                                                                                                                  │
+│      └──────────────────┬────────────┬────────────┬───────────────────────┬────────────┬─────────────────┬────────────────────────────── │
+│       Cross 3.75        F2L 1 6.96   F2L 2 11.28  F2L 3 15.93             F2L 4 19.08  OLL 22.02         PLL 27.36                       │
+│                                                                                                                                          │
+│ Turns per second ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── TPS │
+│ ● Without the recognition   ● TPS                                                                                                        │
+│  6.8 ┤                                                                          ⢸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⡆                 ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │
+│      │                                                                          ⢸                  ⡇                 ⢸                   │
+│  4.8 ┤                                                                          ⢸                  ⣇⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡸                   │
+│  3.8 ┤                  ⢸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁                  ⡤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │
+│      │⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢼─────────────────────────────────────⡖⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⢢──────────────────⡇──────────────────────────────────── │
+│  1.9 ┤                  ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⢱⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠇                 ⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉                                      │
+│      └───────────────────┬─────────────────┬──────────────────┬─────────────────┬──────────────────┬─────────────────┬────────────────── │
+│       Cross              F2L 1             F2L 2              F2L 3             F2L 4              OLL               PLL                 │
+│       ─ whole solve 2.9 TPS                                                                                                              │
+│                                                                                                                                          │
+│ Fluency ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── % │
+│   93 ┤                  ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⡆                 ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀                  ⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀ │
+│      │                  ⢸                                     ⠧⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠜                  ⡇                 ⢸                   │
+│   80 ┤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠼                                                                          ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁                   │
+│   73 ┤                                                                                                                                   │
+│      │                                                                                                                                   │
+│   60 ┤────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│      └───────────────────┬─────────────────┬──────────────────┬─────────────────┬──────────────────┬─────────────────┬────────────────── │
+│       Cross              F2L 1             F2L 2              F2L 3             F2L 4              OLL               PLL                 │
+│       ─ whole solve 60%                                                                                                                  │
+│                                                                                                                                          │
+│ Recognition and execution ──────────────────────────────────────────────────────────────────────────────────────────────────────────── s │
+│ ● Recognition + execution   ● Recognition                                                                                                │
+│  5.3 ┤                                                        ⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡀                                    ⢸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉ │
+│      │⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀                  ⢸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉                  ⢸                                    ⢸                   │
+│  3.2 ┤                  ⠘⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠊                                    ⠘⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠜                   │
+│  2.1 ┤                                     ⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⡄                 ⢠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⡀                 ⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒ │
+│      │                  ⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠊                  ⠧⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠜                  ⡇                 ⢸                   │
+│  0.0 ┤⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣸                                                                          ⠓⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠊                   │
+│      └───────────────────┬─────────────────┬──────────────────┬─────────────────┬──────────────────┬─────────────────┬────────────────── │
+│       Cross              F2L 1             F2L 2              F2L 3             F2L 4              OLL               PLL                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ ● Diagnostics ──────────────────────────────────────────────────────────────────────────────────────────────────────────── worst first ─╮
+│ PLL 2.80s ───────────────────────────────────────────────────────────────────────────────────────────── → term-timer train -s pll -c "T" │
+│ ■■■□ high     PLL recognition is 41.6% of step time (norm 10%).                                                                    1.69s │
+│   Practice 2-side recognition (headlights, blocks, bars) with the trainer.                                                               │
+│   Read the PLL during OLL execution to start it without hesitation.                                                                      │
+│ ■■□□ medium   PLL used 17 HTM (norm 10 plus AUF).                                                                                  1.12s │
+│   Compare your algorithm for this case against shorter variants, and check the reconstruction for added moves.                           │
+│                                                                                                                                          │
+│ F2L 2.52s ──────────────────────────────────────────────────────────────────────────────────────────────────── → term-timer train -s f2l │
+│ ■■□□ medium   F2L took 56.0% of solve time (norm 50%).                                                                             1.65s │
+│   Drill your slowest F2L cases for efficient solutions.                                                                                  │
+│   If lookahead diagnostics also fired, pair-finding time is the first lever.                                                             │
+│ ■■■□ high     F2L recognition, mostly spent finding the next pair, is 45.7% of step time (norm 40%).                               0.87s │
+│   Track the next pair while inserting the current one, at reduced speed if needed so turning never stops.                                │
+│   This single habit builds lookahead.                                                                                                    │
+│                                                                                                                                          │
+│ Global 1.88s ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│ ■■■□ high     8 QTM wasted within steps on do-undo sequences and corrections.                                                      1.88s │
+│   Focus on clean algorithm execution without corrections, even at lower speed.                                                           │
+│                                                                                                                                          │
+│ Cross 0.46s ──────────────────────────────────────────────────────────────────────────────────────────────── → term-timer train -s cross │
+│ ■■□□ medium   Cross took 13.7% of solve time (norm 12%).                                                                           0.46s │
+│   Bring cross execution to full speed, and plan the first F2L pair during cross to erase the transition.                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+=== styles, 100 columns
+  1 accent[╭─] accent[●] bold text[Solve #0] bold time[00:27.357] accent[─] dim[3x3x3] accent[─╮]
+  2 accent[│] dim[Date] text[2025-07-03 20:53] dim[Grade] bold grade_e[E] red[5.93] accent[│]
+  3 accent[│] dim[Session] session[default] dim[Grade CF4OP] bold grade_a[A] green[16.00] accent[│]
+  4 accent[│] accent[│]
+  5 accent[│] dim[Recognition] text[00:09.447] success[34.53%] accent[│]
+  6 accent[│] dim[Execution] text[00:17.912] success[65.47%] accent[│]
+  7 accent[│] dim[Moves] htm[73 HTM] qtm[80 QTM] stm[73 STM] accent[│]
+  8 accent[│] dim[Speed] tps[2.92 TPS] accent[│]
+  9 accent[│] dim[Overhead] bad[10 QTM] exec-overhead[(+8 execution)] trans-overhead[(+2 transition)] accent[│]
+ 10 accent[│] dim[Fluency] success[60%] accent[│]
+ 11 accent[│] dim[Pauses] caution[8] accent[│]
+ 12 accent[│] dim[AUF] caution[3] accent[│]
+ 13 accent[│] accent[│]
+ 14 accent[│] dim[Scramble] bold moves[F2 D2 F2 D' U' L2 B2 L2 B2 U L U' B D R2 U L F2 U R2 U2] accent[│]
+ 15 accent[│] accent[│]
+ 16 accent[│] accent[│]
+ 17 accent[│] accent[│]
+ 18 accent[│] accent[│]
+ 19 accent[│] accent[│]
+ 20 accent[│] accent[│]
+ 21 accent[│] accent[│]
+ 22 accent[│] accent[│]
+ 23 accent[│] accent[│]
+ 24 accent[│] bold scrambled[95.83%] accent[│]
+ 25 accent[╰─╯]
+ 26 line[╭─] line[●] bold text[Reconstruction] dim[CF4OP] line[─╮]
+ 27 line[│] step-cross[━] step-f2l[╌╌╌╌╌━] step-f2l-even[╌╌╌╌╌╌╌╌╌━] step-f2l[╌╌╌╌━] step-f2l-even[╌╌╌╌╌╌╌━] step-oll[╌╌━] step-pll[╌╌╌╌╌╌╌╌━] line[│]
+ 28 line[│] step-cross[Cross] dim[14%] step-f2l[F2L] dim[56%] step-oll[OLL] dim[11%] step-pll[PLL] dim[20%] dim[╌ recognition ━ execution] line[│]
+ 29 line[│] line[│]
+ 30 line[│] dim[Orientation] bold rotation[z2] comment[// DF] line[│]
+ 31 line[│] dim[Step] dim[HTM] dim[Reco] dim[Exec] dim[Time] dim[TPS] dim[eTPS] dim[Flu.] line[│]
+ 32 line[│] faint[─] line[│]
+ 33 line[│] bold step-cross[Cross] warning[8] text[0.00] dim[0.0%] text[3.75] dim[13.7%] bold text[3.75] caution[13.7%] tps[2.93] tps-e[2.93] success[78%] line[│]
+ 34 line[│] pause[.] pause[.] pause[.] reco-pause[.] line[│]
+ 35 line[│] bold step-f2l[F2L] caution[37] text[6.78] dim[24.8%] text[8.55] dim[31.3%] bold text[15.33] caution[56.0%] tps[2.54] tps-e[4.56] caution[59%] line[│]
+ 36 line[│] step-f2l[1] success[8] text[1.32] dim[4.8%] text[1.89] dim[6.9%] bold text[3.21] success[11.7%] tps[2.49] tps-e[4.23] success[88%] line[│]
+ 37 line[│] underline sune-trigger[R U R' U] underline slot-insert[B U' B'] reco-pause[.] comment[// F2L 05] comment[Back Right] comment[+1 oHTM] line[│]
+ 38 line[│] step-f2l-even[2] success[8] text[2.43] dim[8.9%] text[1.89] dim[6.9%] bold text[4.32] warning[15.8%] tps[1.85] tps-e[4.23] success[93%] line[│]
+ 39 line[│] underline slot-insert[F' U F] underline slot-extract[F U F'] reco-pause[.] comment[// F2L 15] comment[Front Left] line[│]
+ 40 line[│] step-f2l[3] warning[13] text[1.05] dim[3.8%] text[3.60] dim[13.2%] bold text[4.65] warning[17.0%] tps[3.23] tps-e[4.16] success[85%] line[│]
+ 41 line[│] pause[.] deletion[U'] deletion[R'] addition[.] deletion[.] deletion[U'] deletion[R] deletion[U2] underline slot-extract[F' U' F] reco-pause[.] comment[// F2L 35] comment[Front Right] comment[+4 oHTM] line[│]
+ 42 line[│] step-f2l-even[4] success[8] text[1.98] dim[7.2%] text[1.17] dim[4.3%] bold text[3.15] success[11.5%] tps[2.54] tps-e[6.84] success[89%] line[│]
+ 43 line[│] underline sane-trigger[L U' L' U'] underline slot-insert[B' U B] reco-pause[.] comment[// F2L 26] comment[Back Left] line[│]
+ 44 line[│] bold step-oll[OLL] success[11] text[0.45] dim[1.6%] text[2.49] dim[9.1%] bold text[2.94] success[10.7%] tps[3.74] tps-e[4.42] success[81%] line[│]
+ 45 line[│] underline pre-auf[U'] pause[.] slice[M] underline slot-extract[F U F'] pause[.] wide[l'] reco-pause[.] comment[// OLL 32 (Anti-Couch)] comment[+1 pre-AUF] comment[+1 oHTM] line[│]
+ 46 line[│] bold step-pll[PLL] warning[17] text[2.22] dim[8.1%] text[3.12] dim[11.4%] bold text[5.34] success[19.5%] tps[3.56] tps-e[6.09] success[88%] line[│]
+ 47 line[│] underline sexy-move[R U R' U'] underline sexy-move[R' U' R U] deletion[R'] pause[.] deletion[R] underline post-auf[U2] comment[// PLL T] comment[+2 post-AUF] comment[+6 oHTM] line[│]
+ 48 line[│] trans-overhead[↳ +2 QTM lost in transition] line[│]
+ 49 line[│] line[│]
+ 50 line[│] link[Term-Timer] dim[↗] link[alg.cubing.net] dim[↗] link[cubedb.net] dim[↗] line[│]
+ 51 line[╰─╯]
+ 52 line[╭─] line[●] bold text[Graphs] dim[CF4OP] line[─╮]
+ 53 line[│] dim[Time of each move] faint[─] dim[s] line[│]
+ 54 line[│] dim[27.4] line[┤] accent[⣀⣀⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠒⠒⠒⠒⠒⠒⠉⠉⠉] line[│]
+ 55 line[│] line[│] accent[⢀⣀⣀⣀⣀⠤⠤⠤⠤⠤⠤⠒⠒⠒⠒⠒⠉] line[│]
+ 56 line[│] dim[16.4] line[┤] accent[⢀⣀⣀⣀⣀⡠⠤⠤⠤⠤⠤⠊⠉⠉⠉⠉⠁] line[│]
+ 57 line[│] dim[10.9] line[┤] accent[⢀⣀⣀⣀⠤⠤⠤⠤⠤⠒⠊⠉⠉⠉⠉⠁] line[│]
+ 58 line[│] line[│] accent[⣀⡠⠤⠤⠤⠤⠤⠒⠒⠁] line[│]
+ 59 line[│] dim[0.0] line[┤] accent[⣀⣀⣀⠤⠤⠒⠒⠒⠒⠉⠉⠉] line[│]
+ 60 line[│] line[└] step-cross[─] line[┬] step-f2l[─] line[┬] step-f2l-even[─] line[┬] step-f2l[─] line[┬] step-f2l-even[─] line[┬] step-oll[─] line[┬] step-pll[─] line[│]
+ 61 line[│] step-cross[Cross 3.75] step-f2l[F2L 1 6.96] step-f2l-even[F2L 2 11.28] step-f2l[F2L 3 15.93] step-f2l-even[F2L 4 19.08] step-oll[OLL 22.02] step-pll[PLL 27.36] line[│]
+ 62 line[│] line[│]
+ 63 line[│] dim[Turns per second] faint[─] dim[TPS] line[│]
+ 64 line[│] tps-e[● Without the recognition] tps[● TPS] line[│]
+ 65 line[│] dim[6.8] line[┤] tps-e[⢸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⢱] tps-e[⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀] line[│]
+ 66 line[│] line[│] tps-e[⢸] tps-e[⢸] tps-e[⡇] line[│]
+ 67 line[│] dim[4.8] line[┤] tps-e[⢸] tps-e[⢸⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡇] line[│]
+ 68 line[│] dim[3.8] line[┤] tps-e[⡏⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁] tps[⢠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⣄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀] line[│]
+ 69 line[│] line[│] tps[⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⡃] caution[─] tps[⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⢢] caution[─] tps[⢸] caution[─] line[│]
+ 70 line[│] dim[1.9] line[┤] tps[⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⢹⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣸] tps[⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁] line[│]
+ 71 line[│] line[└] step-cross[─] line[┬] step-f2l[─] line[┬] step-f2l-even[─] line[┬] step-f2l[─] line[┬] step-f2l-even[─] line[┬] step-oll[─] line[┬] step-pll[─] line[│]
+ 72 line[│] step-cross[Cross] step-f2l[F2L 1] step-f2l-even[F2L 2] step-f2l[F2L 3] step-f2l-even[F2L 4] step-oll[OLL] step-pll[PLL] line[│]
+ 73 line[│] caution[─ whole solve] dim[2.9 TPS] line[│]
+ 74 line[│] line[│]
+ 75 line[│] dim[Fluency] faint[─] dim[%] line[│]
+ 76 line[│] dim[93] line[┤] accent[⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⢹] accent[⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡀] accent[⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀] line[│]
+ 77 line[│] line[│] accent[⡇] accent[⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠜] accent[⢸] accent[⡇] line[│]
+ 78 line[│] dim[80] line[┤] accent[⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠃] accent[⠈⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁] line[│]
+ 79 line[│] dim[73] line[┤] line[│]
+ 80 line[│] line[│] line[│]
+ 81 line[│] dim[60] line[┤] caution[─] line[│]
+ 82 line[│] line[└] step-cross[─] line[┬] step-f2l[─] line[┬] step-f2l-even[─] line[┬] step-f2l[─] line[┬] step-f2l-even[─] line[┬] step-oll[─] line[┬] step-pll[─] line[│]
+ 83 line[│] step-cross[Cross] step-f2l[F2L 1] step-f2l-even[F2L 2] step-f2l[F2L 3] step-f2l-even[F2L 4] step-oll[OLL] step-pll[PLL] line[│]
+ 84 line[│] caution[─ whole solve] dim[60%] line[│]
+ 85 line[│] line[│]
+ 86 line[│] dim[Recognition and execution] faint[─] dim[s] line[│]
+ 87 line[│] accent[● Recognition + execution] caution[● Recognition] line[│]
+ 88 line[│] dim[5.3] line[┤] accent[⢀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⡀] accent[⡏⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉] line[│]
+ 89 line[│] line[│] accent[⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀] accent[⢸⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉] accent[⢸] accent[⡇] line[│]
+ 90 line[│] dim[3.2] line[┤] accent[⠓⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠚] accent[⠘⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠢⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠇] line[│]
+ 91 line[│] dim[2.1] line[┤] caution[⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⢲] caution[⢠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢄] caution[⡖⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒] line[│]
+ 92 line[│] line[│] caution[⡖⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠚] caution[⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠜] caution[⢸] caution[⡇] line[│]
+ 93 line[│] dim[0.0] line[┤] caution[⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⠇] caution[⠘⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠃] line[│]
+ 94 line[│] line[└] step-cross[─] line[┬] step-f2l[─] line[┬] step-f2l-even[─] line[┬] step-f2l[─] line[┬] step-f2l-even[─] line[┬] step-oll[─] line[┬] step-pll[─] line[│]
+ 95 line[│] step-cross[Cross] step-f2l[F2L 1] step-f2l-even[F2L 2] step-f2l[F2L 3] step-f2l-even[F2L 4] step-oll[OLL] step-pll[PLL] line[│]
+ 96 line[╰─╯]
+ 97 line[╭─] good[●] bold text[Highlights] line[─╮]
+ 98 line[│] good[✦] highlight[2 F2L pairs solved optimally.] line[│]
+ 99 line[│] good[✦] highlight[Keep pushing for sub-26.0.] line[│]
+100 line[╰─╯]
+101 line[╭─] caution[●] bold text[Diagnostics] line[─] dim[worst first] line[─╮]
+102 line[│] bold examen[PLL] bold text[2.80s] faint[─] accent[→] link[term-timer train -s pll -c "T"] line[│]
+103 line[│] high[■■■□ high] bold text[PLL recognition is 41.6% of step time (norm 10%).] text[1.69s] line[│]
+104 line[│] dim[Practice 2-side recognition (headlights, blocks, bars) with the trainer.] line[│]
+105 line[│] dim[Read the PLL during OLL execution to start it without hesitation.] line[│]
+106 line[│] medium[■■□□ medium] bold text[PLL used 17 HTM (norm 10 plus AUF).] text[1.12s] line[│]
+107 line[│] dim[Compare your algorithm for this case against shorter variants, and check the reconstruction] line[│]
+108 line[│] dim[for added moves.] line[│]
+109 line[│] line[│]
+110 line[│] bold examen[F2L] bold text[2.52s] faint[─] accent[→] link[term-timer train -s f2l] line[│]
+111 line[│] medium[■■□□ medium] bold text[F2L took 56.0% of solve time (norm 50%).] text[1.65s] line[│]
+112 line[│] dim[Drill your slowest F2L cases for efficient solutions.] line[│]
+113 line[│] dim[If lookahead diagnostics also fired, pair-finding time is the first lever.] line[│]
+114 line[│] high[■■■□ high] bold text[F2L recognition, mostly spent finding the next pair, is 45.7% of step time] text[0.87s] line[│]
+115 line[│] bold text[(norm 40%).] line[│]
+116 line[│] dim[Track the next pair while inserting the current one, at reduced speed if needed so turning] line[│]
+117 line[│] dim[never stops.] line[│]
+118 line[│] dim[This single habit builds lookahead.] line[│]
+119 line[│] line[│]
+120 line[│] bold examen[Global] bold text[1.88s] faint[─] line[│]
+121 line[│] high[■■■□ high] bold text[8 QTM wasted within steps on do-undo sequences and corrections.] text[1.88s] line[│]
+122 line[│] dim[Focus on clean algorithm execution without corrections, even at lower speed.] line[│]
+123 line[│] line[│]
+124 line[│] bold examen[Cross] bold text[0.46s] faint[─] accent[→] link[term-timer train -s cross] line[│]
+125 line[│] medium[■■□□ medium] bold text[Cross took 13.7% of solve time (norm 12%).] text[0.46s] line[│]
+126 line[│] dim[Bring cross execution to full speed, and plan the first F2L pair during cross to erase the] line[│]
+127 line[│] dim[transition.] line[│]
+128 line[╰─╯]

@@ -1,0 +1,60 @@
+=== 60 columns
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Cross 2.61 100%   ╌ recognition ━ execution
+
+Orientation z2  // DF
+Step  HTM Reco      Exec        Time         TPS eTPS Flu.
+──────────────────────────────────────────────────────────
+Cross   5 0.00 0.0% 2.61 100.0% 2.61 100.0% 2.30 2.30  76%
+  R F R U R2
+F2L     —    —    —    —      —    —      —    —    —    —
+  Skipped
+OLL     —    —    —    —      —    —      —    —    —    —
+  Skipped
+PLL     —    —    —    —      —    —      —    —    —    —
+  Skipped
+=== 100 columns
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Cross 2.61 100%   ╌ recognition ━ execution
+
+Orientation z2  // DF
+Step   HTM  Reco        Exec          Time           TPS  eTPS  Flu.
+────────────────────────────────────────────────────────────────────
+Cross    5  0.00  0.0%  2.61  100.0%  2.61  100.0%  2.30  2.30   76%
+       R F R U R2
+F2L      —     —     —     —       —     —       —     —     —     —
+       Skipped
+OLL      —     —     —     —       —     —       —     —     —     —
+       Skipped
+PLL      —     —     —     —       —     —       —     —     —     —
+       Skipped
+=== 140 columns
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Cross 2.61 100%   ╌ recognition ━ execution
+
+Orientation z2  // DF
+Step   HTM  Reco        Exec          Time           TPS  eTPS  Flu.
+────────────────────────────────────────────────────────────────────
+Cross    5  0.00  0.0%  2.61  100.0%  2.61  100.0%  2.30  2.30   76%
+       R F R U R2
+F2L      —     —     —     —       —     —       —     —     —     —
+       Skipped
+OLL      —     —     —     —       —     —       —     —     —     —
+       Skipped
+PLL      —     —     —     —       —     —       —     —     —     —
+       Skipped
+=== styles, 100 columns
+  1 step-cross[━]
+  2 step-cross[Cross] dim[100%] dim[╌ recognition ━ execution]
+  3
+  4 dim[Orientation] bold rotation[z2] comment[// DF]
+  5 dim[Step] dim[HTM] dim[Reco] dim[Exec] dim[Time] dim[TPS] dim[eTPS] dim[Flu.]
+  6 faint[─]
+  7 bold step-cross[Cross] success[5] text[0.00] dim[0.0%] text[2.61] dim[100.0%] bold text[2.61] warning[100.0%] tps[2.30] tps-e[2.30] success[76%]
+  8
+  9 bold step-f2l[F2L] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—]
+ 10 skipped[Skipped]
+ 11 bold step-oll[OLL] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—]
+ 12 skipped[Skipped]
+ 13 bold step-pll[PLL] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—] dim[—]
+ 14 skipped[Skipped]

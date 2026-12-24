@@ -1,0 +1,39 @@
+=== 60 columns
+── ● Training summary CFOP/PLL ─────────────────────────────
+Count  3           Time   00:10.000   Best   00:02.000
+Cases  2           Mean   00:03.000   Worst  00:04.000
+
+Case    Name     Count  Mean  Best  State   Due
+───────────────────────────────────────────────────────
+PLL Rb  R-PLL b      2  3.00  2.00  Stable  in 327 days
+PLL E                1  4.00  4.00  New     —
+────────────────────────────────────────── 1 card updated ──
+=== 100 columns
+╭─ ● Training summary CFOP/PLL ────────────────────────────────────────────────────────────────────╮
+│ Count  3           Time   00:10.000   Best   00:02.000                                           │
+│ Cases  2           Mean   00:03.000   Worst  00:04.000                                           │
+│                                                                                                  │
+│ Case    Name     Count  Mean  Best  State   Due                                                  │
+│ ───────────────────────────────────────────────────────                                          │
+│ PLL Rb  R-PLL b      2  3.00  2.00  Stable  in 327 days                                          │
+│ PLL E                1  4.00  4.00  New     —                                                    │
+╰───────────────────────────────────────────────────────────────────────────────── 1 card updated ─╯
+=== 140 columns
+╭─ ● Training summary CFOP/PLL ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Count  3           Cases  2           Time   00:10.000   Mean   00:03.000   Best   00:02.000   Worst  00:04.000                          │
+│                                                                                                                                          │
+│ Case    Name     Count  Mean  Best  State   Due                                                                                          │
+│ ───────────────────────────────────────────────────────                                                                                  │
+│ PLL Rb  R-PLL b      2  3.00  2.00  Stable  in 327 days                                                                                  │
+│ PLL E                1  4.00  4.00  New     —                                                                                            │
+╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 1 card updated ─╯
+=== styles, 100 columns
+  1 accent[╭─] accent[●] bold text[Training summary] dim[CFOP/PLL] accent[─╮]
+  2 accent[│] dim[Count] bold text[3] dim[Time] text[00:10.000] dim[Best] best[00:02.000] accent[│]
+  3 accent[│] dim[Cases] text[2] dim[Mean] text[00:03.000] dim[Worst] bad[00:04.000] accent[│]
+  4 accent[│] accent[│]
+  5 accent[│] dim[Case] dim[Name] dim[Count] dim[Mean] dim[Best] dim[State] dim[Due] accent[│]
+  6 accent[│] faint[─] accent[│]
+  7 accent[│] link[PLL Rb] dim[R-PLL b] text[2] text[3.00] best[2.00] bold stable[Stable] text[in 327 days] accent[│]
+  8 accent[│] text[PLL E] text[1] text[4.00] best[4.00] bold new[New] dim[—] accent[│]
+  9 accent[╰─] dim[1 card updated] accent[─╯]

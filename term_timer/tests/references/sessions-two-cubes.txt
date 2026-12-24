@@ -1,0 +1,50 @@
+=== 60 columns
+── ● Sessions 2x2x2 ────────────────────────────────────────
+Session  Total  Conn.  Last solve           Best
+────────────────────────────────────────────────
+default      1     0%  23-11-14 22:13  00:10.000
+───────────────────────────────────── 1 session · 1 solve ──
+── ● Sessions 3x3x3 ────────────────────────────────────────
+Session             Total   Conn.  Last solve           Best
+────────────────────────────────────────────────────────────
+soir                  299  99.33%  23-11-14 22:13  00:10.000
+reprise-phase-2-      299  99.33%  23-11-14 22:13        DNF
+second-bloc-pll-
+et-f2l-lents
+───────────────────────────────── 2 sessions · 598 solves ──
+=== 100 columns
+╭─ ● Sessions 2x2x2 ───────────────────────────────────────────────────────────────────────────────╮
+│ Session  Total  Connected  Last solve             Best                                           │
+│ ──────────────────────────────────────────────────────                                           │
+│ default      1         0%  2023-11-14 22:13  00:10.000                                           │
+╰──────────────────────────────────────────────────────────────────────────── 1 session · 1 solve ─╯
+╭─ ● Sessions 3x3x3 ───────────────────────────────────────────────────────────────────────────────╮
+│ Session                                       Total  Connected  Last solve             Best      │
+│ ───────────────────────────────────────────────────────────────────────────────────────────      │
+│ soir                                            299     99.33%  2023-11-14 22:13  00:10.000      │
+│ reprise-phase-2-second-bloc-pll-et-f2l-lents    299     99.33%  2023-11-14 22:13        DNF      │
+╰──────────────────────────────────────────────────────────────────────── 2 sessions · 598 solves ─╯
+=== 140 columns
+╭─ ● Sessions 2x2x2 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Session  Total  Connected  Last solve             Best                                                                                   │
+│ ──────────────────────────────────────────────────────                                                                                   │
+│ default      1         0%  2023-11-14 22:13  00:10.000                                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 1 session · 1 solve ─╯
+╭─ ● Sessions 3x3x3 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Session                                       Total  Connected  Last solve             Best                                              │
+│ ───────────────────────────────────────────────────────────────────────────────────────────                                              │
+│ soir                                            299     99.33%  2023-11-14 22:13  00:10.000                                              │
+│ reprise-phase-2-second-bloc-pll-et-f2l-lents    299     99.33%  2023-11-14 22:13        DNF                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────── 2 sessions · 598 solves ─╯
+=== styles, 100 columns
+  1 accent[╭─] accent[●] bold text[Sessions] dim[2x2x2] accent[─╮]
+  2 accent[│] dim[Session] dim[Total] dim[Connected] dim[Last solve] dim[Best] accent[│]
+  3 accent[│] faint[─] accent[│]
+  4 accent[│] link[default] bold text[1] device[0%] dim[2023-11-14 22:13] best[00:10.000] accent[│]
+  5 accent[╰─] dim[1 session ·] text[1 solve] accent[─╯]
+  6 accent[╭─] accent[●] bold text[Sessions] dim[3x3x3] accent[─╮]
+  7 accent[│] dim[Session] dim[Total] dim[Connected] dim[Last solve] dim[Best] accent[│]
+  8 accent[│] faint[─] accent[│]
+  9 accent[│] link[soir] bold text[299] device[99.33%] dim[2023-11-14 22:13] best[00:10.000] accent[│]
+ 10 accent[│] link[reprise-phase-2-second-bloc-pll-et-f2l-lents] bold text[299] device[99.33%] dim[2023-11-14 22:13] dnf[DNF] accent[│]
+ 11 accent[╰─] dim[2 sessions ·] text[598 solves] accent[─╯]

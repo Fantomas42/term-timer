@@ -1,0 +1,15 @@
+=== 60 columns
+── ● Training CFOP/PLL ────── free play, nothing is saved ──
+Pool    3 cases, 21 in all   Filter  dot
+=== 100 columns
+╭─ ● Training CFOP/PLL ────────────────────────────────────────────── free play, nothing is saved ─╮
+│ Pool    3 cases, 21 in all   Filter  dot                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+=== 140 columns
+╭─ ● Training CFOP/PLL ────────────────────────────────────────────────────────────────────────────────────── free play, nothing is saved ─╮
+│ Pool    3 cases, 21 in all   Filter  dot                                                                                                 │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+=== styles, 100 columns
+  1 line[╭─] trainer[●] bold text[Training] dim[CFOP/PLL] line[─] caution[free play, nothing is saved] line[─╮]
+  2 line[│] dim[Pool] text[3 cases, 21 in all] dim[Filter] text[dot] line[│]
+  3 line[╰─╯]

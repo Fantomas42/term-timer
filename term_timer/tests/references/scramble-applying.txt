@@ -1,0 +1,65 @@
+=== 60 columns
+── ● Solve #1   scrambling
+          B  R  F
+          U  U  U
+          U  R  R
+ U  F  F  R  D  D  B  B  D  R  U  L
+ U  L  F  R  F  F  D  R  L  F  B  L
+ U  R  R  U  B  B  L  L  L  F  B  L
+          B  D  D
+          B  D  D
+          F  L  D  100%
+
+Scramble    z2 R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2
+            B R U F' D2 B
+Applied     R ✕ L
+            ━━──────────────────────────── 2/25
+Apply the scramble
+=== 100 columns
+╭─ ● Solve #1   scrambling
+│           B  R  F
+│           U  U  U
+│           U  R  R
+│  U  F  F  R  D  D  B  B  D  R  U  L
+│  U  L  F  R  F  F  D  R  L  F  B  L
+│  U  R  R  U  B  B  L  L  L  F  B  L
+│           B  D  D
+│           B  D  D
+│           F  L  D  100%
+│
+│ Scramble    z2 R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B
+│ Applied     R ✕ L
+│             ━━──────────────────────────── 2/25
+│ Apply the scramble
+=== 140 columns
+╭─ ● Solve #1   scrambling
+│           B  R  F
+│           U  U  U
+│           U  R  R
+│  U  F  F  R  D  D  B  B  D  R  U  L
+│  U  L  F  R  F  F  D  R  L  F  B  L
+│  U  R  R  U  B  B  L  L  L  F  B  L
+│           B  D  D
+│           B  D  D
+│           F  L  D  100%
+│
+│ Scramble    z2 R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B R U F' D2 B
+│ Applied     R ✕ L
+│             ━━──────────────────────────── 2/25
+│ Apply the scramble
+=== styles, 100 columns
+  1 accent[╭─ ●] bold text[Solve #1] dim[scrambling]
+  2 accent[│]
+  3 accent[│]
+  4 accent[│]
+  5 accent[│]
+  6 accent[│]
+  7 accent[│]
+  8 accent[│]
+  9 accent[│]
+ 10 accent[│] bold scrambled[100%]
+ 11 accent[│]
+ 12 accent[│] scramble[Scramble] bold rotation[z2] dim[R U] bold underline accent[F'] bold moves[D2] bold moves[B] bold moves[R] bold moves[U] bold moves[F'] bold moves[D2] bold moves[B] bold moves[R] bold moves[U] bold moves[F'] bold moves[D2] bold moves[B] bold moves[R] bold moves[U] bold moves[F'] bold moves[D2] bold moves[B] bold moves[R] bold moves[U] bold moves[F'] bold moves[D2] bold moves[B]
+ 13 accent[│] applied[Applied] text[R] bold bad[✕ L]
+ 14 accent[│] applied[━] faint[─] dim[2/25]
+ 15 accent[│] consign[Apply the scramble]

@@ -1,0 +1,13 @@
+=== 60 columns
+○ Solve #7 · 00:12.000 · 2023-11-14 22:13 · +2
+  4 HTM   4 QTM   4 STM   0.33 TPS   2 missed QTM   No pause
+  85% fluency   Grade S
+=== 100 columns
+○ Solve #7 · 00:12.000 · 2023-11-14 22:13 · +2
+  4 HTM   4 QTM   4 STM   0.33 TPS   2 missed QTM   No pause   85% fluency   Grade S
+=== 140 columns
+○ Solve #7 · 00:12.000 · 2023-11-14 22:13 · +2
+  4 HTM   4 QTM   4 STM   0.33 TPS   2 missed QTM   No pause   85% fluency   Grade S
+=== styles, 100 columns
+  1 bold dim[○] link[Solve #7] dim[·] bold time[00:12.000] dim[·] date[2023-11-14 22:13] dim[·] bold plus-two[+2]
+  2 htm[4 HTM] qtm[4 QTM] stm[4 STM] tps[0.33 TPS] exec-overhead[2 missed QTM] success[No pause] success[85% fluency] grade_s[Grade S]

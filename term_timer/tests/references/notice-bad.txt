@@ -1,0 +1,8 @@
+=== 60 columns
+✕ Unreadable file term-timer list
+=== 100 columns
+✕ Unreadable file term-timer list
+=== 140 columns
+✕ Unreadable file term-timer list
+=== styles, 100 columns
+  1 bold bad[✕] text[Unreadable file] link[term-timer list]

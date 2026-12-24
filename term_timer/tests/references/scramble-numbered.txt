@@ -1,0 +1,45 @@
+=== 60 columns
+Scramble #12: F R U R' U' F' F R U R' U' F' F R U R' U' F' F
+R U R' U' F' // 24 HTM 37.5%
+          B  U  R
+          U  U  F
+          F  B  R
+ U  L  U  L  U  U  F  U  B  U  R  L
+ L  L  L  F  F  F  R  R  R  B  B  B
+ L  L  L  F  F  F  R  R  R  B  B  B
+          D  D  D
+          D  D  D
+          D  D  D
+=== 100 columns
+Scramble #12: F R U R' U' F' F R U R' U' F' F R U R' U' F' F R U R' U' F' // 24 HTM 37.5%
+          B  U  R
+          U  U  F
+          F  B  R
+ U  L  U  L  U  U  F  U  B  U  R  L
+ L  L  L  F  F  F  R  R  R  B  B  B
+ L  L  L  F  F  F  R  R  R  B  B  B
+          D  D  D
+          D  D  D
+          D  D  D
+=== 140 columns
+Scramble #12: F R U R' U' F' F R U R' U' F' F R U R' U' F' F R U R' U' F' // 24 HTM 37.5%
+          B  U  R
+          U  U  F
+          F  B  R
+ U  L  U  L  U  U  F  U  B  U  R  L
+ L  L  L  F  F  F  R  R  R  B  B  B
+ L  L  L  F  F  F  R  R  R  B  B  B
+          D  D  D
+          D  D  D
+          D  D  D
+=== styles, 100 columns
+  1 scramble[Scramble #12:] bold moves[F R U R' U' F' F R U R' U' F' F R U R' U' F' F R U R' U' F'] comment[// 24 HTM 37.5%]
+  2
+  3
+  4
+  5
+  6
+  7
+  8
+  9
+ 10

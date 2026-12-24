@@ -1,0 +1,96 @@
+=== 60 columns
+━━━━━━━━╌╌╌━━━━╌╌╌╌╌╌━━━━╌╌━━━━━━━━╌╌╌╌━━━╌━━━━━╌╌╌╌╌━━━━━━━
+Cross 3.75 14%   F2L 15.33 56%   OLL 2.94 11%   PLL 5.34 20%
+╌ recognition ━ execution
+
+Orientation z2  // DF
+Step  HTM Reco       Exec        Time        TPS eTPS Flu.
+──────────────────────────────────────────────────────────
+Cross   8 0.00  0.0% 3.75 13.7%  3.75 13.7% 2.93 2.93  78%
+  R2 . U . F L . U F2 U' B2 .
+F2L    37 6.78 24.8% 8.55 31.3% 15.33 56.0% 2.54 4.56  59%
+  1     8 1.32  4.8% 1.89  6.9%  3.21 11.7% 2.49 4.23  88%
+  U' R U R' U B U' B' . // F2L 05 Back Right +1 oHTM
+  2     8 2.43  8.9% 1.89  6.9%  4.32 15.8% 1.85 4.23  93%
+  U F' U F U' F U F' . // F2L 15 Front Left
+  3    13 1.05  3.8% 3.60 13.2%  4.65 17.0% 3.23 4.16  85%
+  U2 . R U' R' . U . U' R U2 R' U F' U' F . // F2L 35
+  Front Right +4 oHTM
+  4     8 1.98  7.2% 1.17  4.3%  3.15 11.5% 2.54 6.84  89%
+  U L U' L' U' B' U B . // F2L 26 Back Left
+OLL    11 0.45  1.6% 2.49  9.1%  2.94 10.7% 3.74 4.42  81%
+  U' . M F U F' . U' F' L F l' . // OLL 32 (Anti-Couch)
+  +1 pre-AUF +1 oHTM
+PLL    17 2.22  8.1% 3.12 11.4%  5.34 19.5% 3.56 6.09  88%
+  R U R' U' R' F R2 U' R' U' R U R' . R R' F' U2 // PLL T
+  +2 post-AUF +6 oHTM
+  ↳ +2 QTM lost in transition
+=== 100 columns
+━━━━━━━━━━━━━━╌╌╌╌╌━━━━━━╌╌╌╌╌╌╌╌╌━━━━━━━╌╌╌╌━━━━━━━━━━━━━╌╌╌╌╌╌╌╌━━━━╌╌━━━━━━━━╌╌╌╌╌╌╌╌━━━━━━━━━━━━
+Cross 3.75 14%   F2L 15.33 56%   OLL 2.94 11%   PLL 5.34 20%   ╌ recognition ━ execution
+
+Orientation z2  // DF
+Step   HTM  Reco         Exec          Time          TPS  eTPS  Flu.
+────────────────────────────────────────────────────────────────────
+Cross    8  0.00   0.0%  3.75  13.7%   3.75  13.7%  2.93  2.93   78%
+       R2 . U . F L . U F2 U' B2 .
+F2L     37  6.78  24.8%  8.55  31.3%  15.33  56.0%  2.54  4.56   59%
+  1      8  1.32   4.8%  1.89   6.9%   3.21  11.7%  2.49  4.23   88%
+       U' R U R' U B U' B' . // F2L 05 Back Right +1 oHTM
+  2      8  2.43   8.9%  1.89   6.9%   4.32  15.8%  1.85  4.23   93%
+       U F' U F U' F U F' . // F2L 15 Front Left
+  3     13  1.05   3.8%  3.60  13.2%   4.65  17.0%  3.23  4.16   85%
+       U2 . R U' R' . U . U' R U2 R' U F' U' F . // F2L 35 Front Right +4 oHTM
+  4      8  1.98   7.2%  1.17   4.3%   3.15  11.5%  2.54  6.84   89%
+       U L U' L' U' B' U B . // F2L 26 Back Left
+OLL     11  0.45   1.6%  2.49   9.1%   2.94  10.7%  3.74  4.42   81%
+       U' . M F U F' . U' F' L F l' . // OLL 32 (Anti-Couch) +1 pre-AUF +1 oHTM
+PLL     17  2.22   8.1%  3.12  11.4%   5.34  19.5%  3.56  6.09   88%
+       R U R' U' R' F R2 U' R' U' R U R' . R R' F' U2 // PLL T +2 post-AUF +6 oHTM
+       ↳ +2 QTM lost in transition
+=== 140 columns
+━━━━━━━━━━━━━━━━━━━╌╌╌╌╌╌╌━━━━━━━━━━╌╌╌╌╌╌╌╌╌╌╌╌━━━━━━━━━━╌╌╌╌╌━━━━━━━━━━━━━━━━━━━╌╌╌╌╌╌╌╌╌╌━━━━━━╌╌━━━━━━━━━━━━━╌╌╌╌╌╌╌╌╌╌╌━━━━━━━━━━━━━━━━
+Cross 3.75 14%   F2L 15.33 56%   OLL 2.94 11%   PLL 5.34 20%   ╌ recognition ━ execution
+
+Orientation z2  // DF
+Step   HTM  Reco         Exec          Time          TPS  eTPS  Flu.
+────────────────────────────────────────────────────────────────────
+Cross    8  0.00   0.0%  3.75  13.7%   3.75  13.7%  2.93  2.93   78%
+       R2 . U . F L . U F2 U' B2 .
+F2L     37  6.78  24.8%  8.55  31.3%  15.33  56.0%  2.54  4.56   59%
+  1      8  1.32   4.8%  1.89   6.9%   3.21  11.7%  2.49  4.23   88%
+       U' R U R' U B U' B' . // F2L 05 Back Right +1 oHTM
+  2      8  2.43   8.9%  1.89   6.9%   4.32  15.8%  1.85  4.23   93%
+       U F' U F U' F U F' . // F2L 15 Front Left
+  3     13  1.05   3.8%  3.60  13.2%   4.65  17.0%  3.23  4.16   85%
+       U2 . R U' R' . U . U' R U2 R' U F' U' F . // F2L 35 Front Right +4 oHTM
+  4      8  1.98   7.2%  1.17   4.3%   3.15  11.5%  2.54  6.84   89%
+       U L U' L' U' B' U B . // F2L 26 Back Left
+OLL     11  0.45   1.6%  2.49   9.1%   2.94  10.7%  3.74  4.42   81%
+       U' . M F U F' . U' F' L F l' . // OLL 32 (Anti-Couch) +1 pre-AUF +1 oHTM
+PLL     17  2.22   8.1%  3.12  11.4%   5.34  19.5%  3.56  6.09   88%
+       R U R' U' R' F R2 U' R' U' R U R' . R R' F' U2 // PLL T +2 post-AUF +6 oHTM
+       ↳ +2 QTM lost in transition
+=== styles, 100 columns
+  1 step-cross[━] step-f2l[╌╌╌╌╌━] step-f2l-even[╌╌╌╌╌╌╌╌╌━] step-f2l[╌╌╌╌━] step-f2l-even[╌╌╌╌╌╌╌╌━] step-oll[╌╌━] step-pll[╌╌╌╌╌╌╌╌━]
+  2 step-cross[Cross] dim[14%] step-f2l[F2L] dim[56%] step-oll[OLL] dim[11%] step-pll[PLL] dim[20%] dim[╌ recognition ━ execution]
+  3
+  4 dim[Orientation] bold rotation[z2] comment[// DF]
+  5 dim[Step] dim[HTM] dim[Reco] dim[Exec] dim[Time] dim[TPS] dim[eTPS] dim[Flu.]
+  6 faint[─]
+  7 bold step-cross[Cross] warning[8] text[0.00] dim[0.0%] text[3.75] dim[13.7%] bold text[3.75] caution[13.7%] tps[2.93] tps-e[2.93] success[78%]
+  8 pause[.] pause[.] pause[.] reco-pause[.]
+  9 bold step-f2l[F2L] caution[37] text[6.78] dim[24.8%] text[8.55] dim[31.3%] bold text[15.33] caution[56.0%] tps[2.54] tps-e[4.56] caution[59%]
+ 10 step-f2l[1] success[8] text[1.32] dim[4.8%] text[1.89] dim[6.9%] bold text[3.21] success[11.7%] tps[2.49] tps-e[4.23] success[88%]
+ 11 underline sune-trigger[R U R' U] underline slot-insert[B U' B'] reco-pause[.] comment[// F2L 05] comment[Back Right] comment[+1 oHTM]
+ 12 step-f2l-even[2] success[8] text[2.43] dim[8.9%] text[1.89] dim[6.9%] bold text[4.32] warning[15.8%] tps[1.85] tps-e[4.23] success[93%]
+ 13 underline slot-insert[F' U F] underline slot-extract[F U F'] reco-pause[.] comment[// F2L 15] comment[Front Left]
+ 14 step-f2l[3] warning[13] text[1.05] dim[3.8%] text[3.60] dim[13.2%] bold text[4.65] warning[17.0%] tps[3.23] tps-e[4.16] success[85%]
+ 15 pause[.] deletion[U'] deletion[R'] addition[.] deletion[.] deletion[U'] deletion[R] deletion[U2] underline slot-extract[F' U' F] reco-pause[.] comment[// F2L 35] comment[Front Right] comment[+4 oHTM]
+ 16 step-f2l-even[4] success[8] text[1.98] dim[7.2%] text[1.17] dim[4.3%] bold text[3.15] success[11.5%] tps[2.54] tps-e[6.84] success[89%]
+ 17 underline sane-trigger[L U' L' U'] underline slot-insert[B' U B] reco-pause[.] comment[// F2L 26] comment[Back Left]
+ 18 bold step-oll[OLL] success[11] text[0.45] dim[1.6%] text[2.49] dim[9.1%] bold text[2.94] success[10.7%] tps[3.74] tps-e[4.42] success[81%]
+ 19 underline pre-auf[U'] pause[.] slice[M] underline slot-extract[F U F'] pause[.] wide[l'] reco-pause[.] comment[// OLL 32 (Anti-Couch)] comment[+1 pre-AUF] comment[+1 oHTM]
+ 20 bold step-pll[PLL] warning[17] text[2.22] dim[8.1%] text[3.12] dim[11.4%] bold text[5.34] success[19.5%] tps[3.56] tps-e[6.09] success[88%]
+ 21 underline sexy-move[R U R' U'] underline sexy-move[R' U' R U] deletion[R'] pause[.] deletion[R] underline post-auf[U2] comment[// PLL T] comment[+2 post-AUF] comment[+6 oHTM]
+ 22 trans-overhead[↳ +2 QTM lost in transition]
