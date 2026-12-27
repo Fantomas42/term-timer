@@ -4,6 +4,7 @@ Tests for ``battle``, with real processes in a terminal.
 A host, their cube and a bot go through an arena of their own, which the
 host started and which leaves with them.
 """
+import json
 import os
 import re
 import signal
@@ -12,6 +13,7 @@ import time
 import unittest
 from contextlib import suppress
 from pathlib import Path
+from typing import Any
 from typing import Final
 
 from cubing_algs.parsing import parse_moves
@@ -139,6 +141,15 @@ class BattleTestCase(ProcessTestCase):
         time.sleep(0.1)
         terminal.press(key)
 
+    @property
+    def solves(self) -> list[dict[str, Any]]:
+        """The solves of battles written in this home."""
+        path = self.home / 'solves' / 'battle' / '3x3x3.json'
+        if not path.exists():
+            return []
+
+        return list(json.loads(path.read_text('utf-8')))
+
     def assert_left(self, terminal: PseudoTerminal, code: int = 0) -> None:
         """Check that a command ends by itself, its terminal given back."""
         self.assertEqual(terminal.leave(), code, terminal.text)
@@ -233,7 +244,15 @@ class TestBattle(BattleTestCase):
         self.assert_alone()
         key = self.home / 'identity.pem'
         self.assertEqual(stat.S_IMODE(key.stat().st_mode), 0o600)
-        self.assertEqual([*(self.home / 'solves').rglob('*.json')], [])
+        # What was refused in the battle is a solve like any other here
+        self.assertIn('2 solves saved', host.text)
+        self.assertEqual(
+            [solve.get('flag', '') for solve in self.solves], ['', ''],
+        )
+        self.assertEqual(
+            [*(self.home / 'solves').rglob('*.json')],
+            [self.home / 'solves' / 'battle' / '3x3x3.json'],
+        )
 
     def test_two_players(self) -> None:
         """Two humans play, one stopping by hand, then the host leaves."""
@@ -263,6 +282,53 @@ class TestBattle(BattleTestCase):
         guest.wait('you, host')
         self.press(guest, READY, 'q')
         self.assert_left(guest)
+        # Both live in this home: one solved, the other stopped
+        self.assertCountEqual(
+            [solve.get('flag', '') for solve in self.solves], ['', 'DNF'],
+        )
+
+    def test_watched(self) -> None:
+        """Someone watches, coming in the middle, and nothing is kept."""
+        host = self.battle(
+            'Ann', *HOSTING, '--matches', '2', '--bots', '3', '--free-play',
+        )
+        host.wait('Bot 3 bot')
+        found = LINK_RE.search(host.text)
+        if found is None:
+            self.fail(host.text)
+        self.press(host, READY, ' ')
+        moves = self.scramble(host, 'Match 1/2')
+        self.cubes['Ann'].turn(moves)
+        host.wait('Go Go Go:')
+
+        # The key of this machine is the one of Ann, whose seat is safe
+        eve = self.open_terminal(
+            'battle', 'watch', found[0], '--name', 'Eve',
+        )
+        eve.wait('You watch room')
+        screen = eve.wait('● solved ')
+        self.assertIn('Go Go Go:', screen)
+        self.assertIn('watching', screen)
+        self.assertNotIn('no cube', screen)
+        self.cubes['Ann'].turn(self.solution(moves), 20)
+        eve.wait('Next match in')
+
+        moves = self.scramble(host, 'Match 2/2')
+        eve.wait('Match 2/2   scrambling')
+        self.cubes['Ann'].turn(moves)
+        eve.wait('GO in')
+        eve.wait('Go Go Go:', count=1)
+        self.cubes['Ann'].turn(self.solution(moves), 20)
+        eve.wait('  M2 ')
+        host.wait('Eve')
+
+        self.press(eve, 'q Leave', 'q')
+        self.assert_left(eve)
+        self.press(host, READY, 'q')
+        self.assert_left(host)
+        self.assert_alone()
+        self.assertEqual(self.solves, [])
+        self.assertNotIn('saved', host.text)
 
     def test_false_start_of_another(self) -> None:
         """The GO is put off for everyone, who is told of whom."""
@@ -370,6 +436,13 @@ class TestReturns(BattleTestCase):
         self.cubes['Ann'].turn(self.solution(moves), 80)
         guest.wait('WIN')
         host.wait('LOSS')
+        # Written during the battle, without waiting for its end
+        deadline = time.monotonic() + 10
+        while len(self.solves) < 2 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(
+            [solve.get('flag', '') for solve in self.solves], ['', ''],
+        )
 
     def test_host_killed(self) -> None:
         """The battle goes on without its host, who is still the host."""

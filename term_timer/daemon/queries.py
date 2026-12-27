@@ -40,6 +40,7 @@ from term_timer.in_out import load_all_daily_solves
 from term_timer.in_out import load_all_solves
 from term_timer.in_out import scramble_to_key
 from term_timer.methods import METHOD_ANALYSERS
+from term_timer.protocol.frames import MATCH_KIND
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Fields
@@ -66,7 +67,9 @@ KEY_MINIMUM: Final = 4
 KEY_SHORT: Final = 8
 
 # Kinds whose attempts are solves
-SOLVED_KINDS: Final = frozenset({Kind.SOLVE, Kind.DAILY, Kind.GHOST})
+SOLVED_KINDS: Final = frozenset({
+    Kind.SOLVE, Kind.DAILY, Kind.GHOST, MATCH_KIND,
+})
 
 TRAININGS_QUERY: Final = 'trainings.list'
 
@@ -259,9 +262,9 @@ def read_query(  # ruff: ignore[complex-structure, too-many-return-statements, t
             'cube_size': args.integer(
                 'cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES,
             ),
-            'kind': Kind(read_choice(
+            'kind': read_choice(
                 args, 'kind', Kind.SOLVE, SOLVED_KINDS.__contains__,
-            )),
+            ),
             'session': session_name(args.text('session', '')),
             'offset': args.integer('offset', 0, 0),
             'limit': args.integer('limit', MAX_PAGE, 1, MAX_PAGE),

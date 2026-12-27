@@ -143,12 +143,83 @@ class Waiting(NamedTuple):
         rivals: The other players.
         solving: Whether they solve, or still scramble.
         left: How long it may last, empty when it is not known.
+        phase: What to say instead, when the title does not.
 
     """
 
     title: str
     rivals: tuple[Rival, ...]
     solving: bool
+    left: str = ''
+    phase: str = ''
+
+
+class Mark(NamedTuple):
+    """
+    A part of a solve, as far as it is done.
+
+    Attributes:
+        time: When its last step was done.
+        done: How many steps of it are done, 0 when it is a single one.
+
+    """
+
+    time: int
+    done: int = 0
+
+
+class Watched(NamedTuple):
+    """
+    A player who solves, for who only watches.
+
+    Attributes:
+        who: The player.
+        marks: What they did, None for what is still to come, one for
+            each column of the view.
+        condition: Where they stand.
+        time: Their time, 0 as long as they are not done.
+        gap: What they lost on the first one, None when it is not known.
+
+    """
+
+    who: Who
+    marks: tuple[Mark | None, ...]
+    condition: Condition
+    time: int = 0
+    gap: int | None = None
+
+
+class Clock(NamedTuple):
+    """
+    The time everyone shares.
+
+    Attributes:
+        motto: Words before it.
+        colour: Name of its colour.
+        text: The time, as it is written, empty when it is not known.
+
+    """
+
+    motto: str
+    colour: str
+    text: str
+
+
+class WatchView(NamedTuple):
+    """
+    A match being solved, for who only watches.
+
+    Attributes:
+        title: What it is called.
+        columns: The parts of a solve.
+        players: The players, in the order they came.
+        left: How long it may last, empty as long as nothing presses.
+
+    """
+
+    title: str
+    columns: tuple[str, ...]
+    players: tuple[Watched, ...]
     left: str = ''
 
 
@@ -648,7 +719,91 @@ def draw_waiting(
     return living_frame(
         theme, paint(theme, (view.title, 'bold text')),
         draw_rivals(view.rivals, theme, inner(width), solving=view.solving),
-        width, state=paint(theme, (view.left, 'caution')),
+        width, state=paint(
+            theme, (view.left, 'caution') if view.left else (view.phase, 'dim'),
+        ),
+    )
+
+
+def draw_mark(theme: TerminalTheme, mark: Mark | None) -> Content:
+    """
+    Write when a part of a solve was done.
+
+    Args:
+        theme: The theme to take the colours from.
+        mark: The part, None when nothing of it is.
+
+    Returns:
+        A cell.
+
+    """
+    if mark is None:
+        return paint(theme, ('—', 'dim'))
+
+    return paint(
+        theme, (hold(f'({ mark.done }) ') if mark.done else '', 'dim'),
+        (format_duration(mark.time), 'text'),
+    )
+
+
+def draw_watch(
+        view: WatchView, clock: Clock, theme: TerminalTheme, width: int,
+) -> list[Text]:
+    """
+    Draw everyone solving, and the time they all share.
+
+    Args:
+        view: The match.
+        clock: The time that runs.
+        theme: The theme to take the colours from.
+        width: Columns available.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    width = compact(width)
+    last = len(view.columns)
+
+    return living_frame(
+        theme, paint(theme, (view.title, 'bold text')),
+        [
+            *table(
+                theme,
+                [
+                    Column('Player'),
+                    # The first parts leave first: they are the oldest
+                    *(
+                        Column(name, right=True, rank=last - index)
+                        for index, name in enumerate(view.columns)
+                    ),
+                    Column('State'), Column('Gap'),
+                ],
+                [
+                    [
+                        draw_who(theme, player.who),
+                        *(draw_mark(theme, mark) for mark in player.marks),
+                        paint(
+                            theme, draw_condition(theme, player.condition),
+                            # Never spelled as the running time below
+                            f' { format_duration(player.time) }'
+                            if player.time else '',
+                        ),
+                        paint(theme, ('—', 'dim')) if player.gap is None
+                        else gap(theme, player.gap),
+                    ]
+                    for player in view.players
+                ],
+                inner(width),
+            ),
+            *(('', paint(
+                theme, (clock.motto, f'bold { clock.colour }'),
+                ' ' if clock.motto else '', (hold(clock.text), 'bold text'),
+            )) if clock.text else ()),
+        ],
+        width, state=paint(
+            theme, (view.left, 'caution') if view.left else ('solving', 'dim'),
+        ),
     )
 
 

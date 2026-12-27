@@ -43,6 +43,7 @@ from term_timer.interface.screens.battle import draw_lobby
 from term_timer.interface.screens.battle import draw_match
 from term_timer.interface.screens.battle import draw_under
 from term_timer.interface.screens.battle import draw_waiting
+from term_timer.interface.screens.battle import draw_watch
 from term_timer.interface.screens.cases import CfopView
 from term_timer.interface.screens.cases import draw_cases
 from term_timer.interface.screens.cases import draw_cfop
@@ -424,6 +425,7 @@ def battle_cases() -> dict[str, Draw]:
             'You are the first, 00:26.520', battle.SOLVERS, solving=True,
             left='58s left to solve',
         )),
+        'battle-watch': partial(draw_watch, battle.WATCHED, battle.CLOCK),
         'battle-match': partial(draw_match, battle.MATCH),
         'battle-end': partial(draw_battle, battle.BATTLE),
     }

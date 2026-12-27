@@ -576,7 +576,7 @@ nanoseconds, dates epoch seconds, `0` as an average or a best is a DNF,
 | Command | Serves | `args`, next to the selection |
 |---|---|---|
 | `sessions.list` | `index` | `cube_size` only, every cube without it |
-| `solves.list` | end of a session | `cube_size`, `kind` (`solve` by default, `daily`, `ghost`), `session`, `offset`, `limit` only |
+| `solves.list` | end of a session | `cube_size`, `kind` (`solve` by default, `daily`, `ghost`, `match`), `session`, `offset`, `limit` only |
 | `solves.find` | `list` | `limit`, `sort`, `filters` |
 | `solves.get` | `detail` | `id`, `method`, `orientation`, `disable_rotations` |
 | `stats.get` | `stats` | `trim`, `series`, `distribution` |
@@ -651,12 +651,30 @@ message, and an answer over 16 MiB is `too_large`: narrow the selection.
 ### Writings
 
 The daemon is the only one to write solves and
-trainings. A client changes a solve already written with two commands:
+trainings. A session writes its own attempts. A client changes a solve
+already written, or adds the one of a battle, with three commands:
 
 | Command | Serves | `args` | `ok` |
 |---|---|---|---|
-| `solves.edit` | `edit`, web | `cube_size` (3), `kind` (`solve` by default, `daily`, `ghost`), `session`, `id`, `date`, and `flag`, `comment` or both | `total`, the solves of the session |
+| `solves.add` | `battle` | `cube_size` (3), `kind` (`match`, required), `session`, `solve` | `total`, the solves of the session |
+| `solves.edit` | `edit`, web | `cube_size` (3), `kind` (`solve` by default, `daily`, `ghost`, `match`), `session`, `id`, `date`, and `flag`, `comment` or both | `total`, the solves of the session |
 | `solves.delete` | `delete`, web | `cube_size`, `kind`, `session`, `id`, `date` | `total`, the solves left |
+
+An arena keeps nothing: `solves.add` is how a player keeps their own
+solve, `match` being the kind of what is made there. Any other kind is
+`not_allowed`. Those solves stay apart, in a directory of their own, and no
+question reads them but `solves.list`. `solve` holds:
+
+- `date`, in epoch seconds, `time`, in nanoseconds from the GO, and the
+  `scramble` that was drawn;
+- `moves`, each with the milliseconds since the first one: `R@0 U'@150`;
+- `device`, the name of the cube, optional.
+
+It has no flag: the daemon applies the moves to the scramble, and writes a
+`DNF` unless they solve the cube. What the arena or its host made of the
+result does not count. A solve whose `time`, `scramble` and `moves` are
+already in the session is not written again: a client without an answer may
+send it again, unlike a deletion.
 
 The `id` of a solve is its rank in its session, from 1, as `solves.list`
 gives it, and a deletion shifts the ones after it. The `date` of the
@@ -733,7 +751,7 @@ written, a running one is lost.
 | Command | Who | `args` | `ok` |
 |---|---|---|---|
 | `room.open` | * | `name`, `rules`, `role` (`player` by default, `spectator`), `options` | `invitation`, and what `room.join` answers. The client becomes the host |
-| `room.join` | * | `room`, `role`, `options` | `room`, `sid` of the session of the player, `null` for a spectator, `snapshot` of the room, `results` of the match, `sessions` of the players, as in a `welcome` |
+| `room.join` | * | `room`, `role`, `options` | `room`, `sid` of the session of the player, `null` for a spectator, `snapshot` of the room, `results` and `steps` of the match, `sessions` of the players, as in a `welcome` |
 | `room.ready` | player | `ready` | |
 | `room.leave` | * | | |
 | `room.judge` | H | `match`, `player`, `ruling` (`accept`, `refuse`) | |
@@ -760,6 +778,8 @@ the room is open:
 - `results` has the `match.result` told so far of the match shown in the
   `snapshot`, in their order: they come one by one, and no snapshot has
   them. It is empty before a first match.
+- `steps` has the `session.step` told so far in that same match, in their
+  order, each with the `sid` it is of. It is empty until the first one.
 - `room.join` from a client already in the room answers the same, and
   changes nothing: its cube stays. A spectator may ask to play that way.
 - `room.open` takes the token the arena gave to who started it,

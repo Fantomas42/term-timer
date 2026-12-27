@@ -10,6 +10,9 @@ from collections.abc import Iterable
 from typing import Any
 from typing import Final
 
+from term_timer.constants import MS_TO_NS_FACTOR
+from term_timer.constants import SECOND
+from term_timer.engine.events import STEP_TOPIC
 from term_timer.engine.events import Reason
 from term_timer.engine.match import Cause
 from term_timer.engine.match import Judgment
@@ -28,18 +31,22 @@ from term_timer.engine.room import Kind
 from term_timer.engine.room import MatchPhase
 from term_timer.engine.room import Role
 from term_timer.engine.room import RoomPhase
+from term_timer.engine.steps import tracked_groups
 from term_timer.formatter import format_duration
 from term_timer.formatter import format_time
 from term_timer.interface.screens.battle import BattleView
 from term_timer.interface.screens.battle import Condition
 from term_timer.interface.screens.battle import Doubt
 from term_timer.interface.screens.battle import Lobby
+from term_timer.interface.screens.battle import Mark
 from term_timer.interface.screens.battle import MatchView
 from term_timer.interface.screens.battle import Rival
 from term_timer.interface.screens.battle import Score
 from term_timer.interface.screens.battle import Seat
 from term_timer.interface.screens.battle import Standing
 from term_timer.interface.screens.battle import Verdict
+from term_timer.interface.screens.battle import Watched
+from term_timer.interface.screens.battle import WatchView
 from term_timer.interface.screens.battle import Who
 from term_timer.interface.screens.reconstruction import step_colours
 from term_timer.protocol.frames import INFO_TOPIC
@@ -47,7 +54,6 @@ from term_timer.protocol.frames import INFO_TOPIC
 STATE_TOPIC: Final = 'session.state'
 SCRAMBLE_TOPIC: Final = 'session.scramble'
 PROGRESS_TOPIC: Final = 'session.progress'
-STEP_TOPIC: Final = 'session.step'
 
 # What a match without a time is worth, in the words of the screen
 CAUSES: Final[dict[str, str]] = {
@@ -73,6 +79,23 @@ REASONS: Final[dict[str, str]] = {
 
 # States of a cube waiting for the GO
 SCRAMBLED_STATES: Final = frozenset({'scrambled', 'inspecting'})
+
+# The steps of a pair, whichever it is, start with it
+PAIRS: Final = 'F2L'
+
+
+def step_part(name: str) -> str:
+    """
+    Tell which part of a solve a step is of.
+
+    Args:
+        name: The step.
+
+    Returns:
+        The part: the pairs, done in any order, are a single one.
+
+    """
+    return PAIRS if name.startswith(f'{ PAIRS } ') else name
 
 
 class BattleBoard:  # ruff: ignore[too-many-public-methods]
@@ -103,6 +126,7 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
         # Of each session
         self.infos: dict[str, dict[str, Any]] = {}
         self.states: dict[str, str] = {}
+        self.scrambles: dict[str, str] = {}
         self.progress: dict[str, dict[str, Any]] = {}
         self.steps: dict[str, list[dict[str, Any]]] = {}
 
@@ -112,6 +136,7 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             self, snapshot: dict[str, dict[str, Any]],
             sessions: Iterable[dict[str, Any]],
             results: Iterable[dict[str, Any]] = (),
+            steps: Iterable[dict[str, Any]] = (),
     ) -> None:
         """
         Learn where the room stands, on coming in or on coming back.
@@ -123,12 +148,13 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             snapshot: Last word on each topic of the room.
             sessions: The sessions of its players, the same way.
             results: What the match shown is worth so far.
+            steps: The steps done in it, each with its session.
 
         """
         self.match, self.stand = {}, {}
         for former in (
                 self.results, self.doubts, self.ends, self.infos,
-                self.states, self.progress, self.steps,
+                self.states, self.scrambles, self.progress, self.steps,
         ):
             former.clear()
 
@@ -136,6 +162,8 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             self.take(topic, '', data)
         for result in results:
             self.take(MATCH_RESULT_TOPIC, '', result)
+        for step in steps:
+            self.take(STEP_TOPIC, step['sid'], step)
         for session in sessions:
             told = session['snapshot']
             for topic in (
@@ -239,6 +267,7 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             self.states[sid] = data['state']
         elif topic == SCRAMBLE_TOPIC:
             self.progress.pop(sid, None)
+            self.scrambles[sid] = data.get('scramble', '')
         elif topic == PROGRESS_TOPIC:
             self.progress[sid] = data
         elif topic == STEP_TOPIC:
@@ -259,6 +288,21 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
         """The same, without the one in front of the screen."""
         return [
             line for line in self.players if line['player'] != self.player
+        ]
+
+    @property
+    def guests(self) -> list[dict[str, Any]]:
+        """Everyone but the one in front of the screen, players first."""
+        return [*self.others, *(
+            line for line in self.watchers if line['player'] != self.player
+        )]
+
+    @property
+    def watchers(self) -> list[dict[str, Any]]:
+        """Those who only watch."""
+        return [
+            line for line in self.room.get('players', [])
+            if line['role'] != Role.PLAYER
         ]
 
     @property
@@ -431,7 +475,7 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
                     self.cube(line['sid']),
                     self.presence(line),
                 )
-                for line in self.players
+                for line in (*self.players, *self.watchers)
             ),
             advice,
         )
@@ -449,6 +493,8 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
         """
         if line['away'] is not None:
             return Condition('bad', 'away')
+        if line['role'] != Role.PLAYER:
+            return Condition('none', 'watching')
         if line['ready']:
             return Condition('good', 'ready')
         if not self.cube(line['sid']):
@@ -559,6 +605,203 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             own[step['name']] - step['time']
             for step in reversed(steps) if step['name'] in own
         ), None)
+
+    def parts(self, sid: str) -> list[str]:
+        """
+        List the parts of a solve, the ones done included.
+
+        Args:
+            sid: The session of who solves.
+
+        Returns:
+            Their names, those of the method of the player first.
+
+        """
+        method = self.infos.get(sid, {}).get('options', {}).get('method', '')
+        names = [
+            *(step.name for group in tracked_groups(method) for step in group),
+            *(step['name'] for step in self.steps.get(sid, [])),
+        ]
+
+        return [*dict.fromkeys(map(step_part, names))]
+
+    def watch_view(self, left: str) -> WatchView:
+        """
+        Show everyone solving, to who only watches.
+
+        Args:
+            left: How long it may last, empty as long as nothing presses.
+
+        Returns:
+            The match.
+
+        """
+        columns = tuple(dict.fromkeys(
+            part for line in self.players for part in self.parts(line['sid'])
+        ))
+        first = self.leader
+
+        return WatchView(
+            self.title, columns,
+            tuple(self.watched(line, columns, first) for line in self.players),
+            left,
+        )
+
+    def watched(
+            self, line: dict[str, Any], columns: Iterable[str], first: str,
+    ) -> Watched:
+        """
+        Show a player solving.
+
+        Args:
+            line: What the room says of them.
+            columns: The parts of a solve to tell.
+            first: Session of the one ahead, empty without any.
+
+        Returns:
+            What they did.
+
+        """
+        sid = line['sid']
+        marks: dict[str, Mark] = {}
+        for step in self.steps.get(sid, []):
+            part = step_part(step['name'])
+            done = marks[part].done + 1 if part in marks else 1
+            marks[part] = Mark(step['time'], done if part == PAIRS else 0)
+
+        result = self.results.get(line['player'])
+        condition = self.absence(line)
+        time = 0
+        if condition is None and result is not None:
+            condition = Condition('good', 'solved')
+            time = result['time']
+
+        return Watched(
+            self.who(line['player']),
+            tuple(marks.get(part) for part in columns),
+            condition or Condition('wait', 'solving'), time,
+            self.behind(sid, first),
+        )
+
+    @property
+    def leader(self) -> str:
+        """Session of the one ahead: the first done, or the most advanced."""
+        ranks = {}
+        for line in self.players:
+            result = self.results.get(line['player'])
+            steps = self.steps.get(line['sid'], [])
+            if self.absence(line) is not None:
+                continue
+            if result is not None:
+                ranks[line['sid']] = (0, 0, result['time'])
+            elif steps:
+                ranks[line['sid']] = (1, -len(steps), steps[-1]['time'])
+
+        return min(ranks, key=ranks.__getitem__, default='')
+
+    def behind(self, sid: str, first: str) -> int | None:
+        """
+        Compare a player to the one ahead.
+
+        Pairs are done in any order: the second one of a player is
+        compared to the second one of the other, whichever they are.
+
+        Args:
+            sid: Session of the player.
+            first: Session of the one ahead.
+
+        Returns:
+            What they lost at the last step both did, None when nothing
+            compares.
+
+        """
+        if sid == first or not first:
+            return None
+
+        times = {
+            line['sid']: self.results[line['player']]['time']
+            for line in self.players
+            if line['player'] in self.results and self.absence(line) is None
+        }
+        if sid in times and first in times:
+            return int(times[sid] - times[first])
+
+        both = [*zip(
+            self.steps.get(sid, []), self.steps.get(first, []), strict=False,
+        )]
+        if not both:
+            return None
+        own, other = both[-1]
+        if step_part(own['name']) != step_part(other['name']):
+            # Another method
+            return None
+
+        return int(own['time'] - other['time'])
+
+    def go_date(self) -> float | None:
+        """
+        Find when the time started, for who was not told the GO.
+
+        Only the end of the solves is told: it is the GO and the longest
+        solve allowed or, once a first human is done, what the others have
+        left.
+
+        Returns:
+            The date on the wall clock of the arena, None out of a solve.
+
+        """
+        until = self.stand.get('until')
+        if self.phase != MatchPhase.SOLVING or until is None:
+            return None
+
+        rules = self.room['rules']
+        lasts = float(rules['solve_within'])
+        for player, result in self.results.items():
+            if (
+                    result['cause'] == Cause.SOLVED
+                    and self.known[player]['kind'] == Kind.HUMAN
+            ):
+                lasts = min(
+                    lasts, result['time'] / SECOND + rules['finish_within'],
+                )
+                break
+
+        return float(until) - lasts
+
+    def own_solve(self, end: dict[str, Any]) -> dict[str, Any] | None:
+        """
+        Take the solve of the player out of the end of a match.
+
+        Args:
+            end: What the arena tells of it.
+
+        Returns:
+            The solve as the daemon takes it, without its date, None when
+            it has no time.
+
+        """
+        result = self.results.get(self.player)
+        sid = self.mine.get('sid') or ''
+        scramble = self.scrambles.get(sid, '')
+        moves: list[dict[str, Any]] = next((
+            solve.get('moves', []) for solve in end.get('solves', [])
+            if solve['player'] == self.player
+        ), [])
+        if result is None or not result['time'] or not (moves and scramble):
+            return None
+
+        first = moves[0]['clock']
+
+        return {
+            'time': result['time'],
+            'scramble': scramble,
+            'moves': ' '.join(
+                f'{ move["move"] }@'
+                f'{ max(move["clock"] - first, 0) // MS_TO_NS_FACTOR }'
+                for move in moves
+            ),
+            'device': self.cube(sid),
+        }
 
     @property
     def arrival(self) -> str:

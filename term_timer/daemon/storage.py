@@ -15,6 +15,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from term_timer.constants import BATTLE_DIRECTORY
 from term_timer.constants import DAILY_DIRECTORY
 from term_timer.constants import GHOSTS_DIRECTORY
 from term_timer.constants import SOLVES_DIRECTORY
@@ -25,6 +26,7 @@ from term_timer.fsrs.storage import Trainings
 from term_timer.hosting.session import KeepingError
 from term_timer.in_out import trainings_from_data
 from term_timer.in_out import write_atomically
+from term_timer.protocol.frames import MATCH_KIND
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
@@ -44,22 +46,24 @@ class StorageError(KeepingError):
     """The file of a session cannot be read or written."""
 
 
-def kind_directory(solves: Path, kind: Kind) -> Path:
+def kind_directory(solves: Path, kind: str) -> Path:
     """
     Tell where the sessions of a kind are.
 
     Args:
         solves: Where the ones of ``solve`` are.
-        kind: The kind.
+        kind: The kind, the one of an arena included.
 
     Returns:
         The directory.
 
     """
-    if kind is Kind.DAILY:
+    if kind == Kind.DAILY:
         return solves / DAILY_DIRECTORY.name
-    if kind is Kind.GHOST:
+    if kind == Kind.GHOST:
         return solves / GHOSTS_DIRECTORY.name
+    if kind == MATCH_KIND:
+        return solves / BATTLE_DIRECTORY.name
 
     return solves
 
@@ -315,6 +319,40 @@ class SolveStore:
         """
         self.load()
         self.save([*self.known, data])
+
+    def receive(self, data: 'SolveData') -> int:
+        """
+        Write a solve made elsewhere, unless it is there already.
+
+        A client that heard no answer sends it again. Its date may then
+        be another one, but no two solves have the same moves.
+
+        Args:
+            data: The solve, going last.
+
+        Returns:
+            How many solves the file has.
+
+        Raises:
+            StorageError: Nothing could be written.
+
+        """
+        self.load()
+        if not any(
+                all(
+                    solve.get(name) == data.get(name)
+                    for name in ('time', 'scramble', 'moves')
+                )
+                for solve in self.known
+        ):
+            try:
+                self.directory.mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                msg = f'{ self.directory } cannot be made: { error }'
+                raise StorageError(msg) from error
+            self.save([*self.known, data])
+
+        return len(self.known)
 
     def correct(self, data: 'SolveData', flag: 'SolveFlag') -> None:
         """

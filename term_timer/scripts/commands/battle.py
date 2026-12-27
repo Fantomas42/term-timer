@@ -8,6 +8,7 @@ from term_timer.client.arena_launcher import ArenaLauncher
 from term_timer.client.battle import BattleClient
 from term_timer.client.battle import Hosting
 from term_timer.client.request import complete_options
+from term_timer.client.watch import WatchClient
 from term_timer.constants import IDENTITY_FILE
 from term_timer.interface.design.bricks.message import MessageKind
 from term_timer.interface.design.screen import SCREEN
@@ -106,19 +107,43 @@ async def prepare(
     return BattleClient(complete, identity, invitation, hosting)
 
 
+async def prepare_spectator(options: Namespace) -> BattleClient | None:
+    """
+    Prepare the client of who only watches.
+
+    Args:
+        options: The command line.
+
+    Returns:
+        The client, None when the user does not recognise the arena.
+
+    """
+    invitation = await find_room(options.where)
+    if invitation is None:
+        return None
+
+    return WatchClient(
+        complete_options(options, options.method), invitation,
+    )
+
+
 async def battle(options: Namespace) -> int:
     """
-    Host a battle, or join one.
+    Host a battle, join one, or watch it.
 
     Returns:
         Exit code (0 for success).
 
     """
-    if options.bluetooth is None:
+    watching = options.action == 'watch'
+    if options.bluetooth is None and not watching:
         return refuse('A battle is played on a Bluetooth cube.')
 
     try:
-        client = await prepare(options, Identity.keep(IDENTITY_FILE))
+        client = await (
+            prepare_spectator(options) if watching
+            else prepare(options, Identity.keep(IDENTITY_FILE))
+        )
     except (ArenaUnreachableError, BadRequestError, IdentityError) as error:
         return refuse(str(error))
     if client is None:

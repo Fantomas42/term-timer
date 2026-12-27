@@ -6,8 +6,10 @@ What its processes do together is in ``test_battle_process.py``.
 import asyncio
 import json
 import operator
+import time
 import unittest
 from argparse import Namespace
+from http import HTTPStatus
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -28,8 +30,12 @@ from term_timer.client.connection import GoneError
 from term_timer.client.keyboard import Key
 from term_timer.client.launcher import LaunchError
 from term_timer.client.request import complete_options
+from term_timer.client.watch import WatchClient
+from term_timer.client.writing import WritingError
 from term_timer.constants import SECOND
+from term_timer.interface.design.theme import current_theme
 from term_timer.interface.screens.battle import Doubt
+from term_timer.interface.screens.battle import Mark
 from term_timer.interface.screens.battle import Verdict
 from term_timer.protocol.frames import ProtocolError
 from term_timer.protocol.identity import Identity
@@ -138,6 +144,7 @@ class TestBoard(BoardTestCase):
             [
                 ('Ann', 'GAN', 'not ready'), ('Bob', '', 'no cube'),
                 ('Bot 30', '', 'ready'), ('Dan', '', 'away'),
+                ('Eve', '', 'watching'),
             ],
         )
         self.assertEqual(lobby.seats[0].who.roles, ('you', 'host'))
@@ -198,8 +205,15 @@ class TestBoard(BoardTestCase):
                 'match.start': {'match': 'm2', 'number': 2, 'total': 5},
                 'match.state': {'phase': 'solving', 'until': 9.0},
             }, [], [result(BOB, 20)],
+            [{'sid': 'bob', 'name': 'OLL', 'time': SECOND}],
         )
-        self.assertEqual((self.board.states, self.board.steps), ({}, {}))
+        self.assertEqual(self.board.states, {})
+        self.assertEqual(
+            {
+                sid: [step['name'] for step in steps]
+                for sid, steps in self.board.steps.items()
+            }, {'bob': ['OLL']},
+        )
         self.assertEqual([*self.board.results], [BOB])
         self.assertEqual(self.board.phase, 'solving')
         self.assertEqual(self.board.name(BOT), 'Bot 30')
@@ -224,6 +238,142 @@ class TestBoard(BoardTestCase):
         self.board.take('room.state', '', gone)
         self.assertEqual(self.board.name(BOB), 'Bob')
         self.assertEqual(self.board.name('nobody'), '?')
+
+
+class TestOwnSolve(BoardTestCase):
+    """The solve a player keeps of a match."""
+
+    @staticmethod
+    def end(*moves: tuple[str, int]) -> dict[str, Any]:
+        """
+        Spell the end of a match.
+
+        Returns:
+            What `match.end` says of the moves.
+
+        """
+        return {'match': 'm2', 'solves': [
+            {'player': BOB, 'moves': [{'move': 'F', 'clock': 1}]},
+            {'player': ME, 'at': 5, 'moves': [
+                {'move': move, 'clock': clock * 1000 * 1000}
+                for move, clock in moves
+            ]},
+        ]}
+
+    def test_solve(self) -> None:
+        """The time counts from the GO, the moves from the first one."""
+        self.board.take('session.scramble', 'ann', {'scramble': "U' R'"})
+        self.board.take('session.scramble', 'bob', {'scramble': 'F'})
+        self.board.take('session.info', 'ann', {'source': {'device': 'GAN'}})
+        moves = (('R', 700), ('x', 800), ('U', 950))
+        self.assertIsNone(self.board.own_solve(self.end(*moves)))
+
+        self.board.take('match.result', '', result(ME, 2))
+        self.assertEqual(self.board.own_solve(self.end(*moves)), {
+            'time': 2 * SECOND, 'scramble': "U' R'",
+            'moves': 'R@0 x@100 U@250', 'device': 'GAN',
+        })
+        self.assertIsNone(self.board.own_solve(self.end()))
+        self.assertIsNone(self.board.own_solve({'match': 'm2'}))
+
+        self.board.take('match.result', '', result(ME, 0, 'lost'))
+        self.assertIsNone(self.board.own_solve(self.end(*moves)))
+
+
+class TestWatched(BoardTestCase):
+    """A match, for who only watches."""
+
+    def setUp(self) -> None:
+        """Watch, everyone else playing."""
+        super().setUp()
+        self.board.player = 'z' * 16
+
+    def step(self, sid: str, name: str, seconds: float) -> None:
+        """Do a step."""
+        self.board.take(
+            'session.step', sid, {'name': name, 'time': int(seconds * SECOND)},
+        )
+
+    def gaps(self) -> list[float | None]:
+        """
+        Read what each player lost on the first one.
+
+        Returns:
+            The seconds.
+
+        """
+        return [
+            None if player.gap is None else player.gap / SECOND
+            for player in self.board.watch_view('').players
+        ]
+
+    def test_columns(self) -> None:
+        """The pairs are a single part, a method unknown is still told."""
+        self.board.take(
+            'session.info', 'bob', {'source': None, 'options': {
+                'method': 'lbl',
+            }},
+        )
+        self.step('ann', 'Cross', 3)
+        self.step('ann', 'F2L BR', 6)
+        self.step('ann', 'F2L FL', 9)
+        self.step('bot 30', 'New part', 2)
+        view = self.board.watch_view('12s left')
+        self.assertEqual(view.columns, (
+            'Cross', 'F2L', 'OLL', 'PLL', 'FL', 'SL', 'LL', 'New part',
+        ))
+        ann, bob, _ = view.players
+        self.assertEqual(ann.marks[:3], (
+            Mark(3 * SECOND), Mark(9 * SECOND, 2), None,
+        ))
+        self.assertEqual({*bob.marks}, {None})
+        self.assertEqual((view.title, view.left), ('Match 2/5', '12s left'))
+
+    def test_gaps(self) -> None:
+        """Everyone is compared to the one ahead, at what both did."""
+        self.assertEqual(self.gaps(), [None, None, None])
+        self.step('ann', 'Cross', 3)
+        self.step('bob', 'Cross', 4)
+        self.assertEqual(self.gaps(), [None, 1, None])
+        # More steps are ahead of a faster first one
+        self.step('bob', 'F2L FR', 6)
+        self.assertEqual(self.gaps(), [-1, None, None])
+        self.step('ann', 'F2L BL', 8)
+        self.assertEqual(self.gaps(), [2, None, None])
+        self.step('bot 30', 'FL', 1)
+        self.assertEqual(self.gaps(), [2, None, None])
+
+        # Done comes first, a DNF is compared to nobody
+        self.board.take('match.result', '', result(BOT, 30))
+        self.board.take('match.result', '', result(ME, 32))
+        self.board.take('match.result', '', result(BOB, 0, 'lost'))
+        self.assertEqual(self.gaps()[0], 2)
+        ann, bob, bot = self.board.watch_view('').players
+        self.assertEqual((ann.time, bot.gap), (32 * SECOND, None))
+        self.assertEqual(
+            [player.condition.text for player in (ann, bob, bot)],
+            ['solved', 'link lost', 'solved'],
+        )
+
+    def test_go_date(self) -> None:
+        """The start is found from the end, once a human is done too."""
+        self.board.room['rules']['solve_within'] = 300
+        self.assertIsNone(self.board.go_date())
+        self.board.take(
+            'match.state', '', {'phase': 'solving', 'until': 1300.0},
+        )
+        self.assertEqual(self.board.go_date(), 1000)
+        # A bot presses nobody
+        self.board.take('match.result', '', result(BOT, 10))
+        self.assertEqual(self.board.go_date(), 1000)
+        self.board.take('match.result', '', result(BOB, 20))
+        self.board.take(
+            'match.state', '', {'phase': 'solving', 'until': 1080.0},
+        )
+        self.assertEqual(self.board.go_date(), 1000)
+        # The next one changes nothing to it
+        self.board.take('match.result', '', result(ME, 25))
+        self.assertEqual(self.board.go_date(), 1000)
 
 
 class TestVerdicts(BoardTestCase):
@@ -679,6 +829,248 @@ class TestClient(ClientTestCase):
                 self.assertEqual(
                     self.client.spell_left(solving=True), expected,
                 )
+
+
+class TestKeeping(ClientTestCase):
+    """The solves given to the daemon."""
+
+    def setUp(self) -> None:
+        """Solve a match, the daemon being false."""
+        super().setUp()
+        self.converse = AsyncMock()
+        self.client.keeper.writer = Mock(converse=self.converse)
+        self.solve(1)
+        patcher = patch.object(self.client.screen, 'say')
+        self.say = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def solve(self, number: int) -> None:
+        """Solve a match."""
+        name = f'm{ number }'
+        board = self.client.board
+        board.take(
+            'match.start', '', {'match': name, 'number': number, 'total': 5},
+        )
+        board.take('session.scramble', 'ann', {'scramble': "R'"})
+        board.take('match.result', '', result(ME, number, match=name))
+        self.ending = {
+            'match': name, 'ranking': [ME], 'standings': [],
+            'solves': [{'player': ME, 'moves': [{'move': 'R', 'clock': 9}]}],
+        }
+
+    async def test_once(self) -> None:
+        """A match told twice, by a return, is given once."""
+        for _ in range(2):
+            self.client.keep(self.ending)
+        await self.client.keep_last()
+        self.converse.assert_awaited_once_with('solves.add', {
+            'kind': 'match', 'solve': {
+                'date': ANY, 'time': SECOND, 'scramble': "R'", 'moves': 'R@0',
+                'device': '',
+            },
+        })
+        self.say.assert_called_once_with(
+            '1 solve saved in solves/battle.', 'good',
+        )
+
+    async def test_missed(self) -> None:
+        """The end of a match missed is as good as heard."""
+        self.client.snapshot = {'match.end': self.ending}
+        await self.client.recover()
+        await self.client.keep_last()
+        self.converse.assert_awaited_once()
+
+    async def test_free_play(self) -> None:
+        """Nothing is written of a free play."""
+        self.client.options.free_play = True
+        self.client.keep(self.ending)
+        await self.client.keep_last()
+        self.converse.assert_not_called()
+        self.say.assert_not_called()
+
+    async def test_waiting(self) -> None:
+        """A solve waits for the daemon, and is told once it is written."""
+        self.converse.side_effect = WritingError('No daemon')
+        self.client.keep(self.ending)
+        await (await self.client.inbox.get())()
+        self.assertIn('No daemon', self.say.call_args.args[0])
+
+        self.converse.side_effect = None
+        self.solve(2)
+        self.client.keep(self.ending)
+        await self.client.keep_last()
+        self.assertEqual(
+            [
+                call.args[1]['solve']['time'] // SECOND
+                for call in self.converse.await_args_list
+            ], [1, 1, 2],
+        )
+        self.say.assert_called_with('2 solves saved in solves/battle.', 'good')
+
+    async def test_refused(self) -> None:
+        """One refused for good leaves the others through, and a trace."""
+        self.converse.side_effect = [
+            WritingError('Bad', HTTPStatus.BAD_REQUEST), None,
+            WritingError('Bad', HTTPStatus.BAD_REQUEST),
+        ]
+        for solve in ({'time': 1}, {'time': 2}):
+            self.client.keeper.add(solve)
+        self.assertEqual(await self.client.keeper.flush(), 'Bad')
+        with (
+            patch('term_timer.client.battle.DEBUG', new=True),
+            self.assertLogs('term_timer.client.keeper', 'ERROR') as logs,
+        ):
+            await self.client.keep_last()
+        self.assertIn('{"time": 1}', logs.output[0])
+        self.assertEqual(
+            self.say.call_args.args[0], '1 solve may be lost, see the log: Bad',
+        )
+
+    async def test_no_log(self) -> None:
+        """Without a log, none is promised, nor written on the screen."""
+        self.converse.side_effect = WritingError('Bad')
+        self.client.keeper.add({'time': 1})
+        with (
+            patch('term_timer.client.battle.DEBUG', new=False),
+            self.assertNoLogs('term_timer.client.keeper'),
+        ):
+            await self.client.keep_last()
+        self.assertEqual(
+            self.say.call_args.args[0], '1 solve may be lost: Bad',
+        )
+
+    async def test_stuck(self) -> None:
+        """A daemon that never answers holds nobody back."""
+        async def never(*_: object) -> None:
+            await asyncio.sleep(60)
+
+        self.converse.side_effect = never
+        self.client.keeper.add({'time': 1})
+        with patch('term_timer.client.battle.KEEPING_DELAY', 0.01):
+            async with asyncio.timeout(2):
+                await self.client.keep_last()
+        self.assertIn('does not answer', self.say.call_args.args[0])
+
+
+class TestWatchClient(unittest.IsolatedAsyncioTestCase):
+    """Who only watches."""
+
+    def setUp(self) -> None:
+        """Watch a room, its arena being false."""
+        with patch('sys.argv', [
+                'term-timer', 'battle', 'watch', INVITATION.link,
+        ]):
+            options = get_arguments()
+        self.client = WatchClient(
+            complete_options(options, options.method), INVITATION,
+        )
+        self.server = Mock(request=AsyncMock(return_value={
+            'sid': None, 'snapshot': {'room.state': room()}, 'sessions': [],
+        }), ahead=0)
+        self.client.daemon = self.server
+        for name in (
+                'write_lines', 'show_board', 'show_others', 'say',
+                'start_stopwatch',
+        ):
+            patcher = patch.object(self.client.screen, name)
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+
+    start_stopwatch: Mock
+    write_lines: Mock
+
+    async def press(self, char: str) -> None:
+        """Press a key."""
+        await self.client.on_key(Key(char, self.client.asked + 1))
+
+    async def test_come_in(self) -> None:
+        """A spectator says so, has no session, and leaves the room."""
+        await self.client.come_in()
+        self.server.request.assert_awaited_once_with(
+            'room.join', room='K7QM', role='spectator',
+        )
+        self.assertEqual(self.client.sid, '')
+        await self.client.take_leave()
+        self.server.request.assert_awaited_with('room.leave')
+
+    async def test_keys(self) -> None:
+        """Nothing is taken but leaving, unless one is the host."""
+        await self.client.come_in()
+        self.server.request.reset_mock()
+        for char in (' ', 'n', 'x', 'a', 'k'):
+            await self.press(char)
+        self.server.request.assert_not_called()
+        self.assertEqual([key.label for key in self.client.keys], ['Leave'])
+
+        self.client.board.take('room.state', '', {
+            **room(), 'host': self.client.board.player,
+        })
+        await self.press('k')
+        await self.press('1')
+        self.server.request.assert_awaited_once_with('room.remove', player=ME)
+        await self.press('q')
+        self.assertEqual(self.client.reason, 'left')
+
+    async def test_time(self) -> None:
+        """The time starts once, where it would be for a player."""
+        running = room(phase='running')
+        running['rules']['solve_within'] = 300
+        self.client.board.take('room.state', '', running)
+        self.client.board.take(
+            'match.start', '', {'match': 'm1', 'number': 1, 'total': 5},
+        )
+        state = {'phase': 'solving', 'until': time.time() + 290, 'waiting': []}
+        before = time.perf_counter_ns()
+        for _ in range(2):
+            await self.client.on_event('match.state', '', state)
+        self.start_stopwatch.assert_called_once()
+        self.assertAlmostEqual(
+            (before - self.start_stopwatch.call_args.args[0]) / SECOND, 10,
+            delta=0.5,
+        )
+        self.assertIsNone(self.client.choose_board())
+
+        # The next match has a time of its own
+        await self.client.on_event(
+            'match.start', '', {'match': 'm2', 'number': 2, 'total': 5},
+        )
+        await self.client.on_event('match.state', '', state)
+        self.assertEqual(self.start_stopwatch.call_count, 2)
+
+    async def test_drawings(self) -> None:
+        """Each phase has something to look at, without a You."""
+        self.client.board.take('room.state', '', room(phase='running'))
+        self.client.board.take(
+            'match.start', '', {'match': 'm1', 'number': 1, 'total': 5},
+        )
+        for phase, waiting, expected in (
+                ('scrambling', [BOB], 'left to scramble'),
+                ('inspecting', [], 'GO in '),
+                ('over', [], 'Next match in'),
+                ('over', [BOB], 'Bob holds the next match'),
+        ):
+            with self.subTest(phase, waiting=waiting):
+                self.client.board.take('match.state', '', {
+                    'phase': phase, 'until': time.time() + 5,
+                    'waiting': waiting,
+                })
+                draw = self.client.choose_board()
+                text = '\n'.join(
+                    line.plain for line in (draw or (lambda *_: []))(
+                        current_theme(), 80,
+                    )
+                )
+                self.assertIn(expected, text)
+                self.assertNotIn('You', text)
+
+        # Nothing presses as long as no human is done
+        self.client.board.take(
+            'match.state', '', {'phase': 'scrambling', 'until': None},
+        )
+        draw = self.client.choose_board()
+        self.assertIn('Match 1/5   scrambling', (
+            draw(current_theme(), 80)[0].plain if draw else ''
+        ))
 
 
 class TestReturn(ClientTestCase):

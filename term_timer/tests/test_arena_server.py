@@ -933,6 +933,7 @@ class TestArenaNetwork(ArenaTestCase):
                 at = (await host.wait_for('session.countdown'))['at']
                 await asyncio.sleep((at - host.clock()) / (1000 * MS))
                 await turn(host, target, SOLVED_FACELETS_3x3x3)
+                steps = [await host.wait_for('session.step')]
                 told = [await host.wait_for('match.result')]
                 await guest.close()
                 told.append(await host.wait_for('match.result'))
@@ -945,6 +946,12 @@ class TestArenaNetwork(ArenaTestCase):
                         'room.join', room=arena.room and arena.room.code,
                     )
                     self.assertEqual(joined['results'], told)
+                    first, *_ = joined['steps']
+                    self.assertIn(
+                        first.pop('sid'),
+                        {told['sid'] for told in joined['sessions']},
+                    )
+                    self.assertEqual([first], steps)
 
         self.serve(scenario)
 

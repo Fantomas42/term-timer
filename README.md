@@ -192,6 +192,9 @@ about to forget them.
   same GO, on the local network; the best average wins
 - See where the others are, step by step, while you solve
 - Bots to train against, each solving around the time you give it
+- Watch a battle without playing, step by step, even without a cube
+- Your solves are kept in `solves/battle/`, apart from your statistics; nothing is
+  written with `--free-play`
 - A time no hand nor cube could make is pointed out, and the host decides
 - A lost connection or a crash costs a match at most, never the battle: your seat is
   kept for two minutes, and the same link takes you back to it
@@ -372,6 +375,12 @@ Join the room of a friend, with the link they share :
 
 ```console
 term-timer battle join 'tt-arena://192.168.1.20:5344/K7QM?fp=…' -b
+```
+
+Or only watch it :
+
+```console
+term-timer battle watch 'tt-arena://192.168.1.20:5344/K7QM?fp=…'
 ```
 
 Show statistics on recorded solves :

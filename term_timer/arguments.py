@@ -1795,9 +1795,9 @@ def player_name() -> str:
     return name[:PLAYER_NAME_LENGTH] or 'Player'
 
 
-def set_battle_arguments(parser: ArgumentParser) -> None:
-    """Add what a host and a guest both choose."""
-    parser.add_argument_group('Player').add_argument(
+def add_player_name_argument(group: ArgumentParser._ArgumentGroup) -> None:
+    """Add what the others call someone to group."""
+    group.add_argument(
         '--name',
         type=read_player_name,
         default=player_name(),
@@ -1807,6 +1807,23 @@ def set_battle_arguments(parser: ArgumentParser) -> None:
             'Default: the name of your session.'
         ),
     )
+
+
+def add_room_argument(parser: ArgumentParser) -> None:
+    """Add where the room of someone else is to parser."""
+    parser.add_argument(
+        'where',
+        nargs='+',
+        metavar='ROOM',
+        help='The link, between quotes, or an address and a code.',
+    )
+
+
+def set_battle_arguments(parser: ArgumentParser) -> None:
+    """Add what a host and a guest both choose."""
+    player = parser.add_argument_group('Player')
+    add_player_name_argument(player)
+    add_free_play_argument(player)
     set_cube_arguments(parser)
     set_bluetooth_arguments(parser)
     add_method_argument(parser.add_argument_group('Analysis'))
@@ -1918,13 +1935,23 @@ def battle_arguments(subparsers: '_SubParsers') -> ArgumentParser:
             'and its code.'
         ),
     )
-    join.add_argument(
-        'where',
-        nargs='+',
-        metavar='ROOM',
-        help='The link, between quotes, or an address and a code.',
-    )
+    add_room_argument(join)
     set_battle_arguments(join)
+
+    watch = actions.add_parser(
+        'watch',
+        help='Watch a battle without playing',
+        description=(
+            'Follow a battle step by step, without a cube, by the link of '
+            'its room or by the address of its host and its code.'
+        ),
+    )
+    add_room_argument(watch)
+    add_player_name_argument(watch.add_argument_group('Spectator'))
+    # What a player chooses, and who only watches has no use of
+    watch.set_defaults(
+        bluetooth=None, method=CUBE_METHOD, orientation='auto', metronome=0,
+    )
 
     return parser
 

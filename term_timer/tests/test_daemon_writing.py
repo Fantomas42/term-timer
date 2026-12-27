@@ -141,6 +141,83 @@ class TestWriting(WritingTestCase):
             [{**by_hand(1), 'comment': 'x'}],
         )
 
+    def test_add(self) -> None:
+        """A battle has its own file, and the daemon judges by itself."""
+        solved = {
+            'date': 7, 'time': 2 * SECOND, 'scramble': 'R U',
+            # Held otherwise in the middle, which changes no face
+            'moves': "U'@0 y@50 R'@120", 'device': 'GAN',
+        }
+        stopped = {**solved, 'moves': "U'@0"}
+        stopped.pop('device')
+
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                for solve, total in (
+                        (solved, 1), (stopped, 2),
+                        # Sent again, for want of an answer
+                        ({**solved, 'date': 9}, 2),
+                ):
+                    self.assertEqual(await term.request(
+                        'solves.add', kind='match', solve=solve,
+                    ), {'total': total})
+                await term.request(
+                    'solves.edit', kind='match', id=2, date=7, comment='x',
+                )
+
+        self.serve(scenario)
+        path = self.solves_directory / 'battle' / '3x3x3.json'
+        first, second = json.loads(path.read_text('utf-8'))
+        self.assertEqual(
+            {name: first[name] for name in solved}, solved,
+        )
+        self.assertEqual(first['timer'], 'Term-Timer')
+        self.assertFalse(first.get('flag'))
+        self.assertEqual((second['flag'], second['comment']), ('DNF', 'x'))
+        self.assertEqual(self.dates, [100, 200, 300])
+
+        _, answer = spell_answer(read_query(
+            'solves.list', Fields({'kind': 'match'}), SETTINGS,
+        ), self.solves_directory)
+        self.assertEqual(json.loads(answer)['total'], 2)
+
+    def test_add_refused(self) -> None:
+        """Nothing is made of what is no solve of a battle."""
+        solve = {'date': 7, 'time': 1, 'scramble': 'R U', 'moves': "U'@0"}
+
+        wrongs: tuple[dict[str, Any], ...] = (
+            {'time': 0}, {'time': '1'}, {'date': 0},
+            {'scramble': ''}, {'scramble': 'R $'},
+            {'moves': ''}, {'moves': 'R U'}, {'moves': 'R@0\nU@1'},
+            {'moves': 'R@-1'}, {'device': 3},
+        )
+        cases: tuple[tuple[dict[str, Any], str], ...] = (
+            ({'kind': 'solve', 'solve': solve}, 'not_allowed'),
+            ({'kind': 'daily', 'solve': solve}, 'not_allowed'),
+            ({'solve': solve}, 'bad_request'),
+            ({'kind': 'match'}, 'bad_request'),
+            (
+                {'kind': 'match', 'solve': solve, 'session': '../x'},
+                'bad_request',
+            ),
+            *(
+                ({'kind': 'match', 'solve': {**solve, **wrong}},
+                 'bad_request')
+                for wrong in wrongs
+            ),
+        )
+
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                for args, code in cases:
+                    with self.subTest(args=args):
+                        self.assertEqual(await self.refusal(
+                            term.request('solves.add', **args),
+                        ), code)
+
+        self.serve(scenario)
+        self.assertFalse((self.solves_directory / 'battle').exists())
+
     def test_disk(self) -> None:
         """A disk that refuses is told about, and the file intact."""
         before = self.path.read_text('utf-8')

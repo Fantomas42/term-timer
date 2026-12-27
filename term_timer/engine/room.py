@@ -27,6 +27,7 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
 
 from term_timer.constants import SECOND
+from term_timer.engine.events import STEP_TOPIC
 from term_timer.engine.events import BadInputError
 from term_timer.engine.events import Draw
 from term_timer.engine.events import End
@@ -275,6 +276,7 @@ class Match:
         first_solved: Date a first human solved the cube at.
         over: Date the last result came at.
         outcomes: What it is worth, player after player.
+        steps: The steps done so far, each with the session it is of.
 
     """
 
@@ -290,6 +292,7 @@ class Match:
     first_solved: int | None = None
     over: int = 0
     outcomes: dict[str, Outcome] = field(default_factory=dict)
+    steps: list[dict[str, Any]] = field(default_factory=list)
 
 
 def nanoseconds(seconds: float) -> int:
@@ -1550,6 +1553,11 @@ class Room:  # ruff: ignore[too-many-public-methods]
         self.outbox += [
             RoomEvent(topic, data, member.sid) for topic, data in events
         ]
+        if self.match is not None:
+            self.match.steps += [
+                {'sid': member.sid, **data} for topic, data in events
+                if topic == STEP_TOPIC
+            ]
 
     def count_down(
             self, member: Member, seconds: float, at: int | None,
@@ -1660,6 +1668,11 @@ class Room:  # ruff: ignore[too-many-public-methods]
             self.spell_result(self.match, player, outcome)
             for player, outcome in self.match.outcomes.items()
         ]
+
+    @property
+    def steps(self) -> list[dict[str, Any]]:
+        """The steps of that same match, for whoever missed them."""
+        return [] if self.match is None else [*self.match.steps]
 
     def tell_room(self) -> None:
         """Tell who is there, when it changed."""

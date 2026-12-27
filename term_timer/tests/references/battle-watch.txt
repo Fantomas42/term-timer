@@ -1,0 +1,36 @@
+=== 60 columns
+── ● Match 3/5   58s left to solve
+Player                      OLL   PLL State          Gap
+────────────────────────────────────────────────────────────
+Bob                       20.44 26.10 ● solved 26.10 —
+[bold]WWWWWWWWWWWW[/bold]     —     — ◌ solving      ▼ +3.28
+Bot 30 bot                    —     — ✕ link lost    —
+
+Go Go Go: 00:28.480
+=== 100 columns
+╭─ ● Match 3/5   58s left to solve
+│ Player                     Cross        F2L    OLL    PLL  State           Gap
+│ ──────────────────────────────────────────────────────────────────────────────────
+│ Bob                         3.39  (4) 16.02  20.44  26.10  ● solved 26.10  —
+│ [bold]WWWWWWWWWWWW[/bold]   4.02  (2) 12.30      —      —  ◌ solving       ▼ +3.28
+│ Bot 30 bot                     —          —      —      —  ✕ link lost     —
+│
+│ Go Go Go: 00:28.480
+=== 140 columns
+╭─ ● Match 3/5   58s left to solve
+│ Player                     Cross        F2L    OLL    PLL  State           Gap
+│ ──────────────────────────────────────────────────────────────────────────────────
+│ Bob                         3.39  (4) 16.02  20.44  26.10  ● solved 26.10  —
+│ [bold]WWWWWWWWWWWW[/bold]   4.02  (2) 12.30      —      —  ◌ solving       ▼ +3.28
+│ Bot 30 bot                     —          —      —      —  ✕ link lost     —
+│
+│ Go Go Go: 00:28.480
+=== styles, 100 columns
+  1 accent[╭─ ●] bold text[Match 3/5] caution[58s left to solve]
+  2 accent[│] dim[Player] dim[Cross] dim[F2L] dim[OLL] dim[PLL] dim[State] dim[Gap]
+  3 accent[│] faint[─]
+  4 accent[│] text[Bob] text[3.39] dim[(4)] text[16.02] text[20.44] text[26.10] bold good[●] text[solved] dim[—]
+  5 accent[│] text[[bold]WWWWWWWWWWWW[/bold]] text[4.02] dim[(2)] text[12.30] dim[—] dim[—] bold accent[◌] text[solving] bad[▼ +3.28]
+  6 accent[│] text[Bot 30] dim[bot] dim[—] dim[—] dim[—] dim[—] bold bad[✕] text[link lost] dim[—]
+  7 accent[│]
+  8 accent[│] bold timer_20[Go Go Go:] bold text[00:28.480]

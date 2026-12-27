@@ -92,6 +92,9 @@ DAILY_DIRECTORY: Final = SOLVES_DIRECTORY / 'daily'
 
 GHOSTS_DIRECTORY: Final = SOLVES_DIRECTORY / 'ghosts'
 
+# Made by the daemon once there is something to write in it
+BATTLE_DIRECTORY: Final = SOLVES_DIRECTORY / 'battle'
+
 TRAININGS_DIRECTORY: Final = TT_DIRECTORY / 'trainings'
 
 ROUTINES_DIRECTORY: Final = TT_DIRECTORY / 'routines'

@@ -66,6 +66,8 @@ class Status:
     metronome: float = 0
     # No cube: the keyboard
     cube: str = ''
+    # Nobody plays here: neither a cube nor a keyboard is missing
+    watching: bool = False
     cube_lost: bool = False
     battery: int | None = None
     gyroscope: bool = False
@@ -79,6 +81,9 @@ class Status:
     @property
     def by_hand(self) -> str:
         """What there is instead of a cube, which a battle cannot do without."""
+        if self.watching:
+            return 'watching'
+
         return 'no cube' if self.kind == 'battle' else '⌨ keyboard'
 
 

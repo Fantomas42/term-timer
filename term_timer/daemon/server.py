@@ -36,6 +36,7 @@ from term_timer.daemon.storage import StorageError
 from term_timer.daemon.storage import kind_directory
 from term_timer.daemon.training import TrainingSession
 from term_timer.daemon.writing import Writing
+from term_timer.daemon.writing import read_addition
 from term_timer.daemon.writing import read_deletion
 from term_timer.daemon.writing import read_edition
 from term_timer.hosting.clients import Client
@@ -81,7 +82,7 @@ class DaemonOptions(ServerOptions):
     trainings: Path = TRAININGS_DIRECTORY
 
 
-class Daemon(SessionServer):
+class Daemon(SessionServer):  # ruff: ignore[too-many-public-methods]
     """Server of the protocol, for the clients of one machine."""
 
     role = DAEMON_SOURCE
@@ -113,6 +114,7 @@ class Daemon(SessionServer):
 
         self.commands.update({
             'session.open': self.open_session,
+            'solves.add': self.add_solve,
             'solves.edit': self.edit_solve,
             'solves.delete': self.delete_solve,
             'daemon.status': self.status,
@@ -410,7 +412,21 @@ class Daemon(SessionServer):
             found['solve']['scramble'], found['label'], found['solve'],
         ))
 
-    # Commands on the solves already written
+    # Commands on the solves
+
+    async def add_solve(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Write a solve made in a battle.
+
+        Returns:
+            How many solves its session has.
+
+        """
+        return {'total': await self.write(
+            client, read_addition(args, self.options.solves),
+        )}
 
     async def edit_solve(
             self, client: Client, args: Fields,

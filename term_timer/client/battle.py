@@ -1,7 +1,8 @@
 """
 The terminal client of a battle, for its host and for its guests.
 
-It is a solving session whose attempts are the matches of a room. The
+It is a solving session whose attempts are the matches of a room, each
+solve being given to the daemon of the player once its match is over. The
 arena decides of everything but one thing: the GO is announced ahead, on
 the clock of this machine, and shown without waiting for the network.
 
@@ -31,6 +32,7 @@ from term_timer.client.arena_launcher import ArenaLauncher
 from term_timer.client.board import BattleBoard
 from term_timer.client.connection import GoneError
 from term_timer.client.footer import Footer
+from term_timer.client.keeper import SolveKeeper
 from term_timer.client.keyboard import Key as Typed
 from term_timer.client.launcher import LaunchError
 from term_timer.client.request import attempt_request
@@ -38,6 +40,7 @@ from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import NAME
 from term_timer.client.solve import QUIT_KEYS
 from term_timer.client.solve import SolveClient
+from term_timer.config import DEBUG
 from term_timer.constants import ESCAPE_CHAR
 from term_timer.constants import SECOND
 from term_timer.engine.match import Ruling
@@ -136,8 +139,25 @@ GIVEN_UP: Final[tuple[str, MessageKind, int]] = (
 # Seconds a client tries to come back: past it, its seat is given up
 RETURN_DELAY: Final = SEAT_DELAY / SECOND
 
+# Seconds left to the daemon to write the last solves, once out of the room
+KEEPING_DELAY: Final = 5.0
+
 # Seconds before each try: a network needs some to be there again
 RETURN_PERIOD: Final = 1.0
+
+
+def count_solves(count: int) -> str:
+    """
+    Tell how many solves there are.
+
+    Args:
+        count: How many.
+
+    Returns:
+        The words.
+
+    """
+    return f'{ count } solve{ "s" if count > 1 else "" }'
 
 
 @dataclass
@@ -324,7 +344,8 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
     """
     A battle, seen from the terminal of one of its players.
 
-    Nothing is decided here, nor written: there is no daemon behind it.
+    Nothing is decided here, nor written. The arena decides of the battle,
+    and the daemon of this machine only gets the solves of its player.
     """
 
     screen: BattleScreen
@@ -366,6 +387,11 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         self.returning: asyncio.Task[None] | None = None
         # The last ranking shown, of a match or of the battle
         self.summed: dict[str, Any] = {}
+
+        self.keeper = SolveKeeper()
+        self.keeping: asyncio.Task[None] | None = None
+        # The last match whose solve was kept, or had none
+        self.kept = ''
 
         self.handlers = {
             'session.scramble': self.on_scramble,
@@ -443,7 +469,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
     def keys(self) -> tuple[Key, ...]:
         """What each key does where the battle stands."""
         removing = (REMOVE,) if self.can_remove else ()
-        judging = JUDGE if self.can_judge else ()
+        judging = self.judging_keys
         if self.choices:
             last = min(len(self.choices), len(CHOICES))
             return (
@@ -470,6 +496,11 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         return (LEAVE,)
 
     @property
+    def judging_keys(self) -> tuple[Key, ...]:
+        """The keys deciding of a doubtful result, when one is asked."""
+        return JUDGE if self.can_judge else ()
+
+    @property
     def can_remove(self) -> bool:
         """Tell whether the host may remove someone where it stands."""
         return (
@@ -492,7 +523,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
     def removable(self) -> list[str]:
         """Those the host may remove, as many as there are keys."""
         return [
-            line['player'] for line in self.board.others
+            line['player'] for line in self.board.guests
         ][:len(CHOICES)]
 
     # From the first word to the last
@@ -554,26 +585,32 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             msg = 'The arena left without a word.'
             raise LaunchError(msg) from error
 
-    async def come_in(self) -> None:
-        """Open the room the first time, join it any other."""
-        options = {
+    @property
+    def entry(self) -> dict[str, Any]:
+        """What one comes in the room with."""
+        return {'options': {
             'method': self.request['method'],
             'orientation': self.request['orientation'],
-        }
+        }}
+
+    async def come_in(self) -> None:
+        """Open the room the first time, join it any other."""
         if self.invitation is None and self.hosting is not None:
             entered = await self.daemon.request(
-                'room.open', rules=self.hosting.rules, options=options,
+                'room.open', rules=self.hosting.rules, **self.entry,
             )
             self.invitation = Invitation.read(entered['invitation'])
         else:
             entered = await self.daemon.request(
-                'room.join', room=self.title, options=options,
+                'room.join', room=self.title, **self.entry,
             )
 
-        self.sid = entered['sid']
+        # Who only watches has none
+        self.sid = entered['sid'] or ''
         self.snapshot = entered['snapshot']
         self.board.read(
             self.snapshot, entered['sessions'], entered.get('results', ()),
+            entered.get('steps', ()),
         )
         self.state = self.board.states.get(self.sid, 'init')
         self.accepts = {}
@@ -589,6 +626,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             True: there is always a room to be in.
 
         """
+        super().announce()
         if self.hosting is None or self.invitation is None:
             # A battle under way only takes back who has a seat in it
             self.screen.say(
@@ -638,6 +676,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
     async def recover(self) -> None:
         """Name the match under way, and show the last ranking missed."""
         self.screen.title = self.board.title
+        self.keep(self.snapshot.get(MATCH_END_TOPIC, {}))
 
         missed = self.snapshot.get(ROOM_RESULT_TOPIC)
         show = self.on_battle_end
@@ -645,11 +684,83 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             missed = self.snapshot.get(MATCH_END_TOPIC)
             show = self.on_match_end
 
-        if missed and missed != self.summed and any(
-                line['player'] == self.board.player
-                for line in missed['standings']
-        ):
+        if missed and missed != self.summed and self.concerns(missed):
             await show(missed)
+
+    def concerns(self, end: dict[str, Any]) -> bool:
+        """
+        Tell whether a ranking missed is worth being shown.
+
+        Args:
+            end: What the arena tells of it.
+
+        Returns:
+            True when the player is in there.
+
+        """
+        return any(
+            line['player'] == self.board.player for line in end['standings']
+        )
+
+    def keep(self, end: dict[str, Any]) -> None:
+        """
+        Give the solve of a match to the daemon, the battle going on.
+
+        Args:
+            end: What the arena tells of its end, once or more.
+
+        """
+        name = end.get('match', '')
+        if self.options.free_play or name == self.kept:
+            return
+
+        self.kept = name
+        solve = self.board.own_solve(end)
+        if solve is not None:
+            self.keeper.add({'date': int(time.time()), **solve})
+            self.keeping = spawn(self.write_down(), 'battle-keeping')
+
+    async def write_down(self) -> None:
+        """Have the solves written, and say what prevents it."""
+        problem = await self.keeper.flush()
+        if problem:
+            self.put(partial(self.on_not_written, problem))
+
+    async def on_not_written(self, problem: str) -> None:
+        """
+        Tell that a solve waits for the daemon.
+
+        Args:
+            problem: What prevents it from being written.
+
+        """
+        self.screen.say(f'Your solve is not saved yet: { problem }', 'caution')
+        self.show()
+
+    async def keep_last(self) -> None:
+        """Try the solves left a last time, and say what became of them."""
+        problem = ''
+        try:
+            async with asyncio.timeout(KEEPING_DELAY):
+                problem = await self.keeper.flush()
+        except TimeoutError:
+            problem = 'the daemon does not answer'
+
+        with suppress(OSError):
+            if self.keeper.written:
+                self.screen.say(
+                    f'{ count_solves(self.keeper.written) } saved in '
+                    'solves/battle.', 'good',
+                )
+            if self.keeper.solves:
+                # There is a log in debug mode only
+                if DEBUG:
+                    self.keeper.log_lost()
+                self.screen.say(
+                    f'{ count_solves(len(self.keeper.solves)) } may be lost'
+                    f'{ ", see the log" if DEBUG else "" }: { problem }',
+                    'bad',
+                )
 
     @override
     async def take_leave(self) -> None:
@@ -669,6 +780,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         finally:
             if self.hosting is not None and not self.board.humans:
                 await self.hosting.launcher.stop()
+            await self.keep_last()
 
     @override
     async def summarize(self) -> None:
@@ -1121,6 +1233,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
 
         """
         self.attempts += 1
+        self.keep(data)
         await self.screen.wipe()
         self.show_match(data)
         self.show()
@@ -1334,6 +1447,25 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         self.screen.others = partial(self.draw_others, solving=False)
         await super().show_scramble(cubed=cubed)
 
+    @property
+    def advice(self) -> str:
+        """What to do in the room."""
+        if self.asking_cube:
+            return 'A battle is played on a cube: any key looks for it.'
+        if self.board.is_ready:
+            return 'It starts by itself once everyone is ready.'
+        if self.attempts:
+            return 'Press any key for a return match.'
+
+        return 'Press any key when you are ready.'
+
+    @property
+    def holders(self) -> list[str]:
+        """Names of those holding the next match."""
+        return [
+            *(() if self.board.is_ready else ('You',)), *self.board.holders,
+        ]
+
     def draw_room(self, theme: 'TerminalTheme', width: int) -> 'list[Text]':
         """
         Draw the room, and the question asked to its host.
@@ -1346,17 +1478,8 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             The lines.
 
         """
-        if self.asking_cube:
-            advice = 'A battle is played on a cube: any key looks for it.'
-        elif self.board.is_ready:
-            advice = 'It starts by itself once everyone is ready.'
-        elif self.attempts:
-            advice = 'Press any key for a return match.'
-        else:
-            advice = 'Press any key when you are ready.'
-
         return [
-            *draw_lobby(self.board.lobby(advice), theme, width),
+            *draw_lobby(self.board.lobby(self.advice), theme, width),
             *self.draw_judging(theme, width),
             *(draw_choice(self.names, theme, width) if self.choices else ()),
         ]
@@ -1415,9 +1538,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
 
         """
         left = self.left()
-        holders = self.board.holders
-        if not self.board.is_ready:
-            holders = ['You', *holders]
+        holders = self.holders
 
         if holders:
             verb = 'hold' if holders[0] == 'You' or holders[1:] else 'holds'

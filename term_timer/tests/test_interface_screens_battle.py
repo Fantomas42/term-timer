@@ -4,10 +4,13 @@ from functools import partial
 from typing import Final
 
 from term_timer.constants import SECOND
+from term_timer.interface.design.theme import current_theme
 from term_timer.interface.screens.battle import BattleView
+from term_timer.interface.screens.battle import Clock
 from term_timer.interface.screens.battle import Condition
 from term_timer.interface.screens.battle import Doubt
 from term_timer.interface.screens.battle import Lobby
+from term_timer.interface.screens.battle import Mark
 from term_timer.interface.screens.battle import MatchView
 from term_timer.interface.screens.battle import Rival
 from term_timer.interface.screens.battle import Score
@@ -15,6 +18,8 @@ from term_timer.interface.screens.battle import Seat
 from term_timer.interface.screens.battle import Standing
 from term_timer.interface.screens.battle import Verdict
 from term_timer.interface.screens.battle import Waiting
+from term_timer.interface.screens.battle import Watched
+from term_timer.interface.screens.battle import WatchView
 from term_timer.interface.screens.battle import Who
 from term_timer.interface.screens.battle import draw_battle
 from term_timer.interface.screens.battle import draw_choice
@@ -26,6 +31,7 @@ from term_timer.interface.screens.battle import draw_lobby
 from term_timer.interface.screens.battle import draw_match
 from term_timer.interface.screens.battle import draw_under
 from term_timer.interface.screens.battle import draw_waiting
+from term_timer.interface.screens.battle import draw_watch
 from term_timer.interface.screens.battle import plain_battle
 from term_timer.interface.screens.battle import plain_fingerprint
 from term_timer.interface.screens.battle import plain_invitation
@@ -83,6 +89,32 @@ SOLVERS: Final = (
     Rival(BOT, Condition('wait', 'solving')),
 )
 
+WATCHED: Final = WatchView(
+    'Match 3/5', ('Cross', 'F2L', 'OLL', 'PLL'),
+    (
+        Watched(
+            BOB,
+            (
+                Mark(int(3.39 * SECOND)), Mark(int(16.02 * SECOND), 4),
+                Mark(int(20.44 * SECOND)), Mark(int(26.1 * SECOND)),
+            ),
+            Condition('good', 'solved'), int(26.1 * SECOND),
+        ),
+        Watched(
+            LONG,
+            (
+                Mark(int(4.02 * SECOND)), Mark(int(12.3 * SECOND), 2),
+                None, None,
+            ),
+            Condition('wait', 'solving'), gap=int(3.28 * SECOND),
+        ),
+        Watched(BOT, (None,) * 4, Condition('bad', 'link lost')),
+    ),
+    '58s left to solve',
+)
+
+CLOCK: Final = Clock('Go Go Go:', 'timer_20', '00:28.480')
+
 MATCH: Final = MatchView(
     'Match 2/5', Verdict('LOSS', 'by 0.42', 'bad'),
     (
@@ -136,6 +168,21 @@ class TestBattleScreens(ScreenTestCase):
             self.assertIn(LINK, text.replace('\n', ''))
             self.assertIn('4418', text)
         self.assertIn(LINK, plain_invitation(*shared))
+
+    def test_watch(self) -> None:
+        """The latest steps stay when room is short, and one clock runs."""
+        for width, text in self.draw_all(
+                partial(draw_watch, WATCHED, CLOCK),
+        ).items():
+            self.assertIn('solved 26.10', text)
+            self.assertIn('▼ +3.28', text)
+            self.assertEqual(text.count('00:'), 1)
+            self.assertIn('PLL' if width >= 80 else 'State', text)
+        # Without a time, nothing is written in its place
+        text = '\n'.join(line.plain for line in draw_watch(
+            WATCHED, CLOCK._replace(text=''), current_theme(), 100,
+        ))
+        self.assertNotIn('Go', text)
 
     def test_fingerprint(self) -> None:
         """What is to be compared is there, and a question."""
