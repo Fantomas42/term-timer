@@ -4,9 +4,14 @@ The terminal client of a battle, for its host and for its guests.
 It is a solving session whose attempts are the matches of a room. The
 arena decides of everything but one thing: the GO is announced ahead, on
 the clock of this machine, and shown without waiting for the network.
+
+A connection lost is opened again as long as the seat is kept. Coming
+back, or taking a seat back in another process, is coming in: the answer
+of the arena says all there is to know.
 """
 import asyncio
 import logging
+import math
 import time
 from argparse import Namespace
 from contextlib import suppress
@@ -19,6 +24,8 @@ from typing import Final
 from typing import override
 
 from term_timer.client.arena import ArenaClient
+from term_timer.client.arena import ArenaEndedError
+from term_timer.client.arena import ArenaUnreachableError
 from term_timer.client.arena_launcher import LOCALHOST
 from term_timer.client.arena_launcher import ArenaLauncher
 from term_timer.client.board import BattleBoard
@@ -40,7 +47,9 @@ from term_timer.engine.room import MATCH_START_TOPIC
 from term_timer.engine.room import MATCH_STATE_TOPIC
 from term_timer.engine.room import ROOM_RESULT_TOPIC
 from term_timer.engine.room import ROOM_STATE_TOPIC
+from term_timer.engine.room import SEAT_DELAY
 from term_timer.engine.room import MatchPhase
+from term_timer.engine.room import RoomPhase
 from term_timer.interface.design.bricks.keys import Key
 from term_timer.interface.design.bricks.message import MessageKind
 from term_timer.interface.design.screen import SCREEN
@@ -108,6 +117,20 @@ FAREWELLS: Final[dict[int | None, tuple[str, MessageKind, int]]] = {
 LOST: Final[tuple[str, MessageKind, int]] = (
     'The arena is gone.', 'bad', 1,
 )
+
+SILENT: Final[tuple[str, MessageKind, int]] = (
+    'The arena does not answer any more.', 'bad', 1,
+)
+
+GIVEN_UP: Final[tuple[str, MessageKind, int]] = (
+    'Your seat was given up, the battle goes on without you.', 'bad', 1,
+)
+
+# Seconds a client tries to come back: past it, its seat is given up
+RETURN_DELAY: Final = SEAT_DELAY / SECOND
+
+# Seconds before each try: a network needs some to be there again
+RETURN_PERIOD: Final = 1.0
 
 
 @dataclass
@@ -331,6 +354,12 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         self.held: float | None = None
         self.pulse: asyncio.Task[None] | None = None
 
+        # Date the seat is given up at, None as long as the arena is there
+        self.away: float | None = None
+        self.returning: asyncio.Task[None] | None = None
+        # The last ranking shown, of a match or of the battle
+        self.summed: dict[str, Any] = {}
+
         self.handlers = {
             'session.scramble': self.on_scramble,
             'session.progress': self.on_progress,
@@ -396,7 +425,8 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
     def offer_keys(self) -> None:
         """Offer the keys taken where the battle stands."""
         self.footer.offer(
-            self.keys, cubed=True,
+            self.keys if self.away is None else (LEAVE,),
+            cubed=self.away is None,
             asking=bool(self.choices) or self.asking_cube
             or self.board.is_waiting,
         )
@@ -465,16 +495,28 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             msg = 'No room to join'
             raise LaunchError(msg)
 
-        self.daemon = ArenaClient(
-            NAME, target, self.identity, player=self.options.name, token=token,
-        )
-        await self.daemon.open()
+        await self.open_connection(target, token)
 
-        self.footer.tell(daemon='outdated' if self.daemon.outdated else '')
         if self.daemon.outdated:
             self.screen.say(
                 'The arena runs another version of term-timer.', 'caution',
             )
+
+    async def open_connection(
+            self, target: Invitation, token: str = '',
+    ) -> None:
+        """
+        Connect to the arena, no former connection being of any use.
+
+        Args:
+            target: Where it is.
+            token: The one it gave to who started it.
+
+        """
+        self.daemon = ArenaClient(
+            NAME, target, self.identity, player=self.options.name, token=token,
+        )
+        await self.daemon.open()
 
     @override
     async def enter(self) -> None:
@@ -485,28 +527,37 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             LaunchError: The arena left meanwhile.
 
         """
-        options = {
-            'method': self.request['method'],
-            'orientation': self.request['orientation'],
-        }
         try:
-            if self.hosting is not None:
-                entered = await self.daemon.request(
-                    'room.open', rules=self.hosting.rules, options=options,
-                )
-                self.invitation = Invitation.read(entered['invitation'])
-            else:
-                entered = await self.daemon.request(
-                    'room.join', room=self.title, options=options,
-                )
+            await self.come_in()
         except GoneError as error:
             msg = 'The arena left without a word.'
             raise LaunchError(msg) from error
 
+    async def come_in(self) -> None:
+        """Open the room the first time, join it any other."""
+        options = {
+            'method': self.request['method'],
+            'orientation': self.request['orientation'],
+        }
+        if self.invitation is None and self.hosting is not None:
+            entered = await self.daemon.request(
+                'room.open', rules=self.hosting.rules, options=options,
+            )
+            self.invitation = Invitation.read(entered['invitation'])
+        else:
+            entered = await self.daemon.request(
+                'room.join', room=self.title, options=options,
+            )
+
         self.sid = entered['sid']
-        self.board.read(entered['snapshot'], entered['sessions'])
+        self.snapshot = entered['snapshot']
+        self.board.read(
+            self.snapshot, entered['sessions'], entered.get('results', ()),
+        )
         self.state = self.board.states.get(self.sid, 'init')
+        self.accepts = {}
         self.screen.inspection_length = self.board.room['rules']['countdown']
+        self.footer.tell(daemon='outdated' if self.daemon.outdated else '')
 
     @override
     def announce(self) -> bool:
@@ -518,7 +569,11 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
 
         """
         if self.hosting is None or self.invitation is None:
-            self.screen.say(f'You are in room { self.title }.', 'good')
+            # A battle under way only takes back who has a seat in it
+            self.screen.say(
+                f'You are in room { self.title }.' if self.board.is_waiting
+                else f'You took your seat in { self.title } back.', 'good',
+            )
             return True
 
         shared = (
@@ -546,22 +601,42 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
 
     @override
     async def arrive(self) -> None:
-        """Bring the cube to the room, then show who is there."""
+        """Bring the cube to the room, then show where it stands."""
+        # Before anything may fail: what is left to come back is told too
+        if self.pulse is None:
+            self.pulse = spawn(self.beat(), 'battle-pulse')
+        await self.recover()
         if self.cube.connected:
             await self.attach()
 
         self.hear()
-        self.pulse = spawn(self.beat(), 'battle-pulse')
         self.show()
         self.screen.spell_keys()
         self.asked = time.perf_counter_ns()
+
+    async def recover(self) -> None:
+        """Name the match under way, and show the last ranking missed."""
+        self.screen.title = self.board.title
+
+        missed = self.snapshot.get(ROOM_RESULT_TOPIC)
+        show = self.on_battle_end
+        if missed is None:
+            missed = self.snapshot.get(MATCH_END_TOPIC)
+            show = self.on_match_end
+
+        if missed and missed != self.summed and any(
+                line['player'] == self.board.player
+                for line in missed['standings']
+        ):
+            await show(missed)
 
     @override
     async def take_leave(self) -> None:
         """Give the seat up, the others going on at once."""
         self.cube.send = None
-        if self.pulse is not None:
-            self.pulse.cancel()
+        for task in (self.pulse, self.returning):
+            if task is not None:
+                task.cancel()
         if self.sid and self.reason in {'', 'left'}:
             await self.daemon.request('room.leave')
 
@@ -581,21 +656,113 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
 
     @override
     async def on_gone(self) -> None:
-        """Stop there, telling why the arena closed the connection."""
+        """Come back, unless the arena said why it closed the connection."""
         if self.reason:
             return
 
         code = self.daemon.opened.close_code
-        logger.info('The arena closed the connection: %s', code)
-        self.reason = 'gone'
+        logger.info('The connection to the arena closed: %s', code)
         self.cube.send = None
         if self.leaving:
+            self.reason = 'gone'
+            return
+        if code in FAREWELLS:
+            await self.part(*FAREWELLS[code])
             return
 
-        sentence, kind, self.code = FAREWELLS.get(code, LOST)
+        # What was on the screen is over: the GO announced, the time
+        self.state = ''
+        self.accepts = {}
+        self.running = 0
+        self.inspections += 1
+        self.held = None
+        self.choices = []
+
+        await self.screen.wipe()
+        self.screen.say('The connection is lost.', 'bad')
+        self.footer.tell(daemon='gone')
+        self.away = time.monotonic() + RETURN_DELAY
+        self.look_for_arena()
+        self.show()
+
+    def look_for_arena(self) -> None:
+        """Look for the arena, the keys being read meanwhile."""
+        self.returning = spawn(self.reopen(), 'battle-return')
+
+    async def reopen(self) -> None:
+        """Connect again, as long as the seat is kept."""
+        target = self.invitation
+        if target is None or self.away is None:
+            return
+        if self.hosting is not None:
+            target = target._replace(address=LOCALHOST)
+
+        while (left := self.away - time.monotonic()) > 0:
+            await asyncio.sleep(min(RETURN_PERIOD, left))
+            try:
+                await self.open_connection(target)
+            except ArenaEndedError as error:
+                logger.info('No arena any more: %s', error)
+                self.put(partial(self.part, *LOST))
+                return
+            except ArenaUnreachableError as error:
+                logger.info('Not back yet: %s', error)
+            else:
+                self.put(self.on_reopened)
+                return
+
+        self.put(partial(self.part, *SILENT))
+
+    async def on_reopened(self) -> None:
+        """Take the seat back, the arena being there again."""
+        former = self.sid
+        try:
+            await self.come_in()
+            self.away = None
+            await self.welcome_back(renewed=self.sid != former)
+            await self.arrive()
+        except GoneError:
+            logger.info('Gone again before being back')
+            if self.away is None:
+                await self.on_gone()
+            else:
+                self.look_for_arena()
+        except ProtocolError as error:
+            logger.warning('Not taken back: %s %s', error.code, error)
+            await self.part(
+                *(GIVEN_UP if error.state == RoomPhase.RUNNING else LOST),
+            )
+
+    async def welcome_back(self, *, renewed: bool) -> None:
+        """
+        Say that the player is back.
+
+        Args:
+            renewed: Whether they had to take another seat.
+
+        """
+        await self.screen.wipe()
+        self.screen.say(f'You are back in { self.title }.', 'good')
+        if renewed:
+            self.screen.say(
+                'Your seat was given up: you are a new player.', 'caution',
+            )
+
+    async def part(
+            self, sentence: str, kind: MessageKind, code: int,
+    ) -> None:
+        """
+        End the battle here, telling why.
+
+        Args:
+            sentence: What happened.
+            kind: What its light tells.
+            code: The exit code of the command.
+
+        """
+        self.reason = 'gone'
+        self.code = code
         self.footer.offer(cubed=False)
-        if code not in FAREWELLS:
-            self.footer.tell(daemon='gone')
         await self.screen.wipe()
         self.screen.say(sentence.replace('{ room }', self.title), kind)
 
@@ -660,6 +827,8 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
                 await self.ask('attempt.stop', clock=key.clock)
         elif char in QUIT_KEYS:
             self.reason = 'left'
+        elif self.away is not None:
+            logger.info('Key %r pressed without an arena', char)
         elif char == REMOVE_KEY and self.can_remove:
             # Kept as it is: a key never changes of player under a finger
             self.choices = self.removable
@@ -903,6 +1072,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
 
         """
         self.attempts += 1
+        self.summed = data
         await self.screen.wipe()
         view = self.board.match_view(data)
         self.screen.write_lines(
@@ -918,6 +1088,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             data: Its ranking.
 
         """
+        self.summed = data
         await self.screen.wipe()
         view = self.board.battle_view(data)
         self.screen.write_lines(
@@ -967,6 +1138,8 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             on the screen, or when nothing is to be shown.
 
         """
+        if self.away is not None:
+            return self.draw_away
         if self.board.is_waiting:
             return self.draw_room
         if self.board.phase == MatchPhase.OVER:
@@ -1091,6 +1264,26 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             *draw_lobby(self.board.lobby(advice), theme, width),
             *(draw_choice(self.names, theme, width) if self.choices else ()),
         ]
+
+    def draw_away(self, theme: 'TerminalTheme', width: int) -> 'list[Text]':
+        """
+        Draw the arena being looked for.
+
+        Args:
+            theme: The theme to take the colours from.
+            width: Columns available.
+
+        Returns:
+            The lines.
+
+        """
+        left = max(math.ceil((self.away or 0) - time.monotonic()), 0)
+        draw, _ = notice(
+            'wait', f'Coming back to { self.title }, '
+            f'your seat is kept for { left }s',
+        )
+
+        return draw(theme, width)
 
     def draw_pause(self, theme: 'TerminalTheme', width: int) -> 'list[Text]':
         """

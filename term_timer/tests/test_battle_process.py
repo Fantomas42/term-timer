@@ -19,6 +19,7 @@ from cubing_algs.transform.invert import invert_moves
 
 from term_timer.protocol.invitation import LINK_RE
 from term_timer.tests.cube import CubeFile
+from term_timer.tests.relay import Relay
 from term_timer.tests.terminal import PseudoTerminal
 from term_timer.tests.test_solve_process import CTRL_C
 from term_timer.tests.test_solve_process import ProcessTestCase
@@ -67,6 +68,7 @@ class BattleTestCase(ProcessTestCase):
         """Start without a cube, and leave no arena behind."""
         super().setUp()
         self.cubes: dict[str, CubeFile] = {}
+        self.link = ''
         self.addCleanup(self.kill_arenas)
 
     @property
@@ -142,23 +144,34 @@ class BattleTestCase(ProcessTestCase):
         self.assertEqual(terminal.leave(), code, terminal.text)
         self.assertTrue(terminal.clean)
 
-    def pair(self) -> tuple[PseudoTerminal, PseudoTerminal]:
+    def pair(
+            self, matches: int = 1, *, relayed: bool = False,
+    ) -> tuple[PseudoTerminal, PseudoTerminal]:
         """
         Bring a guest to the room of a host, without its link.
+
+        Args:
+            matches: How many the battle has.
+            relayed: Whether the guest is behind ``self.relay``.
 
         Returns:
             Their terminals.
 
         """
-        host = self.battle('Ann', *HOSTING, '--matches', '1')
+        host = self.battle('Ann', *HOSTING, '--matches', str(matches))
         host.wait(READY)
         found = LINK_RE.search(host.text)
         if found is None:
             self.fail(host.text)
+        self.link = found[0]
+        port = int(found['port'])
+        if relayed:
+            self.relay = self.enterContext(Relay(port))
+            port = self.relay.port
         # The key of the host is not the one of the guest
         (self.home / 'identity.pem').rename(self.home / 'host.pem')
         guest = self.battle(
-            'Bob', 'join', f'127.0.0.1:{ found["port"] }',
+            'Bob', 'join', f'127.0.0.1:{ port }',
             found['room'].lower(), '--name', 'Bob',
         )
         guest.wait('(y/N)')
@@ -279,6 +292,97 @@ class TestBattle(BattleTestCase):
         self.assert_alone()
 
 
+class TestReturns(BattleTestCase):
+    """Nobody loses the battle for having been lost."""
+
+    def test_connection_cut(self) -> None:
+        """A guest comes back alone, before the GO and after it."""
+        host, guest = self.pair(2, relayed=True)
+        self.relay.cut()
+        guest.wait('The connection is lost.')
+        guest.wait('Coming back to')
+        guest.wait('You are back in')
+        self.press(guest, READY, ' ')
+        guest.wait('It starts by itself')
+        self.press(host, READY, ' ')
+
+        moves = self.scramble(host, 'Match 1/2').split()
+        self.scramble(guest, 'Match 1/2')
+        self.cubes['Ann'].turn(' '.join(moves))
+        self.cubes['Bob'].turn(' '.join(moves[:5]))
+        host.wait('5/')
+        self.relay.cut()
+        guest.wait('You are back in', count=2)
+        self.cubes['Bob'].turn(' '.join(moves[5:]))
+        for terminal in (host, guest):
+            terminal.wait('Go Go Go:')
+
+        self.relay.cut()
+        guest.wait('You are back in', count=3)
+        guest.wait('DNF, link lost')
+        self.cubes['Ann'].turn(self.solution(' '.join(moves)), 20)
+        for terminal in (host, guest):
+            terminal.wait('Match 2/2   scrambling')
+
+        moves = self.scramble(host, 'Match 2/2').split()
+        self.cubes['Ann'].turn(' '.join(moves))
+        self.cubes['Bob'].turn(self.scramble(guest, 'Match 2/2'))
+        for terminal in (host, guest):
+            terminal.wait('Go Go Go:', count=1)
+        for name in ('Ann', 'Bob'):
+            self.cubes[name].turn(self.solution(' '.join(moves)), 20)
+        for terminal in (host, guest):
+            terminal.wait('Press any key for a return match.')
+
+        for terminal in (host, guest):
+            self.press(terminal, READY, 'q')
+            self.assert_left(terminal)
+
+    def test_guest_killed(self) -> None:
+        """The seat of a guest is theirs, whatever process they are."""
+        host, guest = self.pair()
+        self.press(guest, READY, ' ')
+        self.press(host, READY, ' ')
+        self.scramble(host, 'Match 1/1')
+        guest.kill()
+        host.wait('Bob     ✕ away')
+
+        guest = self.battle('Bob again', 'join', self.link, '--name', 'Bob')
+        guest.wait('You took your seat in')
+        moves = self.scramble(guest, 'Match 1/1')
+        for name in ('Ann', 'Bob again'):
+            self.cubes[name].turn(moves)
+        for terminal in (host, guest):
+            terminal.wait('Go Go Go:')
+        self.cubes['Bob again'].turn(self.solution(moves), 20)
+        self.cubes['Ann'].turn(self.solution(moves), 80)
+        guest.wait('WIN')
+        host.wait('LOSS')
+
+    def test_host_killed(self) -> None:
+        """The battle goes on without its host, who is still the host."""
+        host, guest = self.pair()
+        host.kill()
+        guest.wait('away')
+
+        (self.home / 'identity.pem').rename(self.home / 'guest.pem')
+        (self.home / 'host.pem').rename(self.home / 'identity.pem')
+        host = self.battle('Ann again', 'join', self.link, '--name', 'Ann')
+        host.wait('Ann you, host')
+        self.press(host, 'k Remove a player', 'q')
+        self.assert_left(host)
+        guest.wait('Bob you, host')
+
+    def test_leave_meanwhile(self) -> None:
+        """A player does not have to wait for a network that is gone."""
+        _, guest = self.pair(relayed=True)
+        self.relay.silence()
+        self.relay.cut()
+        guest.wait('Coming back to')
+        self.press(guest, 'q Leave', 'q')
+        self.assert_left(guest)
+
+
 class TestAccidents(BattleTestCase):
     """What a battle is when something is missing."""
 
@@ -303,6 +407,34 @@ class TestAccidents(BattleTestCase):
         host.leave()
         self.assertTrue(host.clean)
         self.assert_alone()
+
+    def test_cube_lost_in_a_match(self) -> None:
+        """Before the GO a cube is waited for, after it the match is lost."""
+        host = self.battle('Ann', *HOSTING, '--matches', '2', '--bots', '2')
+        host.wait('Bot 2 bot')
+        self.press(host, READY, ' ')
+        moves = self.scramble(host, 'Match 1/2')
+        self.cubes['Ann'].turn(moves)
+        host.wait('look, do not turn')
+        self.cubes['Ann'].lose()
+        host.wait('The cube is gone.')
+        self.press(host, 'any key Look for the cube', ' ')
+        host.wait('Fake v1 connected', count=2)
+        # Another cube, for what is known of it: solved
+        self.cubes['Ann'].turn(self.scramble(host, 'Match 1/2'))
+        host.wait('Go Go Go:')
+
+        self.cubes['Ann'].lose()
+        host.wait('The cube is gone.', count=2)
+        self.press(host, 'any key Look for the cube', ' ')
+        moves = self.scramble(host, 'Match 2/2')
+        self.assertIn('link lost', host.text)
+        self.cubes['Ann'].turn(moves)
+        host.wait('Last step')
+        self.cubes['Ann'].turn(self.solution(moves), 20)
+        host.wait('Press any key for a return match.')
+        self.press(host, READY, 'q')
+        self.assert_left(host)
 
     def test_refusals(self) -> None:
         """Nothing is started for who cannot play."""

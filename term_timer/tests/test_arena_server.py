@@ -21,6 +21,7 @@ from term_timer.arena.bot import Bot
 from term_timer.arena.server import Arena
 from term_timer.arena.server import ArenaOptions
 from term_timer.client.arena import ArenaClient
+from term_timer.client.arena import ArenaEndedError
 from term_timer.client.arena import ArenaGoneError
 from term_timer.client.arena import ArenaUnreachableError
 from term_timer.engine.room import Kind
@@ -29,6 +30,8 @@ from term_timer.protocol.frames import decode
 from term_timer.protocol.frames import encode
 from term_timer.protocol.identity import Identity
 from term_timer.protocol.invitation import Invitation
+from term_timer.tests.relay import Relay
+from term_timer.tests.relay import Way
 
 LOCALHOST: Final = '127.0.0.1'
 
@@ -282,7 +285,7 @@ class TestArenaDoor(ArenaTestCase):
             )
             with (
                 patch.object(client, 'introduce') as said,
-                self.assertRaisesRegex(ArenaUnreachableError, 'certificate'),
+                self.assertRaisesRegex(ArenaEndedError, 'certificate'),
             ):
                 await client.open()
             said.assert_not_called()
@@ -295,7 +298,7 @@ class TestArenaDoor(ArenaTestCase):
             'test', Invitation(LOCALHOST, 1, 'K7QM', '0' * 32),
             Identity.generate(), player='Ann',
         )
-        with self.assertRaisesRegex(ArenaUnreachableError, '127.0.0.1:1'):
+        with self.assertRaisesRegex(ArenaEndedError, '127.0.0.1:1'):
             asyncio.run(client.open())
 
     def test_welcome(self) -> None:
@@ -824,6 +827,130 @@ class TestArenaBattle(ArenaTestCase):
                     await ann.wait_for('cube.link'),
                     {'connected': False, 'reason': 'lost'},
                 )
+
+        self.serve(scenario)
+
+
+class TestArenaNetwork(ArenaTestCase):
+    """A battle over a network that is not a good one."""
+
+    @staticmethod
+    async def start(
+            host: ArenaClient, guest: ArenaClient,
+            **rules: float,
+    ) -> str:
+        """
+        Bring two humans up to their scramble.
+
+        Returns:
+            The state to reach.
+
+        """
+        code = (await host.request(
+            'room.open', rules={**RULES, **rules},
+        ))['room']
+        await guest.request('room.join', room=code)
+        for player in (host, guest):
+            await plug(player)
+            await player.request('room.ready')
+        for player in (host, guest):
+            scramble = await player.wait_for('session.scramble')
+
+        return str(scramble['facelets'])
+
+    def test_results(self) -> None:
+        """Whoever comes back is told the results they missed."""
+        async def scenario(arena: Arena) -> None:
+            identity = Identity.generate()
+            async with self.host(arena) as host:
+                guest = self.client(arena, identity=identity)
+                await guest.open()
+                target = await self.start(host, guest)
+                for player in (host, guest):
+                    await turn(player, SOLVED_FACELETS_3x3x3, target)
+                at = (await host.wait_for('session.countdown'))['at']
+                await asyncio.sleep((at - host.clock()) / (1000 * MS))
+                await turn(host, target, SOLVED_FACELETS_3x3x3)
+                told = [await host.wait_for('match.result')]
+                await guest.close()
+                told.append(await host.wait_for('match.result'))
+                self.assertEqual(
+                    [result['cause'] for result in told], ['solved', 'lost'],
+                )
+
+                async with self.client(arena, identity=identity) as back:
+                    joined = await back.request(
+                        'room.join', room=arena.room and arena.room.code,
+                    )
+                    self.assertEqual(joined['results'], told)
+
+        self.serve(scenario)
+
+    def test_slow_network(self) -> None:
+        """The GO is the same instant, and a hiccup costs nothing."""
+        async def scenario(arena: Arena) -> None:
+            way = Way(0.01, 0.03)
+            with Relay(arena.port, way, way) as relay:
+                async with self.host(arena) as host:
+                    guest = self.client(arena)
+                    guest.invitation = guest.invitation._replace(
+                        port=relay.port,
+                    )
+                    async with guest:
+                        target = await self.start(
+                            host, guest, countdown=1,
+                        )
+                        for player in (host, guest):
+                            await turn(player, SOLVED_FACELETS_3x3x3, target)
+                        dates = [
+                            (await player.wait_for('session.countdown'))['at']
+                            for player in (host, guest)
+                        ]
+                        # One machine, one clock: the dates should be one
+                        self.assertAlmostEqual(
+                            dates[0] / MS, dates[1] / MS, delta=16,
+                        )
+
+                        await asyncio.sleep(
+                            (dates[1] - guest.clock()) / (1000 * MS),
+                        )
+                        relay.silence()
+                        await turn(guest, target, SOLVED_FACELETS_3x3x3)
+                        await asyncio.sleep(0.5)
+                        relay.restore()
+                        result = await host.wait_for(
+                            'match.result',
+                            player=guest.identity.public.player,
+                        )
+                        self.assertEqual(
+                            (result['cause'], result['verdict']),
+                            ('solved', 'verified'),
+                        )
+                        self.assertLess(result['time'], 200 * MS)
+
+        self.serve(scenario)
+
+    def test_silent_arena(self) -> None:
+        """A client sees by itself that nobody is there any more."""
+        async def scenario(arena: Arena) -> None:
+            with (
+                Relay(arena.port) as relay,
+                patch('term_timer.client.arena.PING_DELAY', 0.1),
+                patch('term_timer.client.arena.CLOSE_DELAY', 0.1),
+                patch('term_timer.client.arena.WELCOME_DELAY', 0.3),
+            ):
+                client = self.client(arena)
+                client.invitation = client.invitation._replace(
+                    port=relay.port,
+                )
+                async with client:
+                    relay.silence()
+                    self.assertNotIn(await gone(client), {4403, 4409, 4410})
+
+                # No answer is not the end of an arena
+                with self.assertRaises(ArenaUnreachableError) as caught:
+                    await client.open()
+                self.assertNotIsInstance(caught.exception, ArenaEndedError)
 
         self.serve(scenario)
 

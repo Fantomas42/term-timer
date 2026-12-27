@@ -49,7 +49,8 @@ CAUSES: Final[dict[str, str]] = {
     Cause.STOPPED: 'stopped by hand',
     Cause.NOT_SCRAMBLED: 'not scrambled in time',
     Cause.TOO_LONG: 'out of time',
-    Cause.LOST: 'cube lost',
+    # The one of the cube, or the one of the player to the arena
+    Cause.LOST: 'link lost',
     Cause.LEFT: 'left',
 }
 
@@ -89,17 +90,31 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
     def read(
             self, snapshot: dict[str, dict[str, Any]],
             sessions: Iterable[dict[str, Any]],
+            results: Iterable[dict[str, Any]] = (),
     ) -> None:
         """
-        Learn where the room stands, on coming in.
+        Learn where the room stands, on coming in or on coming back.
+
+        What was known is forgotten, but for the names: a part of it may
+        have changed without being told.
 
         Args:
             snapshot: Last word on each topic of the room.
             sessions: The sessions of its players, the same way.
+            results: What the match shown is worth so far.
 
         """
+        self.match, self.stand = {}, {}
+        for former in (
+                self.results, self.infos, self.states,
+                self.progress, self.steps,
+        ):
+            former.clear()
+
         for topic, data in snapshot.items():
             self.take(topic, '', data)
+        for result in results:
+            self.take(MATCH_RESULT_TOPIC, '', result)
         for session in sessions:
             told = session['snapshot']
             for topic in (

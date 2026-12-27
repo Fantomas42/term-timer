@@ -12,20 +12,25 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 from typing import Final
+from unittest.mock import ANY
 from unittest.mock import AsyncMock
 from unittest.mock import Mock
 from unittest.mock import patch
 
 from term_timer.arguments import get_arguments
+from term_timer.client.arena import ArenaEndedError
+from term_timer.client.arena import ArenaUnreachableError
 from term_timer.client.arena_launcher import ArenaDoor
 from term_timer.client.arena_launcher import ArenaLauncher
 from term_timer.client.battle import BattleClient
 from term_timer.client.board import BattleBoard
+from term_timer.client.connection import GoneError
 from term_timer.client.keyboard import Key
 from term_timer.client.launcher import LaunchError
 from term_timer.client.request import complete_options
 from term_timer.constants import SECOND
 from term_timer.interface.screens.battle import Verdict
+from term_timer.protocol.frames import ProtocolError
 from term_timer.protocol.identity import Identity
 from term_timer.protocol.invitation import Invitation
 
@@ -171,6 +176,29 @@ class TestBoard(BoardTestCase):
         self.board.take('match.start', '', {'number': 3, 'total': 5})
         self.assertEqual((self.board.results, self.board.steps), ({}, {}))
         self.assertEqual(self.board.count, '3/5')
+
+    def test_read_again(self) -> None:
+        """Coming back forgets all but the names, and learns the results."""
+        self.board.take(
+            'session.step', 'bob', {'name': 'Cross', 'time': SECOND},
+        )
+        self.board.take('session.state', 'gone', {'state': 'solving'})
+        self.board.take('match.result', '', result(ME, 12))
+        fewer = room(phase='running')
+        del fewer['players'][2]
+        self.board.read(
+            {
+                'room.state': fewer,
+                'match.start': {'match': 'm2', 'number': 2, 'total': 5},
+                'match.state': {'phase': 'solving', 'until': 9.0},
+            }, [], [result(BOB, 20)],
+        )
+        self.assertEqual((self.board.states, self.board.steps), ({}, {}))
+        self.assertEqual([*self.board.results], [BOB])
+        self.assertEqual(self.board.phase, 'solving')
+        self.assertEqual(self.board.name(BOT), 'Bot 30')
+        bob, = self.board.solvers()
+        self.assertEqual(bob.time, 20 * SECOND)
 
     def test_left(self) -> None:
         """Seconds are counted up, and never under zero."""
@@ -382,8 +410,8 @@ def make_options(*arguments: str) -> Namespace:
     return complete_options(options, options.method)
 
 
-class TestClient(unittest.IsolatedAsyncioTestCase):
-    """What the keys and the events do, without a terminal."""
+class ClientTestCase(unittest.IsolatedAsyncioTestCase):
+    """A guest in a room, without a terminal nor an arena."""
 
     def setUp(self) -> None:
         """Bring a guest to a room, their arena being false."""
@@ -417,6 +445,10 @@ class TestClient(unittest.IsolatedAsyncioTestCase):
             (call.args[0], call.kwargs)
             for call in self.server.request.call_args_list
         ]
+
+
+class TestClient(ClientTestCase):
+    """What the keys and the events do."""
 
     async def test_lobby_keys(self) -> None:
         """A key says ready, and a host removes who they chose."""
@@ -493,8 +525,6 @@ class TestClient(unittest.IsolatedAsyncioTestCase):
                 (4403, 'The host removed you from K7QM.', 0),
                 (4409, 'You joined K7QM from another terminal.', 0),
                 (4410, 'The arena closed.', 0),
-                (1006, 'The arena is gone.', 1),
-                (None, 'The arena is gone.', 1),
         ):
             with (
                     self.subTest(code),
@@ -506,6 +536,7 @@ class TestClient(unittest.IsolatedAsyncioTestCase):
                 await self.client.on_gone()
                 self.assertEqual(say.call_args.args[0], sentence)
                 self.assertEqual(self.client.code, exit_code)
+                self.assertIsNone(self.client.returning)
 
     async def test_last_seconds(self) -> None:
         """The time left is told once it presses."""
@@ -520,6 +551,209 @@ class TestClient(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     self.client.spell_left(solving=True), expected,
                 )
+
+
+class TestReturn(ClientTestCase):
+    """How a player comes back, and when they give up."""
+
+    def setUp(self) -> None:
+        """Be in the middle of a solve."""
+        super().setUp()
+        self.client.state = 'solving'
+        self.client.running = 1000
+        self.client.accepts = {'attempt.stop': []}
+        self.client.invitation = INVITATION
+        self.server.opened.close_code = 1006
+        for target in ('say', 'write_lines'):
+            patcher = patch.object(self.client.screen, target)
+            setattr(self, target, patcher.start())
+            self.addCleanup(patcher.stop)
+        for target, value in (
+                ('RETURN_PERIOD', 0.01), ('RETURN_DELAY', 0.1),
+        ):
+            shorter = patch(f'term_timer.client.battle.{ target }', value)
+            shorter.start()
+            self.addCleanup(shorter.stop)
+
+    say: Mock
+    write_lines: Mock
+
+    @property
+    def said(self) -> list[str]:
+        """The sentences shown."""
+        return [call.args[0] for call in self.say.call_args_list]
+
+    def answer(self, *errors: Exception | None) -> AsyncMock:
+        """
+        Prepare what each try to connect meets.
+
+        Returns:
+            What stands for the connection.
+
+        """
+        opening = AsyncMock(side_effect=errors)
+        patcher = patch.object(self.client, 'open_connection', opening)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        return opening
+
+    async def lose(self) -> None:
+        """Lose the connection, and do what comes until it is settled."""
+        await self.client.on_gone()
+        self.assertEqual(await self.press(' '), [])
+        self.assertEqual(await self.press('x'), [])
+        while not self.client.reason and self.client.away is not None:
+            async with asyncio.timeout(2):
+                step = await self.client.inbox.get()
+            await step()
+
+    def join(self, sid: str = 'ann', **answer: Any) -> None:  # ruff: ignore[any-type]
+        """Prepare what the arena says to who comes back."""
+        self.server.request.return_value = {
+            'sid': sid, 'snapshot': {'room.state': room()}, 'results': [],
+            'sessions': [], **answer,
+        }
+
+    async def test_back(self) -> None:
+        """It is tried until it works, nothing of the solve being left."""
+        self.join()
+        opening = self.answer(ArenaUnreachableError('no'), None)
+        with patch.object(self.client, 'arrive', AsyncMock()) as arrive:
+            await self.lose()
+        self.assertEqual(opening.await_count, 2)
+        self.server.request.assert_awaited_with(
+            'room.join', room='K7QM',
+            options={'method': 'cf4op', 'orientation': ANY},
+        )
+        arrive.assert_awaited_once()
+        self.assertEqual(
+            self.said, ['The connection is lost.', 'You are back in K7QM.'],
+        )
+        self.assertFalse(self.client.solving)
+        self.assertEqual((self.client.state, self.client.reason), ('init', ''))
+
+    async def test_new_seat(self) -> None:
+        """Coming back too late to a room that waits is told."""
+        self.join('other')
+        self.answer(None)
+        with patch.object(self.client, 'arrive', AsyncMock()):
+            await self.lose()
+        self.assertIn('new player', self.said[-1])
+        self.assertEqual(self.client.sid, 'other')
+
+    async def test_ends(self) -> None:
+        """What never comes back ends the command."""
+        for error, sentence in (
+                (ArenaEndedError('refused'), 'The arena is gone.'),
+                (
+                    ArenaUnreachableError('no'),
+                    'The arena does not answer any more.',
+                ),
+        ):
+            with self.subTest(sentence):
+                self.client.reason = ''
+                self.answer(*[error] * 50)
+                await self.lose()
+                self.assertEqual(self.said[-1], sentence)
+                self.assertEqual(self.client.code, 1)
+
+    async def test_seat_given_up(self) -> None:
+        """A battle gone on without a player does not take them back."""
+        for state, sentence in (
+                ('running', 'Your seat was given up'),
+                ('closed', 'The arena is gone.'),
+        ):
+            with self.subTest(state):
+                self.client.reason = ''
+                self.answer(None)
+                self.server.request.side_effect = ProtocolError(
+                    'wrong_state', 'No', state,
+                )
+                await self.lose()
+                self.assertIn(sentence, self.said[-1])
+                self.assertEqual(self.client.code, 1)
+
+    async def test_gone_again(self) -> None:
+        """A connection lost while coming back is looked for again."""
+        self.join()
+        self.server.request.side_effect = [
+            GoneError('again'), self.server.request.return_value,
+        ]
+        opening = self.answer(None, None)
+        with patch.object(self.client, 'arrive', AsyncMock()):
+            await self.lose()
+        self.assertEqual(opening.await_count, 2)
+        self.assertEqual(self.said[-1], 'You are back in K7QM.')
+
+    async def test_gone_while_arriving(self) -> None:
+        """A connection lost with the cube on its way is one more loss."""
+        self.join()
+        opening = self.answer(None, None)
+        self.client.cube.followed = Mock()
+        with (
+                patch.object(self.client, 'attach', AsyncMock(
+                    side_effect=[GoneError('again'), None],
+                )),
+                patch.object(self.client, 'hear') as hear,
+        ):
+            await self.lose()
+            self.assertIsNotNone(self.client.pulse)
+        self.assertEqual(opening.await_count, 2)
+        hear.assert_called_once()
+        await self.client.take_leave()
+
+    async def test_host(self) -> None:
+        """A host goes through its own machine, and opens no other room."""
+        self.client.hosting = Mock()
+        self.join()
+        opening = self.answer(None)
+        with patch.object(self.client, 'arrive', AsyncMock()):
+            await self.lose()
+        target = opening.await_args_list[0].args[0]
+        self.assertEqual(target.address, '127.0.0.1')
+        self.server.request.assert_awaited_once_with(
+            'room.join', room='K7QM', options=ANY,
+        )
+
+    async def test_ranking_missed(self) -> None:
+        """The last ranking is shown once, whoever told it."""
+        standing = {
+            'player': ME, 'rank': 1, 'wins': 1, 'average': None,
+            'best': 20 * SECOND, 'times': [20 * SECOND],
+        }
+        end = {
+            'match': 'm1', 'ranking': [ME, BOB], 'standings': [standing],
+        }
+        entered = {
+            'room.state': room(phase='running'),
+            'match.start': {'match': 'm1', 'number': 1, 'total': 5},
+            'match.state': {'phase': 'over', 'until': 9.0, 'waiting': []},
+            'match.end': end,
+        }
+        results = [result(ME, 20), result(BOB, 21)]
+        for _ in range(2):
+            self.client.snapshot = entered
+            self.client.board.read(entered, [], results)
+            await self.client.recover()
+        self.write_lines.assert_called_once()
+
+        # A battle ended meanwhile says it all
+        self.client.snapshot = {
+            'room.state': room(),
+            'match.start': entered['match.start'], 'match.end': end,
+            'room.result': {'standings': [standing], 'reason': 'completed'},
+        }
+        self.client.board.read(self.client.snapshot, [], results)
+        await self.client.recover()
+        self.assertEqual(self.write_lines.call_count, 2)
+        self.assertTrue(self.client.board.is_waiting)
+
+        # Of a battle one was not in, nothing
+        self.client.summed = {}
+        self.client.board.player = BOT
+        await self.client.recover()
+        self.assertEqual(self.write_lines.call_count, 2)
 
 
 class TestUnbounded(unittest.IsolatedAsyncioTestCase):

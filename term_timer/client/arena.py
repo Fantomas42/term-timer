@@ -28,11 +28,22 @@ from term_timer.protocol.invitation import certificate_print
 # On a local network, a radio asleep included
 WELCOME_DELAY = 10.0
 
+# Seconds between two looks at a connection, and left to the arena to
+# answer: as patient as the arena is, for both ends to give up together
+PING_DELAY = 10.0
+
+# Seconds left to an arena to answer a goodbye
+CLOSE_DELAY = 2.0
+
 ARENA_TOPICS = ('room.', 'match.', 'session.')
 
 
 class ArenaUnreachableError(UnreachableError):
     """No arena answers there, or not the one of the invitation."""
+
+
+class ArenaEndedError(ArenaUnreachableError):
+    """The arena is over: nobody listens there, or another program does."""
 
 
 class ArenaGoneError(GoneError):
@@ -140,8 +151,10 @@ class ArenaClient(ServerClient):
             The welcome.
 
         Raises:
-            ArenaUnreachableError: Nobody answers, or someone else than
-                the arena of the invitation, or it refuses the player.
+            ArenaUnreachableError: Nobody answers, or it refuses the
+                player.
+            ArenaEndedError: Its machine answers, and it is not there any
+                more. It never comes back: its certificate went with it.
 
         """
         try:
@@ -153,6 +166,9 @@ class ArenaClient(ServerClient):
                     max_size=MAX_FRAME,
                     # It is on the local network
                     proxy=None,
+                    ping_interval=PING_DELAY,
+                    ping_timeout=PING_DELAY,
+                    close_timeout=CLOSE_DELAY,
                 )
                 fingerprint = self.recognise(self.connection.transport)
                 await self.introduce(fingerprint)
@@ -166,6 +182,8 @@ class ArenaClient(ServerClient):
                 f'No arena at { self.invitation.address }:'
                 f'{ self.invitation.port }: { error or "no answer" }'
             )
+            if isinstance(error, (ArenaEndedError, ConnectionRefusedError)):
+                raise ArenaEndedError(msg) from error
             raise ArenaUnreachableError(msg) from error
 
         self.reader = spawn(self.read(), f'read-{ self.cid }')
@@ -183,7 +201,7 @@ class ArenaClient(ServerClient):
             Whole fingerprint of its certificate.
 
         Raises:
-            ArenaUnreachableError: It is another one.
+            ArenaEndedError: It is another one.
 
         """
         shown = transport.get_extra_info('ssl_object').getpeercert(
@@ -191,7 +209,7 @@ class ArenaClient(ServerClient):
         )
         if not self.invitation.recognises(shown):
             msg = 'another certificate than the one of the invitation'
-            raise ArenaUnreachableError(msg)
+            raise ArenaEndedError(msg)
 
         return certificate_print(shown)
 

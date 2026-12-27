@@ -12,15 +12,22 @@ then the ranking, then what was measured:
 
     python -m benchmarks.battle_session
     python -m benchmarks.battle_session --times 8 10 12 --matches 5
+    python -m benchmarks.battle_session --delay 5 --jitter 30 --lopsided 20
+
+With a delay, a jitter or a lopsided network, every bot but the first one
+is behind a relay, and the spread is what such a network costs: at most
+half of what the two ways differ by, whatever they take together.
 
 It lasts about half a minute as it is, and exits with 1 when a match is
-missing a bot or a time, or when the GO of two players are over 5 ms apart.
+missing a bot or a time, or when the GO of two players are over 5 ms apart,
+more on a network that is asked to be a bad one.
 """
 # ruff: file-ignore[print]
 import argparse
 import asyncio
 import json
 import sys
+from contextlib import ExitStack
 from contextlib import suppress
 from typing import Any
 
@@ -29,6 +36,8 @@ from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import SECOND
 from term_timer.protocol.identity import Identity
 from term_timer.protocol.invitation import Invitation
+from term_timer.tests.relay import Relay
+from term_timer.tests.relay import Way
 
 LOCALHOST = '127.0.0.1'
 
@@ -57,6 +66,7 @@ class Battle:
         """Prepare the battle."""
         self.options = options
         self.processes: list[asyncio.subprocess.Process] = []
+        self.relays = ExitStack()
         self.names: dict[str, str] = {}
         self.targets = {f'Bot { time:g}': time for time in options.times}
         self.spreads: list[float] = []
@@ -99,12 +109,44 @@ class Battle:
             await asyncio.gather(
                 *(process.wait() for process in self.processes),
             )
+            self.relays.close()
 
         spread = max(self.spreads, default=0.0)
         print(f'\nGO, spread between the players: { spread:.2f} ms at most')
         print(f'Time, over the one asked for: { max(self.gaps):.2f} ms at most')
 
-        return int(bool(self.missing) or spread > LARGEST_SPREAD)
+        largest = LARGEST_SPREAD + (
+            self.options.jitter + self.options.lopsided
+        ) / 2
+
+        return int(bool(self.missing) or spread > largest)
+
+    def reach(self, invitation: str) -> str:
+        """
+        Put a bad network in front of the arena, if one is asked for.
+
+        Args:
+            invitation: The link of the arena.
+
+        Returns:
+            The link to give to a bot.
+
+        """
+        delay, jitter, lopsided = (
+            milliseconds / 1000 for milliseconds in (
+                self.options.delay, self.options.jitter,
+                self.options.lopsided,
+            )
+        )
+        if not delay + jitter + lopsided:
+            return invitation
+
+        link = Invitation.read(invitation)
+        relay = self.relays.enter_context(Relay(
+            link.port, Way(delay + lopsided, jitter), Way(delay, jitter),
+        ))
+
+        return link._replace(port=relay.port).link
 
     async def play(self) -> None:
         """Open the arena, bring the bots in, and watch them."""
@@ -128,9 +170,10 @@ class Battle:
                 'pause': 1,
             })
             print(opened['invitation'], end='\n\n')
-            for time in self.options.times:
+            for rank, time in enumerate(self.options.times):
+                link = opened['invitation']
                 await self.launch(
-                    'term_timer.arena.bot', opened['invitation'],
+                    'term_timer.arena.bot', self.reach(link) if rank else link,
                     '--time', str(time), '--spread', '0',
                 )
 
@@ -201,6 +244,12 @@ def main() -> int:
     )
     parser.add_argument('--matches', type=int, default=3)
     parser.add_argument('--countdown', type=float, default=3)
+    for name, sentence in (
+            ('--delay', 'milliseconds each way takes'),
+            ('--jitter', 'milliseconds it may take on top of them'),
+            ('--lopsided', 'milliseconds the way up takes on top of it all'),
+    ):
+        parser.add_argument(name, type=float, default=0, help=sentence)
     parser.add_argument(
         '--verbose', action='store_true', help='show the logs',
     )

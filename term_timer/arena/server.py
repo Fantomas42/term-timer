@@ -848,7 +848,8 @@ class Arena(SessionServer):  # ruff: ignore[too-many-public-methods]
             guest: The client.
 
         Returns:
-            The room, and the sessions of its players.
+            The room, the results of its match, and the sessions of its
+            players.
 
         Raises:
             ProtocolError: The room closed meanwhile.
@@ -864,6 +865,7 @@ class Arena(SessionServer):  # ruff: ignore[too-many-public-methods]
             'room': self.room.code,
             'sid': session and session.sid,
             'snapshot': dict(self.room.snapshot),
+            'results': self.room.results,
             'sessions': [
                 session.summary for session in self.sessions.values()
             ],

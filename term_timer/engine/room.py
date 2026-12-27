@@ -1519,15 +1519,51 @@ class Room:  # ruff: ignore[too-many-public-methods]
         """
         match.outcomes[seat.player] = outcome
 
-        self.tell(MATCH_RESULT_TOPIC, {
+        self.tell(
+            MATCH_RESULT_TOPIC, self.spell_result(match, seat.player, outcome),
+        )
+
+    @staticmethod
+    def spell_result(
+            match: Match, player: str, outcome: Outcome,
+    ) -> dict[str, Any]:
+        """
+        Spell what a match is worth for a player.
+
+        Args:
+            match: The match.
+            player: The player.
+            outcome: What it is worth.
+
+        Returns:
+            The data of the event telling it.
+
+        """
+        return {
             'match': match.name,
-            'player': seat.player,
+            'player': player,
             'time': outcome.time,
             'flag': outcome.flag,
             'cause': outcome.cause,
             'verdict': outcome.verdict,
             'reasons': [*outcome.reasons],
-        })
+        }
+
+    @property
+    def results(self) -> list[dict[str, Any]]:
+        """
+        The results of the match under way, or of the last one.
+
+        They are told one after the other, and no snapshot has them: this
+        is for whoever comes in the middle.
+        """
+        if self.match is None:
+            return []
+
+        return [
+            self.spell_result(self.match, player, outcome)
+            for player, outcome in self.match.outcomes.items()
+        ]
 
     def tell_room(self) -> None:
         """Tell who is there, when it changed."""

@@ -734,7 +734,7 @@ written, a running one is lost.
 | Command | Who | `args` | `ok` |
 |---|---|---|---|
 | `room.open` | * | `name`, `rules`, `role` (`player` by default, `spectator`), `options` | `invitation`, and what `room.join` answers. The client becomes the host |
-| `room.join` | * | `room`, `role`, `options` | `room`, `sid` of the session of the player, `null` for a spectator, `snapshot` of the room, `sessions` of the players, as in a `welcome` |
+| `room.join` | * | `room`, `role`, `options` | `room`, `sid` of the session of the player, `null` for a spectator, `snapshot` of the room, `results` of the match, `sessions` of the players, as in a `welcome` |
 | `room.ready` | player | `ready` | |
 | `room.leave` | * | | |
 | `room.judge` | H | `match`, `player`, `ruling` (`accept`, `refuse`). Not written yet | |
@@ -758,6 +758,9 @@ the room is open:
   own, and the missing ones are `UF` and `cf4op`. A player taking their
   seat back keeps those they came with, and a spectator has none.
 - A rule is 3600 at most, and one an arena does not know is ignored.
+- `results` has the `match.result` told so far of the match shown in the
+  `snapshot`, in their order: they come one by one, and no snapshot has
+  them. It is empty before a first match.
 - `room.join` from a client already in the room answers the same, and
   changes nothing: its cube stays. A spectator may ask to play that way.
 - `room.open` takes the token the arena gave to who started it,
@@ -1171,7 +1174,12 @@ the battle.**
 - The same key joining again takes the seat back, at any time, with the
   whole state of the room. When the arena still believes in the former
   connection, that one is closed, `4409`.
-- A cable pulled out is seen after 20 seconds at most.
+- A cable pulled out is seen after 22 seconds at most, by the arena and
+  by a client looking at its connection the same way.
+- A client whose connection closes with neither `4403`, `4409` nor `4410`
+  comes back by itself, as long as its seat may be kept. It stops at once
+  when the machine of the arena refuses the connection, or shows another
+  certificate: an arena that ended never comes back.
 - Past the delay, or on a `room.leave`, the seat is given up: the matches
   left are `DNF`, `left`, for that player. With a single player left the
   battle ends, `abandoned`, its averages being those of the matches
