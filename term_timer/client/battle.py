@@ -76,6 +76,9 @@ from term_timer.interface.screens.notice import notice
 from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.logger import spawn
 from term_timer.protocol.frames import GYRO_TOPIC
+from term_timer.protocol.frames import HISTORY_TOPIC
+from term_timer.protocol.frames import MOVE_TOPIC
+from term_timer.protocol.frames import ROTATION_TOPIC
 from term_timer.protocol.frames import CloseCode
 from term_timer.protocol.frames import ProtocolError
 from term_timer.protocol.identity import Identity
@@ -112,6 +115,9 @@ CHOICES: Final = '123456789'
 
 # Seconds between two looks at the time left, for it to be told on time
 PULSE: Final = 0.25
+
+# What the solve of a player is made of
+TURNS: Final = frozenset({MOVE_TOPIC, HISTORY_TOPIC, ROTATION_TOPIC})
 
 # What tells a cube, and its owner, from any other: never given to others
 SECRETS: Final = frozenset({'mac_address', 'serial'})
@@ -393,6 +399,11 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         self.keeping: asyncio.Task[None] | None = None
         # The last match whose solve was kept, or had none
         self.kept = ''
+        # Date of the last GO announced, and what the cube did since
+        self.start = 0
+        self.trace: list[dict[str, Any]] = []
+        # Whether the player came in from somewhere else
+        self.replaced = False
 
         self.handlers = {
             'session.scramble': self.on_scramble,
@@ -606,6 +617,12 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
                 'room.join', room=self.title, **self.entry,
             )
 
+        # The arena only tells again the results of the last match. With the
+        # same seat it is the same battle: none begins without its player
+        doubts = (
+            {**self.board.doubts} if self.sid and entered['sid'] == self.sid
+            else {}
+        )
         # Who only watches has none
         self.sid = entered['sid'] or ''
         self.snapshot = entered['snapshot']
@@ -613,6 +630,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             self.snapshot, entered['sessions'], entered.get('results', ()),
             entered.get('steps', ()),
         )
+        self.board.doubts = doubts | self.board.doubts
         self.state = self.board.states.get(self.sid, 'init')
         self.accepts = {}
         self.screen.inspection_length = self.board.room['rules']['countdown']
@@ -721,6 +739,25 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             self.keeper.add({'date': int(time.time()), **solve})
             self.keeping = spawn(self.write_down(), 'battle-keeping')
 
+    def keep_own(self) -> None:
+        """
+        Keep a solve whose match is not over, the arena being gone before.
+
+        It only tells the moves at the end of the match, which another one
+        may follow before the return: they are the ones the cube told here.
+        """
+        result = self.board.results.get(self.board.player)
+        if result is None:
+            return
+
+        self.keep({'match': result['match'], 'solves': [{
+            'player': self.board.player,
+            'moves': [
+                turn for turn in self.trace
+                if self.start <= turn['clock'] <= self.start + result['time']
+            ],
+        }]})
+
     async def write_down(self) -> None:
         """Have the solves written, and say what prevents it."""
         problem = await self.keeper.flush()
@@ -779,7 +816,9 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         try:
             await super().leave()
         finally:
-            if self.hosting is not None and not self.board.humans:
+            if self.hosting is not None and not (
+                    self.board.humans or self.replaced
+            ):
                 await self.hosting.launcher.stop()
             await self.keep_last()
 
@@ -800,10 +839,12 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         if self.leaving:
             self.reason = 'gone'
             return
+        self.replaced = code == CloseCode.REPLACED
         if code in FAREWELLS:
             await self.part(*FAREWELLS[code])
             return
 
+        self.keep_own()
         # What was on the screen is over: the GO announced, the time
         self.state = ''
         self.accepts = {}
@@ -923,6 +964,8 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             data: What there is to say of it.
 
         """
+        if topic in TURNS:
+            self.trace.append({'move': data['move'], 'clock': data['clock']})
         # Told to nobody by an arena, and there are dozens a second
         if topic != GYRO_TOPIC:
             await self.daemon.send(topic, **{
@@ -1155,6 +1198,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             return
 
         self.held = None
+        self.start, self.trace = at, []
         await self.screen.wipe()
         left = max(at - time.perf_counter_ns(), 0) / SECOND
         self.screen.start_inspection(left)

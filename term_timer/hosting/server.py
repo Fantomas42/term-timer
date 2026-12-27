@@ -381,7 +381,8 @@ class SessionServer:  # ruff: ignore[too-many-public-methods]
         try:
             async for text in connection:
                 if client.gone:
-                    break
+                    # Leaving now would close it without saying why
+                    continue
                 await self.handle(client, text)
         except ConnectionClosed:
             pass

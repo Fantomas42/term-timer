@@ -1176,6 +1176,74 @@ class TestReturn(ClientTestCase):
         self.assertFalse(self.client.solving)
         self.assertEqual((self.client.state, self.client.reason), ('init', ''))
 
+    async def test_solved_before(self) -> None:
+        """A solve done is kept, another match beginning meanwhile."""
+        at = time.perf_counter_ns()
+        self.client.board.take(
+            'match.start', '', {'match': 'm1', 'number': 1, 'total': 5},
+        )
+        self.client.board.take('session.scramble', 'ann', {'scramble': "R'"})
+        await self.client.on_countdown({'seconds': 0, 'at': at})
+        for move, clock in (('U', -9), ('R', 9), ('L', 2 * SECOND)):
+            await self.client.confide(
+                'cube.move', move=move, clock=at + clock, serial=None,
+            )
+        self.client.board.take('match.result', '', result(ME, 1, match='m1'))
+        with (
+                patch.object(self.client, 'look_for_arena'),
+                patch.object(self.client, 'write_down', AsyncMock()),
+        ):
+            await self.client.on_gone()
+            # Told again by the arena, it is not kept twice
+            self.client.keep({'match': 'm1', 'solves': []})
+        solve, = self.client.keeper.solves
+        self.assertEqual(
+            (solve['time'], solve['scramble'], solve['moves']),
+            (SECOND, "R'", 'R@0'),
+        )
+
+    async def test_unsolved(self) -> None:
+        """Nothing is made up of a solve the cut stopped."""
+        await self.client.on_countdown(
+            {'seconds': 0, 'at': time.perf_counter_ns()},
+        )
+        with patch.object(self.client, 'look_for_arena'):
+            await self.client.on_gone()
+        self.assertEqual(self.client.keeper.solves, [])
+
+    async def test_doubts(self) -> None:
+        """The times of former matches are still to be judged."""
+        doubt = result(BOB, 20, match='m1', verdict='suspect')
+        for sid, left in (('ann', 1), ('other', 0)):
+            with self.subTest(sid):
+                self.client.sid = 'ann'
+                self.client.board.take('match.start', '', {
+                    'match': 'm1', 'number': 1, 'total': 5,
+                })
+                self.client.board.take('match.result', '', doubt)
+                self.assertEqual(len(self.client.board.pending), 1)
+                self.join(sid)
+                await self.client.come_in()
+                self.assertEqual(len(self.client.board.pending), left)
+
+    async def test_replaced_host(self) -> None:
+        """Who came from somewhere else still needs the arena."""
+        alone = {**room(), 'players': [line(ME, 'Ann')]}
+        self.client.board.take('room.state', '', alone)
+        for code, stops in ((4409, 0), (4403, 1)):
+            with self.subTest(code):
+                self.client.reason = ''
+                self.client.hosting = Mock(launcher=Mock(stop=AsyncMock()))
+                self.server.opened.close_code = code
+                await self.client.on_gone()
+                with patch(
+                    'term_timer.client.solve.SolveClient.leave', AsyncMock(),
+                ):
+                    await self.client.leave()
+                self.assertEqual(
+                    self.client.hosting.launcher.stop.await_count, stops,
+                )
+
     async def test_new_seat(self) -> None:
         """Coming back too late to a room that waits is told."""
         self.join('other')

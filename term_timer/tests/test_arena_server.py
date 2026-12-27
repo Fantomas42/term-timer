@@ -25,6 +25,7 @@ from term_timer.client.arena import ArenaEndedError
 from term_timer.client.arena import ArenaGoneError
 from term_timer.client.arena import ArenaUnreachableError
 from term_timer.engine.room import Kind
+from term_timer.protocol.frames import CloseCode
 from term_timer.protocol.frames import ProtocolError
 from term_timer.protocol.frames import decode
 from term_timer.protocol.frames import encode
@@ -549,6 +550,32 @@ class TestArenaRoom(ArenaTestCase):
                 await host.request('room.remove', player=player)
                 self.assertEqual(await gone(ann), 4403)
                 self.assertEqual(len(arena.sessions), 1)
+
+        self.serve(scenario)
+
+    def test_remove_as_they_turn(self) -> None:
+        """A move heard with the removal does not hide the reason."""
+        async def scenario(arena: Arena) -> None:
+            async with self.host(arena) as host, self.client(arena) as ann:
+                code = (await host.request('room.open'))['room']
+                await ann.request('room.join', room=code)
+                await plug(ann)
+                player = ann.identity.public.player
+                *_, there = arena.clients.values()
+                close = there.close
+
+                async def close_later(reason: CloseCode) -> None:
+                    # The move is heard before the connection closes
+                    await ann.send(
+                        'cube.move', move='U', clock=ann.clock(),
+                        serial=None,
+                    )
+                    await asyncio.sleep(0.1)
+                    await close(reason)
+
+                with patch.object(there, 'close', close_later):
+                    await host.request('room.remove', player=player)
+                    self.assertEqual(await gone(ann), CloseCode.REMOVED)
 
         self.serve(scenario)
 
