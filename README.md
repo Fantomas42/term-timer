@@ -368,20 +368,44 @@ term-timer routine docs/routines/daily.json
 Battle against two bots, solving around 30 and 40 seconds :
 
 ```console
-term-timer battle host -b --bots 30 40
+term-timer battle host -b auto --bots 30 40
 ```
 
-Join the room of a friend, with the link they share :
+Battle on the local network, each on their computer with their Bluetooth cube :
 
-```console
-term-timer battle join 'tt-arena://192.168.1.20:5344/K7QM?fp=…' -b
-```
+1. Have the same version of term-timer on every computer.
+2. One of you hosts, and shares the link shown on the screen :
 
-Or only watch it :
+   ```console
+   term-timer battle host -b auto
+   ```
+
+3. The others join with that link, between quotes, or with the address of the
+   host and the code of the room :
+
+   ```console
+   term-timer battle join 'tt-arena://192.168.1.20:5344/K7QM?fp=…' -b auto
+   term-timer battle join 192.168.1.20 K7QM -b auto
+   ```
+
+4. Press any key when you are ready: it starts once everyone is.
+
+Anyone may watch, without a cube :
 
 ```console
 term-timer battle watch 'tt-arena://192.168.1.20:5344/K7QM?fp=…'
 ```
+
+If the others cannot reach the room, the firewall of the host is the first
+suspect. Only the host has to let TCP port 5344 in, from the local network. With
+`ufw`, and the addresses of your own network :
+
+```console
+sudo ufw allow from 192.168.1.0/24 to any port 5344 proto tcp
+```
+
+With a VPN running, the link may hold the wrong address: give the one of the
+local network with `--address`.
 
 Show statistics on recorded solves :
 
