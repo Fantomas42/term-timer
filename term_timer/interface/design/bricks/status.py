@@ -14,7 +14,9 @@ from term_timer.interface.design.bricks.text import as_text
 from term_timer.interface.design.bricks.text import cut
 from term_timer.interface.design.theme import TerminalTheme
 
-SessionKind = Literal['solve', 'daily', 'ghost', 'train', 'drill']
+SessionKind = Literal[
+    'solve', 'daily', 'ghost', 'train', 'drill', 'battle',
+]
 
 # Tag of each kind of session, by its name in the theme
 KIND_LABELS: Final[dict[SessionKind, str]] = {
@@ -23,6 +25,7 @@ KIND_LABELS: Final[dict[SessionKind, str]] = {
     'ghost': 'ghost',
     'train': 'trainer',
     'drill': 'driller',
+    'battle': 'battle',
 }
 
 # Battery of the cube, in percents, from which it is an alert
@@ -67,6 +70,16 @@ class Status:
     battery: int | None = None
     gyroscope: bool = False
     daemon: Literal['', 'outdated', 'gone'] = ''
+
+    @property
+    def server(self) -> str:
+        """What the session is hosted by."""
+        return 'arena' if self.kind == 'battle' else 'daemon'
+
+    @property
+    def by_hand(self) -> str:
+        """What there is instead of a cube, which a battle cannot do without."""
+        return 'no cube' if self.kind == 'battle' else '⌨ keyboard'
 
 
 class Item(NamedTuple):
@@ -161,13 +174,14 @@ def device_items(theme: TerminalTheme, state: Status) -> Iterator[Item]:
     if state.daemon == 'outdated':
         yield Item(
             'daemon outdated',
-            tag(theme, '▲ daemon outdated', 'caution'),
-            tag(theme, '▲ daemon', 'caution'),
+            tag(theme, f'▲ { state.server } outdated', 'caution'),
+            tag(theme, f'▲ { state.server }', 'caution'),
         )
     elif state.daemon == 'gone':
         yield Item(
             'daemon gone',
-            tag(theme, '✕ daemon gone', 'bad'), tag(theme, '✕ daemon', 'bad'),
+            tag(theme, f'✕ { state.server } gone', 'bad'),
+            tag(theme, f'✕ { state.server }', 'bad'),
         )
 
     # Nothing else is known of a cube that is lost
@@ -178,7 +192,7 @@ def device_items(theme: TerminalTheme, state: Status) -> Iterator[Item]:
         )
         return
     if not state.cube:
-        yield Item('cube', told(theme, '⌨ keyboard'))
+        yield Item('cube', told(theme, state.by_hand))
         return
 
     light = told(theme, '● ', 'good')

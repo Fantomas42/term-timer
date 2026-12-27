@@ -9,6 +9,7 @@ from term_timer.config import CUBE_ORIENTATION
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.design.theme import current_theme
+from term_timer.interface.screens.scramble import SOLVE_IT
 from term_timer.interface.screens.scramble import Applying
 from term_timer.interface.screens.scramble import Picture
 from term_timer.interface.screens.scramble import draw_applied
@@ -35,6 +36,8 @@ class Scrambler:
 
     # What an attempt is called
     noun = 'Solve'
+    # What is said of a cube once scrambled, and what to do then
+    sequel = SOLVE_IT
 
     if TYPE_CHECKING:
         # Attributes from Orienter mixin
@@ -126,6 +129,7 @@ class Scrambler:
             followed=self.bluetooth_interface is not None,
             target=self.target,
             case=case,
+            sequel=self.sequel,
         )
 
         if SCREEN.region is None:
@@ -142,13 +146,32 @@ class Scrambler:
             view._replace(applied=' '.join(view.moves)),
             None, current_theme(), width,
         )
-        if picture and len(lines) > SCREEN.region.room:
+        under = self.draw_under(current_theme(), width)
+        if picture and len(lines) + len(under) > SCREEN.region.room:
             # Seen above, as much of it as there is room for
             SCREEN.show(draw_picture(picture, current_theme(), width))
             view = view._replace(picture=None)
 
         self.applying = view
         SCREEN.live(self.draw_scramble)
+
+    def draw_under(  # ruff: ignore[unused-self]
+            self,
+            theme: TerminalTheme,  # ruff: ignore[unused-method-parameter]
+            width: int,  # ruff: ignore[unused-method-parameter]
+    ) -> list[Text]:
+        """
+        Draw what lives under a scramble for as long as it is applied.
+
+        Args:
+            theme: The theme to take the colours from.
+            width: Columns available.
+
+        Returns:
+            The lines, none here.
+
+        """
+        return []
 
     def draw_scramble(self, theme: TerminalTheme, width: int) -> list[Text]:
         """
@@ -165,9 +188,14 @@ class Scrambler:
         if self.applying is None:
             return []
 
-        room = SCREEN.region.room if SCREEN.region else None
+        # Neither joins the history with it
+        under = (
+            self.draw_under(theme, width) if self.applying.outcome is None
+            else []
+        )
+        room = SCREEN.region.room - len(under) if SCREEN.region else None
 
-        return draw_applying(self.applying, room, theme, width)
+        return [*draw_applying(self.applying, room, theme, width), *under]
 
     def print_scramble_frame(self, out: str, *, is_complete: bool) -> None:
         """

@@ -1,0 +1,16 @@
+=== 60 columns
+── ● Inspection   waiting for Bob, 42s left
+GO in       06.20  on hold
+━━━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────────────
+=== 100 columns
+╭─ ● Inspection   waiting for Bob, 42s left
+│ GO in       06.20  on hold
+│ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────
+=== 140 columns
+╭─ ● Inspection   waiting for Bob, 42s left
+│ GO in       06.20  on hold
+│ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────
+=== styles, 100 columns
+  1 caution[╭─ ●] bold text[Inspection] dim[waiting for Bob, 42s left]
+  2 caution[│] inspection[GO in] bold caution[06.20] dim[on hold]
+  3 caution[│ ━] faint[─]

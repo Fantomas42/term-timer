@@ -1,4 +1,6 @@
 """Command-line argument definitions and parsing for the timer application."""
+import getpass
+import math
 import os
 import sys
 from argparse import SUPPRESS
@@ -34,6 +36,7 @@ COMMAND_ALIASES: Final[dict[str, list[str]]] = {
     'ghost': ['gh', 'p'],
     'daily': ['da', 'y'],
     'solve': ['sw', 't'],
+    'battle': ['bt', 'v'],
     'browse': ['br', 'b'],
     'list': ['ls', 'l'],
     'stats': ['st', 's'],
@@ -62,6 +65,9 @@ for name, aliases in COMMAND_ALIASES.items():
         COMMAND_RESOLUTIONS[alias] = name
 
 ORIENTATIONS_SORTED: Final[list[str]] = sorted(ORIENTATIONS)
+
+# As many as an arena takes
+PLAYER_NAME_LENGTH: Final = 24
 
 METHOD_CHOICES: Final[tuple[str, ...]] = tuple(METHOD_ANALYSERS)
 
@@ -1748,6 +1754,181 @@ def reset_arguments(subparsers: '_SubParsers') -> ArgumentParser:
     return parser
 
 
+def bot_time(value: str) -> float:
+    """
+    Read what a bot takes to solve.
+
+    Args:
+        value: Raw value given on the command line.
+
+    Returns:
+        The seconds.
+
+    Raises:
+        ArgumentTypeError: Nobody solves in that time.
+
+    """
+    try:
+        seconds = float(value)
+    except ValueError:
+        seconds = 0
+    if not 0 < seconds < math.inf:
+        msg = f'{ value !r} is no time to solve in'
+        raise ArgumentTypeError(msg)
+
+    return seconds
+
+
+def player_name() -> str:
+    """
+    Name the player as their session is.
+
+    Returns:
+        The name, one an arena takes.
+
+    """
+    try:
+        name = getpass.getuser()
+    except (ImportError, KeyError, OSError):
+        name = ''
+
+    return name[:PLAYER_NAME_LENGTH] or 'Player'
+
+
+def set_battle_arguments(parser: ArgumentParser) -> None:
+    """Add what a host and a guest both choose."""
+    parser.add_argument_group('Player').add_argument(
+        '--name',
+        type=read_player_name,
+        default=player_name(),
+        metavar='NAME',
+        help=(
+            'Set what the others call you.\n'
+            'Default: the name of your session.'
+        ),
+    )
+    set_cube_arguments(parser)
+    set_bluetooth_arguments(parser)
+    add_method_argument(parser.add_argument_group('Analysis'))
+    set_timer_arguments(parser, countdown_argument=False)
+
+
+def read_player_name(value: str) -> str:
+    """
+    Read what a player wants to be called.
+
+    Args:
+        value: Raw value given on the command line.
+
+    Returns:
+        The name.
+
+    Raises:
+        ArgumentTypeError: An arena would refuse it.
+
+    """
+    name = value.strip()
+    if (
+            not 0 < len(name) <= PLAYER_NAME_LENGTH
+            or not name.isprintable()
+    ):
+        msg = f'a name has 1 to { PLAYER_NAME_LENGTH } characters'
+        raise ArgumentTypeError(msg)
+
+    return name
+
+
+def battle_arguments(subparsers: '_SubParsers') -> ArgumentParser:
+    """
+    Create argument parser for battle command.
+
+    Returns:
+        Configured argument parser for battle command.
+
+    """
+    parser = subparsers.add_parser(
+        'battle',
+        help='Race others, or bots, on the same scrambles',
+        description=(
+            'Solve the same scrambles as the other players of your local '
+            'network, or as bots, starting all at once.\n'
+            'It is played on a Bluetooth cube, and the best average wins.'
+        ),
+        aliases=COMMAND_ALIASES['battle'],
+    )
+    actions = parser.add_subparsers(
+        dest='action', required=True, help='What to do',
+    )
+
+    host = actions.add_parser(
+        'host',
+        help='Open a room and play in it',
+        description='Open a room, share its link and play in it.',
+    )
+    rules = host.add_argument_group('Battle')
+    rules.add_argument(
+        '--matches',
+        type=int,
+        default=5,
+        metavar='MATCHES',
+        help=(
+            'Set the number of matches of a battle.\n'
+            'Default: 5.'
+        ),
+    )
+    rules.add_argument(
+        '-i', '--inspection',
+        type=float,
+        default=15,
+        metavar='SECONDS',
+        help=(
+            'Set the inspection everyone has, 3 seconds at least.\n'
+            'Default: 15.'
+        ),
+    )
+    rules.add_argument(
+        '--bots',
+        nargs='+',
+        type=bot_time,
+        default=[],
+        metavar='SECONDS',
+        help=(
+            'Add a bot for each time given, which it solves in, '
+            'give or take 15%%.\n'
+            'Default: None.'
+        ),
+    )
+    rules.add_argument(
+        '--address',
+        default='',
+        metavar='ADDRESS',
+        help=(
+            'Set the address the others reach this machine at, '
+            'for a VPN not to be taken for the local network.\n'
+            'Default: found alone.'
+        ),
+    )
+    set_battle_arguments(host)
+
+    join = actions.add_parser(
+        'join',
+        help='Join the room of someone else',
+        description=(
+            'Join a room, by its link or by the address of its host '
+            'and its code.'
+        ),
+    )
+    join.add_argument(
+        'where',
+        nargs='+',
+        metavar='ROOM',
+        help='The link, between quotes, or an address and a code.',
+    )
+    set_battle_arguments(join)
+
+    return parser
+
+
 def daemon_arguments(subparsers: '_SubParsers') -> ArgumentParser:
     """
     Create argument parser for daemon command.
@@ -1814,6 +1995,7 @@ def get_parser() -> ArgumentParser:
     train_arguments(subparsers)
     drill_arguments(subparsers)
     routine_arguments(subparsers)
+    battle_arguments(subparsers)
     reset_arguments(subparsers)
     browse_arguments(subparsers)
     detail_arguments(subparsers)

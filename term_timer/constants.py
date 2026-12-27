@@ -98,6 +98,9 @@ ROUTINES_DIRECTORY: Final = TT_DIRECTORY / 'routines'
 
 LOGGING_DIRECTORY: Final = TT_DIRECTORY / 'logs'
 
+# The key a player is known by in the arenas
+IDENTITY_FILE: Final = TT_DIRECTORY / 'identity.pem'
+
 CONFIG_FILE_ENV: Final = os.getenv('TERM_TIMER_CONFIG')
 
 # A config path given by the environment is never created on the fly:

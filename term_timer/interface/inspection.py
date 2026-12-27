@@ -48,6 +48,30 @@ class Inspecter:
 
         self.inspection_completed_event = asyncio.Event()
 
+    def draw_countdown(  # ruff: ignore[unused-self]
+            self,
+            left: float,
+            length: float,
+            clock: str,
+            theme: 'TerminalTheme',
+            width: int,
+    ) -> 'list[Text]':
+        """
+        Draw the countdown.
+
+        Args:
+            left: Seconds left.
+            length: Seconds it lasts.
+            clock: What is left, as it is written.
+            theme: The theme to take the colours from.
+            width: Columns available.
+
+        Returns:
+            The lines.
+
+        """
+        return draw_inspection(left, length, clock, theme, width)
+
     async def inspection(self) -> None:
         """
         Run the inspection countdown timer with visual feedback.
@@ -72,7 +96,7 @@ class Inspecter:
 
         def draw(theme: 'TerminalTheme', width: int) -> 'list[Text]':
             # The time as it is now, whoever asks for the drawing
-            return draw_inspection(left, length, clock, theme, width)
+            return self.draw_countdown(left, length, clock, theme, width)
 
         inspection_start_time = time.perf_counter_ns()
 

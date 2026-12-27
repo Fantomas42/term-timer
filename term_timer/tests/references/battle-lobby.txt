@@ -1,0 +1,41 @@
+=== 60 columns
+── ● Battle K7QM
+5 matches, inspection 15s, best average wins
+Player                     Cube         State
+─────────────────────────────────────────────────
+Ann you, host              WeiLong V10  ● ready
+Bob                                     ○ no cube
+[bold]WWWWWWWWWWWW[/bold]  GAN 12 ui    ✕ away
+Bot 30 bot                 Bot          ● ready
+
+It starts by itself once everyone is ready.
+=== 100 columns
+╭─ ● Battle K7QM   5 matches, inspection 15s, best average wins
+│ Player                     Cube         State
+│ ─────────────────────────────────────────────────
+│ Ann you, host              WeiLong V10  ● ready
+│ Bob                                     ○ no cube
+│ [bold]WWWWWWWWWWWW[/bold]  GAN 12 ui    ✕ away
+│ Bot 30 bot                 Bot          ● ready
+│
+│ It starts by itself once everyone is ready.
+=== 140 columns
+╭─ ● Battle K7QM   5 matches, inspection 15s, best average wins
+│ Player                     Cube         State
+│ ─────────────────────────────────────────────────
+│ Ann you, host              WeiLong V10  ● ready
+│ Bob                                     ○ no cube
+│ [bold]WWWWWWWWWWWW[/bold]  GAN 12 ui    ✕ away
+│ Bot 30 bot                 Bot          ● ready
+│
+│ It starts by itself once everyone is ready.
+=== styles, 100 columns
+  1 accent[╭─ ●] bold text[Battle K7QM] dim[5 matches, inspection 15s, best average wins]
+  2 accent[│] dim[Player] dim[Cube] dim[State]
+  3 accent[│] faint[─]
+  4 accent[│] bold text[Ann] dim[you, host] device[WeiLong V10] bold good[●] text[ready]
+  5 accent[│] text[Bob] bold dim[○] text[no cube]
+  6 accent[│] text[[bold]WWWWWWWWWWWW[/bold]] device[GAN 12 ui] bold bad[✕] text[away]
+  7 accent[│] text[Bot 30] dim[bot] device[Bot] bold good[●] text[ready]
+  8 accent[│]
+  9 accent[│] consign[It starts by itself once everyone is ready.]

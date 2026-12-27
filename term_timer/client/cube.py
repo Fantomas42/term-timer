@@ -11,7 +11,7 @@ from typing import Final
 from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.gyroscope import RotationDetector
 from term_timer.bluetooth.replay import ReplayPayload
-from term_timer.client.connection import DaemonGoneError
+from term_timer.client.connection import GoneError
 from term_timer.config import CubeDevice
 from term_timer.engine.cube import FollowedCube
 from term_timer.interface.bluetooth import Bluetooth
@@ -172,7 +172,7 @@ class CubeSource(Bluetooth):
         """
         Send something, unless nobody listens.
 
-        A daemon gone is noticed by whoever talks to it, the cube is
+        A server gone is noticed by whoever talks to it, the cube is
         followed all the same.
 
         Args:
@@ -181,7 +181,7 @@ class CubeSource(Bluetooth):
 
         """
         if self.send is not None:
-            with suppress(DaemonGoneError):
+            with suppress(GoneError):
                 await self.send(topic, **data)
 
     async def bluetooth_consumer(self) -> None:

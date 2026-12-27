@@ -11,6 +11,7 @@ from websockets.exceptions import WebSocketException
 
 from term_timer.client.connection import GoneError
 from term_timer.client.connection import ServerClient
+from term_timer.client.connection import UnreachableError
 from term_timer.engine.room import Kind
 from term_timer.logger import spawn
 from term_timer.protocol.frames import CLOCK_TOPIC
@@ -30,12 +31,60 @@ WELCOME_DELAY = 10.0
 ARENA_TOPICS = ('room.', 'match.', 'session.')
 
 
-class ArenaUnreachableError(Exception):
+class ArenaUnreachableError(UnreachableError):
     """No arena answers there, or not the one of the invitation."""
 
 
 class ArenaGoneError(GoneError):
     """The connection to the arena closed."""
+
+
+def unsigned_secrecy() -> ssl.SSLContext:
+    """
+    Prepare a connection to a certificate nobody signed.
+
+    Its fingerprint is what is checked, before anything is said.
+
+    Returns:
+        What encrypts the connection.
+
+    """
+    secrecy = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    secrecy.check_hostname = False
+    secrecy.verify_mode = ssl.CERT_NONE
+
+    return secrecy
+
+
+async def ask_fingerprint(address: str, port: int) -> str:
+    """
+    See the certificate of an arena, and say nothing to it.
+
+    Args:
+        address: Its address.
+        port: Its port.
+
+    Returns:
+        The whole fingerprint, for its player to compare.
+
+    Raises:
+        ArenaUnreachableError: Nobody answers.
+
+    """
+    try:
+        async with asyncio.timeout(WELCOME_DELAY):
+            _, writer = await asyncio.open_connection(
+                address, port, ssl=unsigned_secrecy(),
+            )
+    except (OSError, TimeoutError) as error:
+        msg = f'No arena at { address }:{ port }: { error or "no answer" }'
+        raise ArenaUnreachableError(msg) from error
+
+    shown = writer.get_extra_info('ssl_object').getpeercert(binary_form=True)
+    # An arena waiting for more would hold the end of the encryption back
+    writer.transport.abort()
+
+    return certificate_print(shown)
 
 
 class ArenaClient(ServerClient):
@@ -79,6 +128,8 @@ class ArenaClient(ServerClient):
         self.player = player
         self.kind = kind
         self.token = token
+        # Seconds the wall clock of the arena is ahead of this one
+        self.ahead = 0.0
 
     @override
     async def open(self) -> dict[str, Any]:
@@ -93,17 +144,11 @@ class ArenaClient(ServerClient):
                 the arena of the invitation, or it refuses the player.
 
         """
-        # Nobody signed the certificate: its fingerprint is what is
-        # checked, below, before anything is said
-        secrecy = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        secrecy.check_hostname = False
-        secrecy.verify_mode = ssl.CERT_NONE
-
         try:
             async with asyncio.timeout(WELCOME_DELAY):
                 self.connection = await connect(
                     self.invitation.url,
-                    ssl=secrecy,
+                    ssl=unsigned_secrecy(),
                     compression=None,
                     max_size=MAX_FRAME,
                     # It is on the local network
@@ -186,6 +231,9 @@ class ArenaClient(ServerClient):
             frame: What the arena sent.
 
         """
+        if 'ts' in frame:
+            self.ahead = frame['ts'] - time.time()
+
         if frame.get('topic') != CLOCK_TOPIC:
             await super().take(frame)
             return

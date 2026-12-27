@@ -1,0 +1,12 @@
+=== 60 columns
+
+Remove which player?  1 Bob  2 Bot 30
+=== 100 columns
+
+Remove which player?  1 Bob  2 Bot 30
+=== 140 columns
+
+Remove which player?  1 Bob  2 Bot 30
+=== styles, 100 columns
+  1
+  2 text[Remove which player?] bold accent[1] text[Bob] bold accent[2] text[Bot 30]

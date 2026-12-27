@@ -34,6 +34,7 @@ FORMER_STYLES = Path(__file__).parent / 'replays' / 'former_styles.json'
 NEW_KEYS = {
     'accent', 'bad', 'dim', 'text', 'link', 'line', 'faint', 'solve',
     'step-cross', 'step-f2l', 'step-f2l-even', 'step-oll', 'step-pll',
+    'battle',
 }
 
 THEMES = ('nuit', 'dracula', 'papier')

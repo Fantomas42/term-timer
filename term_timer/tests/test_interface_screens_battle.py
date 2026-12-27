@@ -1,0 +1,229 @@
+"""Tests for the screens of a battle."""
+import unittest
+from functools import partial
+from typing import Final
+
+from term_timer.constants import SECOND
+from term_timer.interface.screens.battle import BattleView
+from term_timer.interface.screens.battle import Condition
+from term_timer.interface.screens.battle import Lobby
+from term_timer.interface.screens.battle import MatchView
+from term_timer.interface.screens.battle import Rival
+from term_timer.interface.screens.battle import Score
+from term_timer.interface.screens.battle import Seat
+from term_timer.interface.screens.battle import Standing
+from term_timer.interface.screens.battle import Verdict
+from term_timer.interface.screens.battle import Waiting
+from term_timer.interface.screens.battle import Who
+from term_timer.interface.screens.battle import draw_battle
+from term_timer.interface.screens.battle import draw_choice
+from term_timer.interface.screens.battle import draw_fingerprint
+from term_timer.interface.screens.battle import draw_go
+from term_timer.interface.screens.battle import draw_invitation
+from term_timer.interface.screens.battle import draw_lobby
+from term_timer.interface.screens.battle import draw_match
+from term_timer.interface.screens.battle import draw_under
+from term_timer.interface.screens.battle import draw_waiting
+from term_timer.interface.screens.battle import plain_battle
+from term_timer.interface.screens.battle import plain_fingerprint
+from term_timer.interface.screens.battle import plain_invitation
+from term_timer.interface.screens.battle import plain_match
+from term_timer.tests.test_interface_screens import DRAWN
+from term_timer.tests.test_interface_screens import ScreenTestCase
+
+FINGERPRINT: Final = '9f2c61d07be84a35c1d2f09a6b7e4418'
+
+LINK: Final = f'tt-arena://192.168.1.20:5344/K7QM?fp={ FINGERPRINT }'
+
+ANN: Final = Who('Ann', mine=True)
+BOB: Final = Who('Bob')
+BOT: Final = Who('Bot 30', roles=('bot',))
+
+# As long as an arena takes, and nothing of a tag
+LONG: Final = Who('[bold]WWWWWWWWWWWW[/bold]')
+
+GOOD: Final = Condition('good', 'verified')
+
+LOBBY: Final = Lobby(
+    'K7QM', '5 matches, inspection 15s, best average wins',
+    (
+        Seat(
+            ANN._replace(roles=('you', 'host')), 'WeiLong V10',
+            Condition('good', 'ready'),
+        ),
+        Seat(BOB, '', Condition('none', 'no cube')),
+        Seat(LONG, 'GAN 12 ui', Condition('bad', 'away')),
+        Seat(BOT, 'Bot', Condition('good', 'ready')),
+    ),
+    'It starts by itself once everyone is ready.',
+)
+
+SCRAMBLERS: Final = (
+    Rival(BOB, done=7, total=20),
+    Rival(LONG, Condition('bad', 'not scrambled in time')),
+    Rival(BOT, Condition('good', 'scrambled')),
+)
+
+SOLVERS: Final = (
+    Rival(
+        BOB, step='F2L 2', colour='step-f2l-even',
+        time=int(7.65 * SECOND), gap=int(-0.42 * SECOND),
+    ),
+    Rival(
+        LONG, Condition('good', 'solved'), time=int(75.2 * SECOND),
+        gap=int(1.2 * SECOND),
+    ),
+    Rival(BOT, Condition('wait', 'solving')),
+)
+
+MATCH: Final = MatchView(
+    'Match 2/5', Verdict('LOSS', 'by 0.42', 'bad'),
+    (
+        Score(BOB, 1, int(26.1 * SECOND), 0, GOOD),
+        Score(ANN, 2, int(26.52 * SECOND), int(0.42 * SECOND), GOOD),
+        Score(
+            LONG, 0, int(20 * SECOND), 0,
+            Condition('bad', 'refused: serial gap'),
+        ),
+        Score(BOT, 0, 0, 0, Condition('bad', 'stopped by hand')),
+    ),
+    (
+        Standing(
+            BOB, 1, int(26.1 * SECOND), int(26.1 * SECOND), 1,
+            (0, int(26.1 * SECOND)),
+        ),
+        Standing(
+            ANN, 2, int(27.1 * SECOND), int(26.52 * SECOND), 1,
+            (int(27.68 * SECOND), int(26.52 * SECOND)),
+        ),
+        Standing(LONG, 3, None, 0, 0, (0, 0)),
+    ),
+)
+
+BATTLE: Final = BattleView(
+    'Battle K7QM', Verdict('WIN', 'by 1.05 on average', 'good'),
+    (
+        Standing(
+            ANN, 1, int(26.6 * SECOND), int(24.1 * SECOND), 3,
+            tuple(int(time * SECOND) for time in (27.7, 26.5, 24.1, 30, 25.6)),
+        ),
+        Standing(
+            BOB, 2, int(27.65 * SECOND), int(26.1 * SECOND), 2,
+            tuple(int(time * SECOND) for time in (26.1, 28, 28.6, 0, 26.35)),
+        ),
+        Standing(LONG, 3, None, 0, 0, (0,) * 5),
+    ),
+    trimmed=True,
+)
+
+
+class TestBattleScreens(ScreenTestCase):
+    """What is drawn of a battle, at every width."""
+
+    def test_invitation(self) -> None:
+        """The link is whole, as is the fingerprint."""
+        shared = (LINK, FINGERPRINT, 'K7QM')
+        for text in self.draw_all(
+                partial(draw_invitation, *shared),
+        ).values():
+            self.assertIn(LINK, text.replace('\n', ''))
+            self.assertIn('4418', text)
+        self.assertIn(LINK, plain_invitation(*shared))
+
+    def test_fingerprint(self) -> None:
+        """What is to be compared is there, and a question."""
+        for text in self.draw_all(
+                partial(draw_fingerprint, FINGERPRINT),
+        ).values():
+            self.assertIn('9f2c', text)
+            self.assertIn('(y/N)', text)
+        self.assertIn('9f2c', '\n'.join(plain_fingerprint(FINGERPRINT)))
+
+    def test_lobby(self) -> None:
+        """Everyone is there, a name being never read as a tag."""
+        for text in self.draw_all(partial(draw_lobby, LOBBY)).values():
+            for word in (
+                    'K7QM', 'Ann', LONG.name, 'no cube', 'away', 'ready.',
+            ):
+                self.assertIn(word, text)
+
+    def test_choice(self) -> None:
+        """A player has a key each."""
+        names = [f'Player number { rank }' for rank in range(1, 9)]
+        for text in self.draw_all(partial(draw_choice, names)).values():
+            self.assertIn('Remove which player?', text)
+            self.assertIn('number 8', text.replace('\n', ' '))
+
+    def test_under(self) -> None:
+        """The others are told, whatever they do."""
+        for rivals, solving, words in (
+                (SCRAMBLERS, False, ('7/20', 'scrambled', '12s left')),
+                (SOLVERS, True, ('F2L 2', '7.65', '-0.42', 'solving')),
+        ):
+            for draw in (
+                    partial(
+                        draw_under, rivals, solving=solving, left='12s left',
+                    ),
+                    partial(draw_waiting, Waiting(
+                        'You are the first', rivals, solving, '12s left',
+                    )),
+            ):
+                for width, text in self.draw_all(draw).items():
+                    with self.subTest(solving=solving, width=width):
+                        for word in words:
+                            self.assertIn(word, text)
+
+    def test_time_of_the_others(self) -> None:
+        """No time of the others is spelled as the one which runs."""
+        for text in self.draw_all(
+                partial(draw_under, SOLVERS, solving=True),
+        ).values():
+            self.assertNotRegex(text, r'\d\d:\d\d\.\d{3}')
+
+    def test_go(self) -> None:
+        """The countdown forbids to turn, and tells who puts it off."""
+        for text in self.draw_all(
+                partial(draw_go, 6.2, 15, '06.20'),
+        ).values():
+            self.assertIn('do not turn', text)
+            self.assertIn('06.20', text)
+        for text in self.draw_all(
+                partial(draw_go, 6.2, 15, '06.20', held='waiting for Bob'),
+        ).values():
+            self.assertIn('waiting for Bob', text)
+
+    def test_match(self) -> None:
+        """A match gives every time and every verdict."""
+        words = (
+            'LOSS', 'by 0.42', '26.100', '26.520', 'stopped by hand',
+            'serial gap',
+        )
+        plain = '\n'.join(plain_match(MATCH))
+        self.assertNotRegex(plain, DRAWN)
+        for text in (
+                plain, *self.draw_all(partial(draw_match, MATCH)).values(),
+        ):
+            joined = ' '.join(text.replace('│', ' ').split())
+            for word in words:
+                self.assertIn(word, joined)
+
+    def test_battle(self) -> None:
+        """A battle gives its averages, whatever the width."""
+        plain = '\n'.join(plain_battle(BATTLE))
+        self.assertNotRegex(plain, DRAWN)
+        for text in (
+                plain, *self.draw_all(partial(draw_battle, BATTLE)).values(),
+        ):
+            for word in ('WIN', '26.600', '27.650', LONG.name):
+                self.assertIn(word, text)
+
+    def test_abandoned(self) -> None:
+        """A battle nobody finished says so."""
+        view = BATTLE._replace(abandoned=True, verdict=Verdict())
+        self.assertIn('abandoned', '\n'.join(plain_battle(view)))
+        for text in self.draw_all(partial(draw_battle, view)).values():
+            self.assertIn('stopped before its last match', text)
+
+
+if __name__ == '__main__':
+    unittest.main()

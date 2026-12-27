@@ -13,8 +13,8 @@ from term_timer.tests.screen_references import write_apart
 
 # Screens making use of all the columns there are, the others being compact
 WIDE: Final = frozenset({
-    'attempts', 'cases', 'daily', 'detail', 'doctor', 'findings', 'listing',
-    'reconstruction', 'solve_graphs', 'stats', 'trend',
+    'attempts', 'battle', 'cases', 'daily', 'detail', 'doctor', 'findings',
+    'listing', 'reconstruction', 'solve_graphs', 'stats', 'trend',
 })
 
 

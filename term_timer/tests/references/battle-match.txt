@@ -1,0 +1,65 @@
+=== 60 columns
+── ● Match 2/5 ───────────────────────────── LOSS by 0.42 ──
+#  Player                          Time    Gap  Verdict
+────────────────────────────────────────────────────────────
+1  Bob                        00:26.100         ● verified
+2  Ann                        00:26.520  +0.42  ● verified
+—  [bold]WWWWWWWWWWWW[/bold]  00:20.000         ✕ refused:
+                                                serial gap
+—  Bot 30 bot                       DNF         ✕ stopped by
+                                                hand
+
+Battle ─────────────────────────────────────────────────────
+#  Player                       Average       Best  Won
+───────────────────────────────────────────────────────
+1  Bob                        00:26.100  00:26.100    1
+2  Ann                        00:27.100  00:26.520    1
+3  [bold]WWWWWWWWWWWW[/bold]          —          —    0
+=== 100 columns
+╭─ ● Match 2/5 ───────────────────────────────────────────────────────────────────── LOSS by 0.42 ─╮
+│ #  Player                          Time    Gap  Verdict                                          │
+│ ─────────────────────────────────────────────────────────────────────                            │
+│ 1  Bob                        00:26.100         ● verified                                       │
+│ 2  Ann                        00:26.520  +0.42  ● verified                                       │
+│ —  [bold]WWWWWWWWWWWW[/bold]  00:20.000         ✕ refused: serial gap                            │
+│ —  Bot 30 bot                       DNF         ✕ stopped by hand                                │
+│                                                                                                  │
+│ Battle ───────────────────────────────────────────────────────────────────────────────────────── │
+│ #  Player                       Average       Best  Won                                          │
+│ ───────────────────────────────────────────────────────                                          │
+│ 1  Bob                        00:26.100  00:26.100    1                                          │
+│ 2  Ann                        00:27.100  00:26.520    1                                          │
+│ 3  [bold]WWWWWWWWWWWW[/bold]          —          —    0                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+=== 140 columns
+╭─ ● Match 2/5 ───────────────────────────────────────────────────────────────────── LOSS by 0.42 ─╮
+│ #  Player                          Time    Gap  Verdict                                          │
+│ ─────────────────────────────────────────────────────────────────────                            │
+│ 1  Bob                        00:26.100         ● verified                                       │
+│ 2  Ann                        00:26.520  +0.42  ● verified                                       │
+│ —  [bold]WWWWWWWWWWWW[/bold]  00:20.000         ✕ refused: serial gap                            │
+│ —  Bot 30 bot                       DNF         ✕ stopped by hand                                │
+│                                                                                                  │
+│ Battle ───────────────────────────────────────────────────────────────────────────────────────── │
+│ #  Player                       Average       Best  Won                                          │
+│ ───────────────────────────────────────────────────────                                          │
+│ 1  Bob                        00:26.100  00:26.100    1                                          │
+│ 2  Ann                        00:27.100  00:26.520    1                                          │
+│ 3  [bold]WWWWWWWWWWWW[/bold]          —          —    0                                          │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+=== styles, 100 columns
+  1 bad[╭─] bad[●] bold text[Match 2/5] bad[─] bold bad[LOSS by 0.42] bad[─╮]
+  2 bad[│] dim[#] dim[Player] dim[Time] dim[Gap] dim[Verdict] bad[│]
+  3 bad[│] faint[─] bad[│]
+  4 bad[│] text[Bob] bold text[00:26.100] bold good[●] text[verified] bad[│]
+  5 bad[│] bold text[Ann] bold text[00:26.520] bold good[●] text[verified] bad[│]
+  6 bad[│] text[[bold]WWWWWWWWWWWW[/bold]] bold bad[00:20.000] bold bad[✕] text[refused: serial gap] bad[│]
+  7 bad[│] text[Bot 30] dim[bot] bold bad[DNF] bold bad[✕] text[stopped by hand] bad[│]
+  8 bad[│] bad[│]
+  9 bad[│] dim[Battle] faint[─] bad[│]
+ 10 bad[│] dim[#] dim[Player] dim[Average] dim[Best] dim[Won] bad[│]
+ 11 bad[│] faint[─] bad[│]
+ 12 bad[│] text[Bob] bold text[00:26.100] bad[│]
+ 13 bad[│] bold text[Ann] bold text[00:27.100] bad[│]
+ 14 bad[│] text[[bold]WWWWWWWWWWWW[/bold]] dim[—] dim[—] bad[│]
+ 15 bad[╰─╯]

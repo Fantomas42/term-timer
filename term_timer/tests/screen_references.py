@@ -32,6 +32,16 @@ from term_timer.constants import SECOND
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.screens.analysis import draw_analysis
 from term_timer.interface.screens.attempts import draw_attempts
+from term_timer.interface.screens.battle import Waiting
+from term_timer.interface.screens.battle import draw_battle
+from term_timer.interface.screens.battle import draw_choice
+from term_timer.interface.screens.battle import draw_fingerprint
+from term_timer.interface.screens.battle import draw_go
+from term_timer.interface.screens.battle import draw_invitation
+from term_timer.interface.screens.battle import draw_lobby
+from term_timer.interface.screens.battle import draw_match
+from term_timer.interface.screens.battle import draw_under
+from term_timer.interface.screens.battle import draw_waiting
 from term_timer.interface.screens.cases import CfopView
 from term_timer.interface.screens.cases import draw_cases
 from term_timer.interface.screens.cases import draw_cfop
@@ -88,6 +98,7 @@ from term_timer.solve import Solve
 from term_timer.stats import DrillStatistics
 from term_timer.stats import SolveStatistics
 from term_timer.tests import test_interface_screens as screens
+from term_timer.tests import test_interface_screens_battle as battle
 from term_timer.tests import test_interface_screens_daemon as daemon
 from term_timer.tests import test_interface_screens_detail as detail
 from term_timer.tests import test_interface_screens_doctor as doctor
@@ -384,6 +395,38 @@ def attempt_cases() -> dict[str, Draw]:
     }
 
 
+def battle_cases() -> dict[str, Draw]:
+    """
+    Take the screens of a battle.
+
+    Returns:
+        The drawings, by the name of their file.
+
+    """
+    return {
+        'battle-invitation': partial(
+            draw_invitation, battle.LINK, battle.FINGERPRINT, 'K7QM',
+        ),
+        'battle-fingerprint': partial(draw_fingerprint, battle.FINGERPRINT),
+        'battle-lobby': partial(draw_lobby, battle.LOBBY),
+        'battle-choice': partial(draw_choice, ['Bob', 'Bot 30']),
+        'battle-scrambling': partial(
+            draw_under, battle.SCRAMBLERS, solving=False,
+            left='12s left to scramble',
+        ),
+        'battle-go': partial(draw_go, 6.2, 15, '06.20'),
+        'battle-held': partial(
+            draw_go, 6.2, 15, '06.20', held='waiting for Bob, 42s left',
+        ),
+        'battle-waiting': partial(draw_waiting, Waiting(
+            'You are the first, 00:26.520', battle.SOLVERS, solving=True,
+            left='58s left to solve',
+        )),
+        'battle-match': partial(draw_match, battle.MATCH),
+        'battle-end': partial(draw_battle, battle.BATTLE),
+    }
+
+
 def practice_cases() -> dict[str, Draw]:
     """
     Take the screens of a training and of a drill.
@@ -446,6 +489,7 @@ def write_here(directory: Path) -> None:
     """Write every reference, with the settings of this process."""
     cases = {
         **solve_cases(), **consultation_cases(), **attempt_cases(),
+        **battle_cases(),
         **practice_cases(),
     }
     for name, draw in cases.items():

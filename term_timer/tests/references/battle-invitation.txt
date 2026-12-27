@@ -1,0 +1,26 @@
+=== 60 columns
+● Room K7QM is open. Share this link:
+
+tt-arena://192.168.1.20:5344/K7QM?fp=9f2c61d07be84a35c1d2f09
+a6b7e4418
+
+○ Without the link, compare the fingerprint: 9f2c 61d0 7be8
+  4a35 c1d2 f09a 6b7e 4418
+=== 100 columns
+● Room K7QM is open. Share this link:
+
+tt-arena://192.168.1.20:5344/K7QM?fp=9f2c61d07be84a35c1d2f09a6b7e4418
+
+○ Without the link, compare the fingerprint: 9f2c 61d0 7be8 4a35 c1d2 f09a 6b7e 4418
+=== 140 columns
+● Room K7QM is open. Share this link:
+
+tt-arena://192.168.1.20:5344/K7QM?fp=9f2c61d07be84a35c1d2f09a6b7e4418
+
+○ Without the link, compare the fingerprint: 9f2c 61d0 7be8 4a35 c1d2 f09a 6b7e 4418
+=== styles, 100 columns
+  1 bold good[●]
+  2
+  3 bold link[tt-arena://192.168.1.20:5344/K7QM?fp=9f2c61d07be84a35c1d2f09a6b7e4418]
+  4
+  5 bold dim[○]

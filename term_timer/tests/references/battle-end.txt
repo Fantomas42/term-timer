@@ -1,0 +1,37 @@
+=== 60 columns
+── ● Battle K7QM ───────────────── WIN by 1.05 on average ──
+#  Player                       Average       Best  Won
+───────────────────────────────────────────────────────
+1  Ann                        00:26.600  00:24.100    3
+2  Bob                        00:27.650  00:26.100    2
+3  [bold]WWWWWWWWWWWW[/bold]          —          —    0
+
+Ann         27.70  26.50  (24.10)  (30.00)  25.60
+Bob         (26.10)  28.00  28.60  (DNF)  26.35
+[bold]WWWWWWWWWWWW[/bold]
+            (DNF)  DNF  DNF  DNF  (DNF)
+───────────────────────────────── best and worst left out ──
+=== 100 columns
+╭─ ● Battle K7QM ───────────────────────────────────────────────────────── WIN by 1.05 on average ─╮
+│ #  Player                       Average       Best  Won       M1     M2       M3       M4     M5 │
+│ ──────────────────────────────────────────────────────────────────────────────────────────────── │
+│ 1  Ann                        00:26.600  00:24.100    3    27.70  26.50  (24.10)  (30.00)  25.60 │
+│ 2  Bob                        00:27.650  00:26.100    2  (26.10)  28.00    28.60    (DNF)  26.35 │
+│ 3  [bold]WWWWWWWWWWWW[/bold]          —          —    0    (DNF)    DNF      DNF      DNF  (DNF) │
+╰──────────────────────────────────────────────────────────────────────── best and worst left out ─╯
+=== 140 columns
+╭─ ● Battle K7QM ───────────────────────────────────────────────────────────────────────────────────────────────── WIN by 1.05 on average ─╮
+│ #  Player                       Average       Best  Won       M1     M2       M3       M4     M5                                         │
+│ ────────────────────────────────────────────────────────────────────────────────────────────────                                         │
+│ 1  Ann                        00:26.600  00:24.100    3    27.70  26.50  (24.10)  (30.00)  25.60                                         │
+│ 2  Bob                        00:27.650  00:26.100    2  (26.10)  28.00    28.60    (DNF)  26.35                                         │
+│ 3  [bold]WWWWWWWWWWWW[/bold]          —          —    0    (DNF)    DNF      DNF      DNF  (DNF)                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────── best and worst left out ─╯
+=== styles, 100 columns
+  1 good[╭─] good[●] bold text[Battle K7QM] good[─] bold good[WIN] text[by 1.05 on average] good[─╮]
+  2 good[│] dim[#] dim[Player] dim[Average] dim[Best] dim[Won] dim[M1] dim[M2] dim[M3] dim[M4] dim[M5] good[│]
+  3 good[│] faint[─] good[│]
+  4 good[│] bold text[Ann] bold text[00:26.600] text[27.70] text[26.50] dim[(24.10)] dim[(30.00)] text[25.60] good[│]
+  5 good[│] text[Bob] bold text[00:27.650] dim[(26.10)] text[28.00] text[28.60] dim[(DNF)] text[26.35] good[│]
+  6 good[│] text[[bold]WWWWWWWWWWWW[/bold]] dim[—] dim[—] dim[(DNF)] text[DNF] text[DNF] text[DNF] dim[(DNF)] good[│]
+  7 good[╰─] dim[best and worst left out] good[─╯]

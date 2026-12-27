@@ -1,0 +1,28 @@
+=== 60 columns
+── ● You are the first, 00:26.520   58s left to solve
+Player                     Last step     At  Your gap
+─────────────────────────────────────────────────────
+Bob                        F2L 2       7.65  ▲ -0.42
+[bold]WWWWWWWWWWWW[/bold]  ● solved   75.20  ▼ +1.20
+Bot 30 bot                 ◌ solving
+=== 100 columns
+╭─ ● You are the first, 00:26.520   58s left to solve
+│ Player                     Last step     At  Your gap
+│ ─────────────────────────────────────────────────────
+│ Bob                        F2L 2       7.65  ▲ -0.42
+│ [bold]WWWWWWWWWWWW[/bold]  ● solved   75.20  ▼ +1.20
+│ Bot 30 bot                 ◌ solving
+=== 140 columns
+╭─ ● You are the first, 00:26.520   58s left to solve
+│ Player                     Last step     At  Your gap
+│ ─────────────────────────────────────────────────────
+│ Bob                        F2L 2       7.65  ▲ -0.42
+│ [bold]WWWWWWWWWWWW[/bold]  ● solved   75.20  ▼ +1.20
+│ Bot 30 bot                 ◌ solving
+=== styles, 100 columns
+  1 accent[╭─ ●] bold text[You are the first, 00:26.520] caution[58s left to solve]
+  2 accent[│] dim[Player] dim[Last step] dim[At] dim[Your gap]
+  3 accent[│] faint[─]
+  4 accent[│] text[Bob] step-f2l-even[F2L 2] good[▲ -0.42]
+  5 accent[│] text[[bold]WWWWWWWWWWWW[/bold]] bold good[●] text[solved] bad[▼ +1.20]
+  6 accent[│] text[Bot 30] dim[bot] bold accent[◌] text[solving]

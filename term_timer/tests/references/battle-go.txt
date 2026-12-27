@@ -1,0 +1,16 @@
+=== 60 columns
+── ● Inspection   look, do not turn
+GO in       06.20
+━━━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────────────
+=== 100 columns
+╭─ ● Inspection   look, do not turn
+│ GO in       06.20
+│ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────
+=== 140 columns
+╭─ ● Inspection   look, do not turn
+│ GO in       06.20
+│ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────
+=== styles, 100 columns
+  1 accent[╭─ ●] bold text[Inspection] dim[look, do not turn]
+  2 accent[│] inspection[GO in] bold accent[06.20]
+  3 accent[│ ━] faint[─]

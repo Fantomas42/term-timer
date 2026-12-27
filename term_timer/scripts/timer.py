@@ -30,6 +30,7 @@ BANNER_MODES = {
     'ghost': 'Ghost',
     'daemon': 'Daemon',
     'daily': 'Daily',
+    'battle': 'Battle',
     'drill': 'Drilling',
     'routine': 'Routine',
     'serve': 'Server',
@@ -95,7 +96,7 @@ def start() -> int:
         return 0
 
 
-def run_command(  # ruff: ignore[complex-structure, too-many-return-statements]
+def run_command(  # ruff: ignore[complex-structure, too-many-branches, too-many-return-statements]
         command: str, options: Namespace,
 ) -> int:
     """
@@ -123,6 +124,11 @@ def run_command(  # ruff: ignore[complex-structure, too-many-return-statements]
         return asyncio.run(routine(options), debug=ASYNCIO_DEBUG)
     if command == 'reset':
         return asyncio.run(reset(options), debug=ASYNCIO_DEBUG)
+    if command == 'battle':
+        # Its cryptography is of no use to the others
+        from term_timer.scripts.commands.battle import battle  # ruff: ignore[import-outside-top-level]
+
+        return asyncio.run(battle(options), debug=ASYNCIO_DEBUG)
     # Textual and the web server weigh a third of the imports of this
     # module: only the commands opening them pay for their loading
     if command == 'browse':

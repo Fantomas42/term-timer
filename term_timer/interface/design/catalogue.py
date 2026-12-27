@@ -111,6 +111,10 @@ BARS: Final = (
         CONNECTED, kind='drill', name="R U R' U'", count='18/50',
         routine='2/4',
     )),
+    ('battle', replace(CONNECTED, kind='battle', name='K7QM', count='3/5')),
+    ('battle without a cube, its arena lost', Status(
+        kind='battle', name='K7QM', daemon='gone',
+    )),
 )
 
 

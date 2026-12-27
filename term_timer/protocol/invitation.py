@@ -17,6 +17,10 @@ CODE_LENGTH: Final = 4
 # Digits of the fingerprint a link carries
 PRINT_LENGTH: Final = 32
 
+PLACE_RE: Final = re.compile(
+    r'(?P<address>[\w.-]+)(:(?P<port>\d{1,5}))?', re.ASCII,
+)
+
 LINK_RE: Final = re.compile(
     r'tt-arena://(?P<address>[\w.-]+):(?P<port>\d{1,5})'
     rf'/(?P<room>[{ CODE_LETTERS }]{{{ CODE_LENGTH }}})'
@@ -79,6 +83,36 @@ class Invitation(NamedTuple):
         return cls(
             found['address'], int(found['port']),
             found['room'], found['print'],
+        )
+
+    @classmethod
+    def locate(cls, place: str, room: str) -> Self:
+        """
+        Read an address and a code, given without a link.
+
+        Args:
+            place: Address of the arena, its port following it when it is
+                not the usual one.
+            room: Code of the room, in any case.
+
+        Returns:
+            What they say, no fingerprint being known.
+
+        Raises:
+            BadRequestError: They lead nowhere.
+
+        """
+        found = PLACE_RE.fullmatch(place.strip())
+        code = room.strip().upper()
+        if found is None:
+            msg = f'Not the address of an arena: { place[:100]!r }'
+            raise BadRequestError(msg)
+        if len(code) != CODE_LENGTH or set(code) - set(CODE_LETTERS):
+            msg = f'Not the code of a room: { room[:20]!r }'
+            raise BadRequestError(msg)
+
+        return cls(
+            found['address'], int(found['port'] or USUAL_PORT), code, '',
         )
 
     @property

@@ -38,6 +38,12 @@ from term_timer.interface.screens.training import plain_case
 # screen
 LARGEST_COMPACT: Final = 5
 
+# What is said of a cube once scrambled, and what to do then
+SOLVE_IT: Final = (
+    'Cube scrambled and ready to be solved!',
+    'Start solving to launch the timer.',
+)
+
 
 class Scrambling(NamedTuple):
     """What a scramble does to a cube."""
@@ -305,6 +311,7 @@ class Applying(NamedTuple):
         outcome: What became of it, once nothing is applied any more.
         target: The time to beat, None when nothing is raced.
         case: The case the scramble leads to, None for a whole solve.
+        sequel: What is said once the cube is scrambled, and what to do.
 
     """
 
@@ -320,6 +327,7 @@ class Applying(NamedTuple):
     outcome: str | None = None
     target: int | None = None
     case: CaseView | None = None
+    sequel: tuple[str, str] = SOLVE_IT
 
 
 def draw_moves(theme: TerminalTheme, view: Applying) -> Text:
@@ -348,9 +356,10 @@ def draw_moves(theme: TerminalTheme, view: Applying) -> Text:
     return paint(theme, *parts)
 
 
-def draw_applied(
+def draw_applied(  # ruff: ignore[too-many-parameters]
         applied: str, theme: TerminalTheme, width: int, *,
         rotation: str = '', complete: bool = False,
+        sequel: tuple[str, str] = SOLVE_IT,
 ) -> list[Text]:
     """
     Write the moves applied so far, each under the one asked.
@@ -364,6 +373,7 @@ def draw_applied(
         width: Columns available.
         rotation: The one opening the scramble, empty for none.
         complete: Whether the cube is scrambled.
+        sequel: What is said then, and what to do.
 
     Returns:
         The lines, none wider than asked.
@@ -372,8 +382,7 @@ def draw_applied(
     return row(
         theme, 'Applied',
         paint(
-            theme, ('Cube scrambled and ready to be solved!', 'bold good'),
-            (' Start solving to launch the timer.', 'dim'),
+            theme, (sequel[0], 'bold good'), (f' { sequel[1] }', 'dim'),
         ) if complete else paint(
             theme,
             *(
@@ -415,6 +424,7 @@ def draw_applying(
         body += draw_applied(
             view.applied, theme, space,
             rotation=view.rotation, complete=view.complete,
+            sequel=view.sequel,
         )
         if not view.complete:
             body += row(

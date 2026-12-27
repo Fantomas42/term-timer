@@ -103,7 +103,7 @@ class TestArenaProcess(unittest.IsolatedAsyncioTestCase):
             bots = [
                 self.launch(
                     'term_timer.arena.bot', opened['invitation'],
-                    '--time', seconds,
+                    '--time', seconds, '--spread', '0',
                 )
                 for seconds in ('0.3', '0.4')
             ]

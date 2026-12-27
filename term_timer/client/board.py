@@ -1,0 +1,639 @@
+"""
+What a player knows of a battle, and what their screen makes of it.
+
+It is told every event of the arena and keeps the last word on each thing.
+It draws nothing and asks for nothing: a view is asked for, and drawn
+elsewhere.
+"""
+import math
+from collections.abc import Iterable
+from typing import Any
+from typing import Final
+
+from term_timer.engine.match import Cause
+from term_timer.engine.match import Judgment
+from term_timer.engine.room import MATCH_RESULT_TOPIC
+from term_timer.engine.room import MATCH_START_TOPIC
+from term_timer.engine.room import MATCH_STATE_TOPIC
+from term_timer.engine.room import ROOM_RESULT_TOPIC
+from term_timer.engine.room import ROOM_STATE_TOPIC
+from term_timer.engine.room import TRIMMED_MATCHES
+from term_timer.engine.room import TRIMMED_RESULTS
+from term_timer.engine.room import BattleEnd
+from term_timer.engine.room import Kind
+from term_timer.engine.room import MatchPhase
+from term_timer.engine.room import Role
+from term_timer.engine.room import RoomPhase
+from term_timer.formatter import format_duration
+from term_timer.formatter import format_time
+from term_timer.interface.screens.battle import BattleView
+from term_timer.interface.screens.battle import Condition
+from term_timer.interface.screens.battle import Lobby
+from term_timer.interface.screens.battle import MatchView
+from term_timer.interface.screens.battle import Rival
+from term_timer.interface.screens.battle import Score
+from term_timer.interface.screens.battle import Seat
+from term_timer.interface.screens.battle import Standing
+from term_timer.interface.screens.battle import Verdict
+from term_timer.interface.screens.battle import Who
+from term_timer.interface.screens.reconstruction import step_colours
+from term_timer.protocol.frames import INFO_TOPIC
+
+STATE_TOPIC: Final = 'session.state'
+SCRAMBLE_TOPIC: Final = 'session.scramble'
+PROGRESS_TOPIC: Final = 'session.progress'
+STEP_TOPIC: Final = 'session.step'
+
+# What a match without a time is worth, in the words of the screen
+CAUSES: Final[dict[str, str]] = {
+    Cause.STOPPED: 'stopped by hand',
+    Cause.NOT_SCRAMBLED: 'not scrambled in time',
+    Cause.TOO_LONG: 'out of time',
+    Cause.LOST: 'cube lost',
+    Cause.LEFT: 'left',
+}
+
+# States of a cube waiting for the GO
+SCRAMBLED_STATES: Final = frozenset({'scrambled', 'inspecting'})
+
+
+class BattleBoard:  # ruff: ignore[too-many-public-methods]
+    """The room, its match and its players, as last told."""
+
+    def __init__(self, player: str) -> None:
+        """
+        Know nothing yet.
+
+        Args:
+            player: Identifier of the player in front of the screen.
+
+        """
+        self.player = player
+
+        self.room: dict[str, Any] = {}
+        self.match: dict[str, Any] = {}
+        # Where the match stands
+        self.stand: dict[str, Any] = {}
+        # Of each player, those who left included
+        self.known: dict[str, dict[str, Any]] = {}
+        self.results: dict[str, dict[str, Any]] = {}
+
+        # Of each session
+        self.infos: dict[str, dict[str, Any]] = {}
+        self.states: dict[str, str] = {}
+        self.progress: dict[str, dict[str, Any]] = {}
+        self.steps: dict[str, list[dict[str, Any]]] = {}
+
+    # What is told
+
+    def read(
+            self, snapshot: dict[str, dict[str, Any]],
+            sessions: Iterable[dict[str, Any]],
+    ) -> None:
+        """
+        Learn where the room stands, on coming in.
+
+        Args:
+            snapshot: Last word on each topic of the room.
+            sessions: The sessions of its players, the same way.
+
+        """
+        for topic, data in snapshot.items():
+            self.take(topic, '', data)
+        for session in sessions:
+            told = session['snapshot']
+            for topic in (
+                    INFO_TOPIC, SCRAMBLE_TOPIC, PROGRESS_TOPIC, STATE_TOPIC,
+            ):
+                if topic in told:
+                    self.take(topic, session['sid'], told[topic])
+
+    def take(self, topic: str, sid: str, data: dict[str, Any]) -> None:
+        """
+        Keep what an event tells.
+
+        Args:
+            topic: Its topic.
+            sid: The session it is about, empty for the room.
+            data: What happened.
+
+        """
+        if topic == ROOM_STATE_TOPIC:
+            self.room = data
+            self.known.update({
+                line['player']: line for line in data['players']
+            })
+        elif topic == MATCH_START_TOPIC:
+            self.match, self.stand = data, {}
+            for former in (self.results, self.progress, self.steps):
+                former.clear()
+        elif topic == MATCH_STATE_TOPIC:
+            self.stand = data
+        elif topic == MATCH_RESULT_TOPIC:
+            self.results[data['player']] = data
+        elif topic == ROOM_RESULT_TOPIC:
+            self.stand = {}
+        else:
+            self.take_session(topic, sid, data)
+
+    def take_session(self, topic: str, sid: str, data: dict[str, Any]) -> None:
+        """
+        Keep what an event tells of a session.
+
+        Args:
+            topic: Its topic.
+            sid: The session.
+            data: What happened.
+
+        """
+        if topic == INFO_TOPIC:
+            self.infos[sid] = data
+        elif topic == STATE_TOPIC:
+            self.states[sid] = data['state']
+        elif topic == SCRAMBLE_TOPIC:
+            self.progress.pop(sid, None)
+        elif topic == PROGRESS_TOPIC:
+            self.progress[sid] = data
+        elif topic == STEP_TOPIC:
+            self.steps.setdefault(sid, []).append(data)
+
+    # Where the room stands
+
+    @property
+    def players(self) -> list[dict[str, Any]]:
+        """Those who play, in the order they came."""
+        return [
+            line for line in self.room.get('players', [])
+            if line['role'] == Role.PLAYER
+        ]
+
+    @property
+    def others(self) -> list[dict[str, Any]]:
+        """The same, without the one in front of the screen."""
+        return [
+            line for line in self.players if line['player'] != self.player
+        ]
+
+    @property
+    def mine(self) -> dict[str, Any]:
+        """What the room says of the one in front of the screen."""
+        return next((
+            line for line in self.players if line['player'] == self.player
+        ), {})
+
+    @property
+    def is_ready(self) -> bool:
+        """Tell whether the player wants to play on."""
+        return bool(self.mine.get('ready'))
+
+    @property
+    def is_host(self) -> bool:
+        """Tell whether the player may remove someone."""
+        return bool(self.room.get('host') == self.player)
+
+    @property
+    def is_waiting(self) -> bool:
+        """Tell whether no battle is under way."""
+        phase: str = self.room.get('phase', RoomPhase.WAITING)
+
+        return phase != RoomPhase.RUNNING
+
+    @property
+    def humans(self) -> list[str]:
+        """The other humans who are in the room."""
+        return [
+            line['player'] for line in self.room.get('players', [])
+            if line['kind'] == Kind.HUMAN and line['player'] != self.player
+        ]
+
+    @property
+    def phase(self) -> str:
+        """Where the match stands, empty without one."""
+        return '' if self.is_waiting else str(self.stand.get('phase', ''))
+
+    @property
+    def is_paused(self) -> bool:
+        """Tell whether another match follows the one that is over."""
+        return (
+            self.phase == MatchPhase.OVER
+            and self.stand['until'] is not None
+        )
+
+    @property
+    def title(self) -> str:
+        """What the match is called."""
+        return f'Match { self.count }'
+
+    @property
+    def count(self) -> str:
+        """Rank of the match in the battle, empty without one."""
+        if not self.match or self.is_waiting:
+            return ''
+
+        return f'{ self.match["number"] }/{ self.match["total"] }'
+
+    @property
+    def holders(self) -> list[str]:
+        """Names of the others who are waited for."""
+        return [
+            self.name(player) for player in self.stand.get('waiting', [])
+            if player != self.player
+        ]
+
+    def left(self, now: float) -> int | None:
+        """
+        Count the seconds left where the match stands.
+
+        Args:
+            now: Wall clock of the arena.
+
+        Returns:
+            The seconds, None without a limit.
+
+        """
+        until = self.stand.get('until')
+
+        return None if until is None else max(math.ceil(until - now), 0)
+
+    # Who they are
+
+    def name(self, player: str) -> str:
+        """
+        Name a player.
+
+        Args:
+            player: Their identifier.
+
+        Returns:
+            What they are called.
+
+        """
+        return str(self.known.get(player, {}).get('name', '?'))
+
+    def who(self, player: str, *, there: bool = False) -> Who:
+        """
+        Present a player.
+
+        Args:
+            player: Their identifier.
+            there: Whether to tell who they are in the room.
+
+        Returns:
+            The player, told as a bot everywhere.
+
+        """
+        mine = player == self.player
+        roles = [
+            role for role, held in (
+                ('you', mine),
+                ('host', player == self.room.get('host')),
+            ) if held and there
+        ]
+        if self.known.get(player, {}).get('kind') == Kind.BOT:
+            roles.append('bot')
+
+        return Who(self.name(player), mine, tuple(roles))
+
+    def cube(self, sid: str) -> str:
+        """
+        Name the cube of a session.
+
+        Args:
+            sid: The session.
+
+        Returns:
+            Its name, empty without a cube.
+
+        """
+        source = self.infos.get(sid, {}).get('source')
+        if source is None:
+            return ''
+
+        return source.get('device') or 'Cube'
+
+    # What there is to draw
+
+    def lobby(self, advice: str) -> Lobby:
+        """
+        Show who is there, and who is ready.
+
+        Args:
+            advice: What to do.
+
+        Returns:
+            The room.
+
+        """
+        rules = self.room['rules']
+        matches = rules['matches']
+
+        return Lobby(
+            self.room['room'],
+            f'{ matches } match{ "es" if matches > 1 else "" }, '
+            f'inspection { rules["countdown"]:g}s, best average wins',
+            tuple(
+                Seat(
+                    self.who(line['player'], there=True),
+                    self.cube(line['sid']),
+                    self.presence(line),
+                )
+                for line in self.players
+            ),
+            advice,
+        )
+
+    def presence(self, line: dict[str, Any]) -> Condition:
+        """
+        Tell whether a player is ready.
+
+        Args:
+            line: What the room says of them.
+
+        Returns:
+            Where they stand.
+
+        """
+        if line['away'] is not None:
+            return Condition('bad', 'away')
+        if line['ready']:
+            return Condition('good', 'ready')
+        if not self.cube(line['sid']):
+            return Condition('none', 'no cube')
+
+        return Condition('none', 'not ready')
+
+    def scramblers(self) -> tuple[Rival, ...]:
+        """
+        Tell where the others are of their scramble.
+
+        Returns:
+            The others.
+
+        """
+        rivals = []
+        for line in self.others:
+            who, sid = self.who(line['player']), line['sid']
+            state = self.states.get(sid, '')
+            progress = self.progress.get(sid)
+            condition = self.absence(line)
+            if condition is None and state in SCRAMBLED_STATES:
+                condition = Condition('good', 'scrambled')
+            elif condition is None and progress is None:
+                condition = Condition('wait', 'scrambling')
+            if condition is not None or progress is None:
+                rivals.append(Rival(who, condition))
+            else:
+                rivals.append(Rival(
+                    who, done=progress['done'], total=progress['total'],
+                ))
+
+        return tuple(rivals)
+
+    def absence(self, line: dict[str, Any]) -> Condition | None:
+        """
+        Tell why a player is out of the match, if they are.
+
+        Args:
+            line: What the room says of them.
+
+        Returns:
+            Where they stand, None as long as they play.
+
+        """
+        result = self.results.get(line['player'])
+        if line['away'] is not None:
+            return Condition('bad', 'away')
+        if result is not None and result['cause'] != Cause.SOLVED:
+            return Condition('bad', CAUSES.get(result['cause'], 'DNF'))
+        if self.states.get(line['sid']) == 'init' and result is None:
+            return Condition('bad', 'no cube')
+
+        return None
+
+    def solvers(self) -> tuple[Rival, ...]:
+        """
+        Tell where the others are of their solve.
+
+        Returns:
+            The others.
+
+        """
+        rivals = []
+        own = self.results.get(self.player, {})
+        for line in self.others:
+            player, sid = line['player'], line['sid']
+            who, steps = self.who(player), self.steps.get(sid, [])
+            result = self.results.get(player)
+            condition = self.absence(line)
+            if condition is not None:
+                rivals.append(Rival(who, condition))
+            elif result is not None:
+                arrived = own.get('cause') == Cause.SOLVED
+                rivals.append(Rival(
+                    who, Condition('good', 'solved'), time=result['time'],
+                    gap=own['time'] - result['time'] if arrived else None,
+                ))
+            elif steps:
+                names = [step['name'] for step in steps]
+                rivals.append(Rival(
+                    who, step=names[-1], colour=step_colours(names)[-1],
+                    time=steps[-1]['time'], gap=self.gap(steps),
+                ))
+            else:
+                rivals.append(Rival(who, Condition('wait', 'solving')))
+
+        return tuple(rivals)
+
+    def gap(self, steps: list[dict[str, Any]]) -> int | None:
+        """
+        Compare a player to the one in front of the screen.
+
+        Args:
+            steps: The steps they did.
+
+        Returns:
+            What was lost on them at the last step both did, None when
+            there is none.
+
+        """
+        own = {
+            step['name']: step['time']
+            for step in self.steps.get(self.mine.get('sid') or '', [])
+        }
+
+        return next((
+            own[step['name']] - step['time']
+            for step in reversed(steps) if step['name'] in own
+        ), None)
+
+    @property
+    def arrival(self) -> str:
+        """What the match was worth for the player, its rank included."""
+        result = self.results[self.player]
+        if result['cause'] != Cause.SOLVED:
+            return f'DNF, { CAUSES.get(result["cause"], "no time") }'
+
+        ahead = sum(
+            other['cause'] == Cause.SOLVED and other['time'] < result['time']
+            for other in self.results.values()
+        )
+        place = 'the first' if not ahead else f'number { ahead + 1 }'
+
+        return f'You are { place }, { format_time(result["time"]).strip() }'
+
+    @staticmethod
+    def score_condition(result: dict[str, Any]) -> Condition:
+        """
+        Tell what is thought of a result.
+
+        Args:
+            result: The result.
+
+        Returns:
+            The verdict, or why there is no time.
+
+        """
+        if result['cause'] != Cause.SOLVED:
+            return Condition('bad', CAUSES.get(result['cause'], 'DNF'))
+        if result['verdict'] == Judgment.VERIFIED:
+            return Condition('good', 'verified')
+
+        reasons = ', '.join(
+            reason.replace('_', ' ') for reason in result['reasons']
+        )
+
+        return Condition('bad', f'{ result["verdict"] }: { reasons }')
+
+    def standings(
+            self, lines: Iterable[dict[str, Any]],
+    ) -> tuple[Standing, ...]:
+        """
+        Read where a battle stands.
+
+        Args:
+            lines: The players, as they are told.
+
+        Returns:
+            The players, the first one first.
+
+        """
+        return tuple(
+            Standing(
+                self.who(line['player']), line['rank'], line['average'],
+                line['best'], line['wins'], tuple(line['times']),
+            )
+            for line in lines
+        )
+
+    def match_view(self, end: dict[str, Any]) -> MatchView:
+        """
+        Sum up a match.
+
+        Args:
+            end: What the arena tells of its end.
+
+        Returns:
+            The match.
+
+        """
+        ranking = end['ranking']
+        times = {
+            player: self.results[player]['time'] for player in ranking
+        }
+        first = min(times.values(), default=0)
+        ranks = {
+            player: 1 + sum(other < time for other in times.values())
+            for player, time in times.items()
+        }
+        others = [player for player in self.results if player not in times]
+
+        return MatchView(
+            self.title,
+            self.verdict(
+                times.get(self.player, 0),
+                [
+                    time for player, time in times.items()
+                    if player != self.player
+                ],
+                self.player in self.results,
+            ),
+            tuple(
+                Score(
+                    self.who(player), ranks.get(player, 0),
+                    self.results[player]['time']
+                    if self.results[player]['cause'] == Cause.SOLVED else 0,
+                    times.get(player, first) - first,
+                    self.score_condition(self.results[player]),
+                )
+                for player in (*ranking, *others)
+            ),
+            self.standings(end['standings']),
+        )
+
+    def battle_view(self, result: dict[str, Any]) -> BattleView:
+        """
+        Sum up a battle.
+
+        Args:
+            result: What the arena tells of its end.
+
+        Returns:
+            The battle.
+
+        """
+        lines = result['standings']
+        worth = {line['player']: line['average'] or 0 for line in lines}
+        played = max((len(line['times']) for line in lines), default=0)
+        own = worth.pop(self.player, None)
+        rank = next((
+            line['rank'] for line in lines if line['player'] == self.player
+        ), 0)
+        verdict = self.verdict(
+            own or 0, [time for time in worth.values() if time],
+            own is not None,
+        )
+        if verdict.margin:
+            verdict = verdict._replace(margin=f'{ verdict.margin } on average')
+        elif rank == 1 and any(any(line['times']) for line in lines):
+            # A best time decides where no average does
+            verdict = Verdict('WIN', '', 'good')
+
+        return BattleView(
+            f'Battle { self.room["room"] }',
+            verdict,
+            self.standings(lines),
+            trimmed=(
+                self.room['rules']['matches'] >= TRIMMED_MATCHES
+                and played > TRIMMED_RESULTS
+            ),
+            abandoned=result['reason'] == BattleEnd.ABANDONED,
+        )
+
+    @staticmethod
+    def verdict(own: int, others: list[int], played: bool) -> Verdict:  # ruff: ignore[boolean-annotated-positional-parameter]
+        """
+        Tell whether the player won.
+
+        Args:
+            own: Their time, 0 for a DNF.
+            others: Times of the others, the DNF being left out.
+            played: Whether they were part of it.
+
+        Returns:
+            What came out of it. A tie is a win.
+
+        """
+        if not played:
+            return Verdict()
+        if not own:
+            return Verdict('DNF', '', 'bad')
+        if not others:
+            return Verdict('WIN', '', 'good')
+
+        margin = own - min(others)
+        text = f'by { format_duration(abs(margin)) }'
+
+        return (
+            Verdict('LOSS', text, 'bad') if margin > 0
+            else Verdict('WIN', text, 'good')
+        )

@@ -28,9 +28,12 @@ from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from term_timer.bluetooth.replay import ReplayPayload
 from term_timer.client.connection import DaemonClient
 from term_timer.client.connection import DaemonGoneError
-from term_timer.client.connection import DaemonUnreachableError
+from term_timer.client.connection import GoneError
+from term_timer.client.connection import ServerClient
+from term_timer.client.connection import UnreachableError
 from term_timer.client.consultation import stored_solves
 from term_timer.client.cube import CubeSource
+from term_timer.client.cube import Sender
 from term_timer.client.footer import Footer
 from term_timer.client.footer import lost_keys
 from term_timer.client.footer import session_keys
@@ -165,13 +168,15 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         self.launcher = launcher or DaemonLauncher()
 
         self.inbox: asyncio.Queue[Step] = asyncio.Queue()
-        self.footer = Footer(self.kind.value, options)
+        self.footer = self.build_footer()
         self.screen = self.build_screen()
         self.cube = cube or self.build_cube()
         self.cube.lost = partial(self.put, self.on_cube_lost)
         self.cube.changed = self.tell_cube
         self.cube.free_play = options.free_play
-        self.daemon = DaemonClient(NAME, home=self.launcher.home)
+        self.daemon: ServerClient = DaemonClient(
+            NAME, home=self.launcher.home,
+        )
 
         # What the daemon says
         self.sid = ''
@@ -211,7 +216,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         self.reason = ''
         self.code = 0
         # The connection whose events are queued
-        self.heard: DaemonClient | None = None
+        self.heard: ServerClient | None = None
 
         self.handlers: dict[
             str, Callable[[dict[str, Any]], Awaitable[None]],
@@ -229,6 +234,16 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             'session.end': self.on_end,
             STOPPING_TOPIC: self.on_stopping,
         }
+
+    def build_footer(self) -> Footer:
+        """
+        Prepare the keys and the status bar of the session.
+
+        Returns:
+            The footer.
+
+        """
+        return Footer(self.kind.value, self.options)
 
     def build_screen(self) -> SolveScreen:
         """
@@ -301,7 +316,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         """
         try:
             return await self.go_through()
-        except (LaunchError, DaemonUnreachableError, ProtocolError) as error:
+        except (LaunchError, UnreachableError, ProtocolError) as error:
             logger.warning('Session given up: %s', error)
             await self.screen.wipe()
             self.screen.say(str(error), 'bad')
@@ -368,7 +383,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         """
         try:
             self.drain()
-        except DaemonGoneError as error:
+        except GoneError as error:
             msg = 'The daemon left, see its log.'
             raise LaunchError(msg) from error
         self.info = self.snapshot[INFO_TOPIC]
@@ -450,13 +465,8 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
 
         try:
             async with asyncio.timeout(LEAVE_DELAY):
-                if self.sid and not self.reason:
-                    self.hear()
-                    await self.daemon.request(
-                        'session.close', sid=self.sid,
-                    )
-                    await self.follow()
-        except (TimeoutError, DaemonGoneError, ProtocolError) as error:
+                await self.take_leave()
+        except (TimeoutError, GoneError, ProtocolError) as error:
             logger.warning('The session was not closed: %r', error)
         except OSError as error:
             logger.info('Nothing can be drawn any more: %s', error)
@@ -477,12 +487,20 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         if self.daemon.refusals:
             logger.warning('Refused by the daemon: %s', self.daemon.refusals)
 
+    async def take_leave(self) -> None:
+        """Close the session, and hear what becomes of it."""
+        if self.sid and not self.reason:
+            self.hear()
+            await self.daemon.request('session.close', sid=self.sid)
+            await self.follow()
+
     # The daemon
 
     async def reach(self) -> None:
         """Find the daemon, or start it."""
-        self.daemon = DaemonClient(NAME, home=self.launcher.home)
-        await self.launcher.connect(self.daemon)
+        daemon = DaemonClient(NAME, home=self.launcher.home)
+        self.daemon = daemon
+        await self.launcher.connect(daemon)
 
         self.footer.tell(daemon='outdated' if self.daemon.outdated else '')
         if self.daemon.outdated:
@@ -642,7 +660,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             return
         try:
             await self.arrive()
-        except DaemonGoneError:
+        except GoneError:
             await self.on_gone()
 
     def drain(self) -> None:
@@ -708,7 +726,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             self.heard = self.daemon
             spawn(self.listen(self.daemon), 'daemon-events')
 
-    async def listen(self, daemon: DaemonClient) -> None:
+    async def listen(self, daemon: ServerClient) -> None:
         """
         Queue what the daemon tells, up to its last word.
 
@@ -717,12 +735,22 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
 
         """
         while (event := await daemon.events.get()) is not None:
-            if event['sid'] in {'', self.sid}:
-                handler = self.handlers.get(event['topic'])
-                if handler is not None:
-                    self.put(partial(handler, event['data']))
+            self.dispatch(event)
 
         self.put(self.on_gone)
+
+    def dispatch(self, event: dict[str, Any]) -> None:
+        """
+        Queue an event for what handles it, if anything does.
+
+        Args:
+            event: The event.
+
+        """
+        if event['sid'] in {'', self.sid}:
+            handler = self.handlers.get(event['topic'])
+            if handler is not None:
+                self.put(partial(handler, event['data']))
 
     def put(self, step: Step) -> None:
         """
@@ -748,7 +776,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         """
         try:
             await self.daemon.request(command, sid=self.sid, **args)
-        except DaemonGoneError:
+        except GoneError:
             logger.info('%s not heard, the daemon is gone', command)
         except ProtocolError as error:
             logger.info('%s refused: %s %s', command, error.code, error)
@@ -797,7 +825,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         )
 
         for _ in range(RETURNS):
-            with suppress(DaemonGoneError):
+            with suppress(GoneError):
                 await self.reach()
                 await self.enter()
                 if not self.reason:
@@ -856,10 +884,20 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
 
         """
         if self.sid:
-            with suppress(DaemonGoneError):
+            with suppress(GoneError):
                 await self.daemon.send(
                     LINK_TOPIC, connected=False, reason=reason,
                 )
+
+    @property
+    def sender(self) -> Sender:
+        """What takes all that the cube says."""
+        return self.daemon.send
+
+    @property
+    def device(self) -> dict[str, Any]:
+        """What the cube is presented with."""
+        return self.cube.device
 
     async def attach(self) -> None:
         """
@@ -875,12 +913,12 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         self.waiting = False
         # From here on, what the cube does follows the request on the
         # same connection
-        self.cube.send = self.daemon.send
+        self.cube.send = self.sender
         try:
             await self.daemon.request(
                 'source.attach',
                 sid=self.sid,
-                device=self.cube.device,
+                device=self.device,
                 facelets=self.cube.followed.facelets,
             )
         except ProtocolError:
@@ -918,7 +956,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         if found:
             try:
                 await self.attach()
-            except DaemonGoneError:
+            except GoneError:
                 logger.info('The daemon left while the cube came back')
         else:
             await self.prompt()
@@ -1445,7 +1483,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
             return await self.ask_history(
                 '' if self.info['name'] == 'default' else self.info['name'],
             )
-        except (DaemonGoneError, ProtocolError) as error:
+        except (GoneError, ProtocolError) as error:
             logger.warning('No history: %s', error)
             self.screen.say(
                 'The former solves are out of reach, '

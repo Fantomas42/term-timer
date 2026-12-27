@@ -31,7 +31,11 @@ from term_timer.protocol.frames import encode
 WELCOME_DELAY: Final = 5.0
 
 
-class DaemonUnreachableError(Exception):
+class UnreachableError(Exception):
+    """Nobody answers, or not who was looked for."""
+
+
+class DaemonUnreachableError(UnreachableError):
     """Nobody answers behind the address of the daemon."""
 
 

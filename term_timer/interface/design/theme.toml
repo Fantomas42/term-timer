@@ -10,7 +10,8 @@ default = 'nuit'
 
 # Status bar tags, the only names allowed to paint a background
 labels = [
-    'solve', 'daily', 'ghost', 'trainer', 'driller', 'caution', 'bad',
+    'solve', 'daily', 'ghost', 'trainer', 'driller', 'battle', 'caution',
+    'bad',
 ]
 
 # Rules, frames and scales: no text is read in them, so that their contrast
@@ -144,6 +145,7 @@ daily = '#00FFCC'
 ghost = '#5F9EA0'
 trainer = '#5555CC'
 driller = '#FF6666'
+battle = '#C8FF00'
 routine = '#55CCFF'
 
 [senses.cards]

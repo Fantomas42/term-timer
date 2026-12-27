@@ -1,0 +1,32 @@
+=== 60 columns
+
+Players ─────────────────────────────── 12s left to scramble
+Player                     Scramble
+─────────────────────────────────────────────────────
+Bob                        ━━━━━━━────────────── 7/20
+[bold]WWWWWWWWWWWW[/bold]  ✕ not scrambled in time
+Bot 30 bot                 ● scrambled
+=== 100 columns
+│
+│ Players ─────────────────────────────────────────────────────────────────── 12s left to scramble
+│ Player                     Scramble
+│ ─────────────────────────────────────────────────────
+│ Bob                        ━━━━━━━────────────── 7/20
+│ [bold]WWWWWWWWWWWW[/bold]  ✕ not scrambled in time
+│ Bot 30 bot                 ● scrambled
+=== 140 columns
+│
+│ Players ─────────────────────────────────────────────────────────────────── 12s left to scramble
+│ Player                     Scramble
+│ ─────────────────────────────────────────────────────
+│ Bob                        ━━━━━━━────────────── 7/20
+│ [bold]WWWWWWWWWWWW[/bold]  ✕ not scrambled in time
+│ Bot 30 bot                 ● scrambled
+=== styles, 100 columns
+  1 accent[│]
+  2 accent[│] dim[Players] faint[─] caution[12s left to scramble]
+  3 accent[│] dim[Player] dim[Scramble]
+  4 accent[│] faint[─]
+  5 accent[│] text[Bob] applied[━] faint[─] dim[7/20]
+  6 accent[│] text[[bold]WWWWWWWWWWWW[/bold]] bold bad[✕] text[not scrambled in time]
+  7 accent[│] text[Bot 30] dim[bot] bold good[●] text[scrambled]

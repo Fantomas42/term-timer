@@ -1,9 +1,12 @@
 """Who a player is: a key, and the proof of holding it."""
 import binascii
+import os
 from base64 import b64decode
 from base64 import b64encode
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
+from pathlib import Path
 from typing import Final
 from typing import Self
 
@@ -11,14 +14,25 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding
+from cryptography.hazmat.primitives.serialization import NoEncryption
+from cryptography.hazmat.primitives.serialization import PrivateFormat
 from cryptography.hazmat.primitives.serialization import PublicFormat
 from cryptography.hazmat.primitives.serialization import load_der_public_key
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
 from term_timer.protocol.frames import VERSION
 from term_timer.protocol.frames import BadRequestError
 
 # Digits of the fingerprint of a key naming its player
 PLAYER_LENGTH: Final = 16
+
+
+# Nobody else reads the key: who has it plays under the name of its owner
+PRIVATE_MODE: Final = 0o600
+
+
+class IdentityError(Exception):
+    """The key of a player cannot be read, nor made."""
 
 
 def proof_text(nonce: str, fingerprint: str) -> bytes:
@@ -143,6 +157,50 @@ class Identity:
 
         """
         return cls(Ed25519PrivateKey.generate())
+
+    @classmethod
+    def keep(cls, path: Path) -> Self:
+        """
+        Find the player of this machine, made the first time.
+
+        A key that cannot be read is never written over: it is what a
+        player is known by.
+
+        Args:
+            path: Where the key is.
+
+        Returns:
+            Their identity.
+
+        Raises:
+            IdentityError: It cannot be read, nor written.
+
+        """
+        try:
+            if not path.exists():
+                made = cls.generate()
+                with open(
+                        path, 'xb', opener=partial(os.open, mode=PRIVATE_MODE),
+                ) as file:
+                    file.write(made.pem)
+                return made
+            key = load_pem_private_key(path.read_bytes(), None)
+        except (OSError, TypeError, ValueError) as error:
+            msg = f'The key of the player cannot be read, { path }: { error }'
+            raise IdentityError(msg) from error
+
+        if not isinstance(key, Ed25519PrivateKey):
+            msg = f'{ path } is not the key of a player'
+            raise IdentityError(msg)
+
+        return cls(key)
+
+    @property
+    def pem(self) -> bytes:
+        """The key, as it is kept."""
+        return self.key.private_bytes(
+            Encoding.PEM, PrivateFormat.PKCS8, NoEncryption(),
+        )
 
     @property
     def public(self) -> PublicIdentity:

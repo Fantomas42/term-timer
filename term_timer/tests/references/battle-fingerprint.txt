@@ -1,0 +1,24 @@
+=== 60 columns
+▲ Compare the fingerprint of this arena:
+
+9f2c 61d0 7be8 4a35 c1d2 f09a 6b7e 4418
+
+Does the host see the same one? (y/N)
+=== 100 columns
+▲ Compare the fingerprint of this arena:
+
+9f2c 61d0 7be8 4a35 c1d2 f09a 6b7e 4418
+
+Does the host see the same one? (y/N)
+=== 140 columns
+▲ Compare the fingerprint of this arena:
+
+9f2c 61d0 7be8 4a35 c1d2 f09a 6b7e 4418
+
+Does the host see the same one? (y/N)
+=== styles, 100 columns
+  1 bold caution[▲]
+  2
+  3 bold text[9f2c 61d0 7be8 4a35 c1d2 f09a 6b7e 4418]
+  4
+  5 text[Does the host see the same one? (y/N)]

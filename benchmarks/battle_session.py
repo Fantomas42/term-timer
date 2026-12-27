@@ -131,7 +131,7 @@ class Battle:
             for time in self.options.times:
                 await self.launch(
                     'term_timer.arena.bot', opened['invitation'],
-                    '--time', str(time),
+                    '--time', str(time), '--spread', '0',
                 )
 
             # A player who is not ready holds the battle: two bots would

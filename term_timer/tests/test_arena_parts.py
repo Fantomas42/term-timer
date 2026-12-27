@@ -1,5 +1,6 @@
 """Tests for the parts of an arena: its link, its keys, its clocks."""
 import ssl
+import stat
 import unittest
 from base64 import b64encode
 from pathlib import Path
@@ -11,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding
 from cryptography.hazmat.primitives.serialization import PublicFormat
 
+from term_timer.arena.bot import Bot
 from term_timer.arena.clocks import ClientClock
 from term_timer.arena.door import Certificate
 from term_timer.arena.door import lan_address
@@ -24,8 +26,10 @@ from term_timer.engine.room import Rules
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.identity import Identity
+from term_timer.protocol.identity import IdentityError
 from term_timer.protocol.identity import PublicIdentity
 from term_timer.protocol.identity import proof_text
+from term_timer.protocol.invitation import USUAL_PORT
 from term_timer.protocol.invitation import Invitation
 from term_timer.protocol.invitation import certificate_print
 
@@ -58,6 +62,23 @@ class TestInvitation(unittest.TestCase):
         ):
             with self.subTest(link=link), self.assertRaises(BadRequestError):
                 Invitation.read(link)
+
+    def test_located(self) -> None:
+        """An address and a code do without a link, in any case."""
+        self.assertEqual(
+            Invitation.locate('ann-pc.local', 'k7qm'),
+            ('ann-pc.local', USUAL_PORT, 'K7QM', ''),
+        )
+        self.assertEqual(Invitation.locate('10.0.0.2:4000', 'K7QM').port, 4000)
+        for place, room in (
+                ('', 'K7QM'), ('a b', 'K7QM'), ('10.0.0.2:', 'K7QM'),
+                ('10.0.0.2', 'K0QM'), ('10.0.0.2', 'K7QMM'),
+        ):
+            with (
+                    self.subTest(place=place, room=room),
+                    self.assertRaises(BadRequestError),
+            ):
+                Invitation.locate(place, room)
 
     def test_recognise(self) -> None:
         """Only the certificate of the arena has its fingerprint."""
@@ -93,6 +114,30 @@ class TestIdentity(unittest.TestCase):
             with self.subTest(signature=signature):
                 self.assertFalse(public.signed(signature, 'nonce', 'print'))
 
+    def test_kept(self) -> None:
+        """A key is made once, for its owner alone, and read again."""
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'new' / 'identity.pem'
+            path.parent.mkdir()
+            kept = Identity.keep(path)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            self.assertEqual(
+                Identity.keep(path).public.text, kept.public.text,
+            )
+
+    def test_unreadable(self) -> None:
+        """A key which cannot be read is never written over."""
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'identity.pem'
+            for content in (b'', b'nonsense'):
+                path.write_bytes(content)
+                with (
+                        self.subTest(content=content),
+                        self.assertRaises(IdentityError),
+                ):
+                    Identity.keep(path)
+                self.assertEqual(path.read_bytes(), content)
+
     def test_signed_text(self) -> None:
         """What is signed is the one of the contract."""
         self.assertEqual(
@@ -116,6 +161,22 @@ class TestIdentity(unittest.TestCase):
         for text in ('', 'AAAA', '!', 'é', other):
             with self.subTest(text=text), self.assertRaises(BadRequestError):
                 PublicIdentity.read(text)
+
+
+class TestBot(unittest.TestCase):
+    """The time a bot takes."""
+
+    def test_spread(self) -> None:
+        """It stays around the time asked, or is that time."""
+        invitation = Invitation.read(LINK)
+        times = {
+            Bot(invitation, name='B', time=20, spread=15).draw_time()
+            for _ in range(200)
+        }
+        self.assertGreater(len(times), 100)
+        self.assertGreaterEqual(min(times), 17)
+        self.assertLessEqual(max(times), 23)
+        self.assertEqual(Bot(invitation, name='B', time=20).draw_time(), 20)
 
 
 class TestDoor(unittest.TestCase):

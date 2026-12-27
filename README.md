@@ -30,6 +30,7 @@ plain JSON files you fully own.
 - The Doctor: per-step diagnostics with personalized, actionable advice
 - Detailed statistics, trend graphs and distribution histograms
 - Drill, daily scramble and scriptable practice routines
+- Battles on your local network, against friends or bots
 - Interactive browse/config TUIs and local HTML reports
 - Live event stream, for a 3D view of your cube and anything else you plug in
 - Fully offline, csTimer and Cubeast import
@@ -184,6 +185,15 @@ about to forget them.
 - **Routine** — script a full practice session in JSON (warm-up drills,
   targeted training, daily and ghost races, timed solves) and run it in one
   command; ready-made routines ship in `docs/routines/`
+
+### Battles
+
+- **Battle** — everyone gets the same scramble, the same inspection and the
+  same GO, on the local network; the best average wins
+- See where the others are, step by step, while you solve
+- Bots to train against, each solving around the time you give it
+- No server to rent nor account to make: the host shares a link, and the
+  connection is encrypted
 
 ### Statistics & visualization
 
@@ -349,6 +359,18 @@ Run a ready-made practice routine :
 term-timer routine docs/routines/daily.json
 ```
 
+Battle against two bots, solving around 30 and 40 seconds :
+
+```console
+term-timer battle host -b --bots 30 40
+```
+
+Join the room of a friend, with the link they share :
+
+```console
+term-timer battle join 'tt-arena://192.168.1.20:5344/K7QM?fp=…' -b
+```
+
 Show statistics on recorded solves :
 
 ```console
@@ -428,7 +450,7 @@ community have been invaluable to this project.
 
 ```console
 Usage: term-timer [-h]
-                  {daily,solve,train,drill,routine,reset,browse,detail,edit,
+                  {daily,solve,train,drill,routine,battle,reset,browse,detail,edit,
                    delete,list,index,stats,graph,cfop,serve,scramble,import,
                    merge,config}
                   ...
@@ -441,6 +463,7 @@ Positional Arguments:
     train (tr, w)       Start training your OLL/PLL skills.
     drill (dl, dr)      Drill an algorithm repeatedly.
     routine (ro, n)     Run a daily practice routine from a config file.
+    battle (bt, v)      Race others, or bots, on the same scrambles.
     reset (rs, q)       Reset the state of the Bluetooth cube.
     browse (br, b)      Browse solve sessions interactively.
     detail (dt, d)      Display detailed information about solves.

@@ -11,6 +11,7 @@ import asyncio
 import logging
 import sys
 from contextlib import suppress
+from random import SystemRandom
 from typing import Any
 from typing import Final
 
@@ -44,6 +45,9 @@ DEVICE: Final = 'Bot'
 
 USUAL_TIME: Final = 30.0
 
+# Percents a match may be faster, or slower, than the time asked for
+USUAL_SPREAD: Final = 15.0
+
 # The counter of the moves of a cube is on eight bits
 SERIAL_CYCLE: Final = 256
 
@@ -53,6 +57,7 @@ class Bot:
 
     def __init__(
             self, invitation: Invitation, *, name: str, time: float,
+            spread: float = 0,
     ) -> None:
         """
         Prepare a bot, not connected yet.
@@ -61,10 +66,14 @@ class Bot:
             invitation: The room it goes to.
             name: What it is called.
             time: Seconds it takes to solve, from the GO.
+            spread: Percents a match may be away from that time, every
+                time in between being as likely.
 
         """
         self.room = invitation.room
         self.time = time
+        self.spread = spread
+        self.random = SystemRandom()
         self.client = ArenaClient(
             'term-timer-bot', invitation, Identity.generate(),
             player=name, kind=Kind.BOT,
@@ -175,16 +184,28 @@ class Bot:
         for move in self.path(facelets):
             await self.turn(str(move), self.client.clock())
 
+    def draw_time(self) -> float:
+        """
+        Choose what the next solve takes.
+
+        Returns:
+            Its seconds.
+
+        """
+        away = self.spread / 100
+
+        return self.time * self.random.uniform(1 - away, 1 + away)
+
     async def solve(self, go: int) -> None:
         """
-        Solve the cube, the last move being on the chosen time.
+        Solve the cube, the last move being on the time drawn.
 
         Args:
             go: Date of the GO, on the clock of the bot.
 
         """
         solution = self.path(SOLVED_FACELETS_3x3x3)
-        pace = self.time / max(len(solution), 1)
+        pace = self.draw_time() / max(len(solution), 1)
 
         # The connection may close meanwhile, which ends the bot anyway
         with suppress(ArenaGoneError):
@@ -237,9 +258,17 @@ def read_arguments(arguments: list[str]) -> argparse.Namespace:
         '--time', type=float, default=USUAL_TIME,
         help='seconds it takes to solve, %(default)s by default',
     )
+    parser.add_argument(
+        '--spread', type=float, default=USUAL_SPREAD,
+        help='percents a match may be away from it, %(default)s by default',
+    )
     parser.add_argument('--name', default='', help='what it is called')
 
-    return parser.parse_args(arguments)
+    options = parser.parse_args(arguments)
+    if options.time <= 0 or not 0 <= options.spread < 100:
+        parser.error('a time over 0, and a spread from 0 to 100')
+
+    return options
 
 
 def main(arguments: list[str]) -> int:
@@ -257,6 +286,7 @@ def main(arguments: list[str]) -> int:
     try:
         bot = Bot(
             Invitation.read(options.link), time=options.time,
+            spread=options.spread,
             name=options.name or f'Bot { options.time:g}',
         )
         asyncio.run(bot.play())
