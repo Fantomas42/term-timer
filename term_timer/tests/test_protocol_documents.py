@@ -41,7 +41,7 @@ ARENA_TOPICS: Final = frozenset({'session.countdown'})
 
 ARENA_ERRORS: Final = frozenset({'not_host'})
 
-ARENA_CLOSE_CODES: Final = frozenset({4409})
+ARENA_CLOSE_CODES: Final = frozenset({4403, 4409})
 
 HEADING: Final = re.compile(r'^#{1,6} ', re.MULTILINE)
 

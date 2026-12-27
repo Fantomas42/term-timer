@@ -458,6 +458,7 @@ and finds its place again through the snapshot.
 |---|---|
 | `4400` | The first frame is not a valid `hello` |
 | `4401` | Wrong token, or wrong proof |
+| `4403` | The host removed this player. A client does not come back by itself. Arena only |
 | `4408` | Too slow |
 | `4409` | The same player came back on another connection, which took the seat. Arena only |
 | `4410` | The server stops. `daemon.stopping` says whether it comes back; an arena never does |
@@ -735,6 +736,7 @@ written, a running one is lost.
 | `room.ready` | player | `ready` | |
 | `room.leave` | * | | |
 | `room.judge` | H | `match`, `player`, `ruling` (`accept`, `refuse`) | |
+| `room.remove` | H | `player` | |
 
 `rules`, all optional, are the same for everyone and never change once
 the room is open:
@@ -760,6 +762,9 @@ the room is open:
   `source.detach` and `attempt.stop`. The others are `not_allowed`.
 - `room.judge` on a result there is nothing to rule about is
   `not_allowed`.
+- `room.remove` works in any phase, on a bot, a spectator or a player who
+  is away too. Someone who is not in the room is `not_found`, and the host
+  is `not_allowed`: they use `room.leave`. See [Absences](#absences).
 
 #### Telling the time
 
@@ -1158,6 +1163,11 @@ the battle.**
   left are `DNF`, `left`, for that player. With a single player left the
   battle ends, `abandoned`, its averages being those of the matches
   played.
+- The host may remove someone, who would never be ready for instance. It
+  is a `room.leave` they did not ask for: the seat is given up at once,
+  and their connection closed, `4403`. If everyone left is ready, two
+  players at least, what was waiting for them starts. Nobody is banned:
+  they may join again, as a new player.
 - When the host is gone, on purpose or past the delay, the human who has
   been there the longest becomes the host.
 - Without any human left for 120 seconds, the room is `closed`, and the
