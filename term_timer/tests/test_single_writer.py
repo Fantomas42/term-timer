@@ -36,6 +36,7 @@ OTHERS: Final = {
     'config_edit/toolbar.py': 'the configuration',
     'logger.py': 'the log',
     'daemon/logs.py': 'the log of the daemon',
+    'arena/door.py': 'its key, for the time Python takes to read it',
     'panic.py': 'the log, on a freeze',
     'protocol/discovery.py': 'the address of the daemon, and its lock',
     'client/launcher.py': 'what a daemon that fails says',

@@ -30,7 +30,7 @@ PACKAGE: Final = Path(__file__).parents[2]
 # What draws nothing in the terminal, or does it with Textual
 APART: Final = (
     'tests/', 'poc/', 'server/', 'browse/', 'config_edit/', 'daemon/',
-    'engine/', 'protocol/',
+    'arena/', 'engine/', 'protocol/',
 )
 
 RULES: Final[frozenset[Rule]] = frozenset({

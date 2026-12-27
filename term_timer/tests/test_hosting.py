@@ -21,7 +21,7 @@ class TestHosting(unittest.TestCase):
     """What hosts a session knows nothing of the server doing it."""
 
     def test_no_daemon(self) -> None:
-        """Nothing of the daemon is needed, nor of its files."""
+        """Nothing of a server is needed, nor of its files."""
         paths = sorted(ROOT.glob('*.py'))
         self.assertIn(ROOT / 'server.py', paths)
 
@@ -34,7 +34,9 @@ class TestHosting(unittest.TestCase):
                 }
                 self.assertFalse([
                     module for module in modules
-                    if module.startswith('term_timer.daemon')
+                    if module.startswith(
+                        ('term_timer.daemon', 'term_timer.arena'),
+                    )
                 ])
 
     def test_no_page(self) -> None:

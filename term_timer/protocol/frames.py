@@ -1,5 +1,6 @@
 """Frames of the protocol: their names, their spelling, their checks."""
 import json
+import math
 import re
 from enum import IntEnum
 from enum import StrEnum
@@ -13,6 +14,10 @@ VERSION: Final = 2
 MAX_FRAME: Final = 16 * 1024 * 1024
 
 DAEMON_SOURCE: Final = 'daemon'
+ARENA_SOURCE: Final = 'arena'
+
+# Kind of the sessions of an arena
+MATCH_KIND: Final = 'match'
 
 LINK_TOPIC: Final = 'cube.link'
 FACELETS_TOPIC: Final = 'cube.facelets'
@@ -30,6 +35,10 @@ DRILL_TOPIC: Final = 'session.drill'
 
 STOPPING_TOPIC: Final = 'daemon.stopping'
 RELOADED_TOPIC: Final = 'daemon.reloaded'
+
+# The arena asks for the time of a client, which tells it
+CLOCK_TOPIC: Final = 'arena.clock'
+TELL_TOPIC: Final = 'clock.tell'
 
 # What a source sends, passed on to the observers as it is
 CUBE_TOPICS: Final = frozenset({
@@ -73,7 +82,9 @@ class CloseCode(IntEnum):
 
     BAD_HELLO = 4400
     REFUSED = 4401
+    REMOVED = 4403
     TOO_SLOW = 4408
+    REPLACED = 4409
     STOPPING = 4410
     BAD_VERSION = 4426
 
@@ -89,7 +100,7 @@ class Kind(StrEnum):
 
 
 class ErrorCode(StrEnum):
-    """Errors of a daemon, the ones of the engine included."""
+    """Errors of a server, the ones of the engine included."""
 
     BAD_REQUEST = 'bad_request'
     UNKNOWN_COMMAND = 'unknown_command'
@@ -97,6 +108,7 @@ class ErrorCode(StrEnum):
     NOT_ALLOWED = 'not_allowed'
     NOT_PILOT = 'not_pilot'
     NOT_SOURCE = 'not_source'
+    NOT_HOST = 'not_host'
     PILOT_TAKEN = 'pilot_taken'
     SOURCE_TAKEN = 'source_taken'
     UNKNOWN_SESSION = 'unknown_session'
@@ -351,7 +363,8 @@ class Fields:
         if (
                 isinstance(value, bool)
                 or not isinstance(value, int | float)
-                or value < 0
+                # JSON spells the infinity 1e999
+                or not 0 <= value < math.inf
         ):
             msg = f'{ name } is a positive number'
             raise BadRequestError(msg)

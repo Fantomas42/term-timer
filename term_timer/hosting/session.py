@@ -40,7 +40,6 @@ from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.protocol.frames import STICKY_TOPICS
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Fields
-from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
 
 if TYPE_CHECKING:
@@ -66,7 +65,7 @@ class HostedRequest(Protocol):
         """Name of the session, empty for the default one."""
 
     @property
-    def kind(self) -> Kind:
+    def kind(self) -> str:
         """Kind of the session."""
 
     @property

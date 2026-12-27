@@ -14,11 +14,17 @@ from pathlib import Path
 from typing import Final
 from unittest.mock import Mock
 
+from term_timer.arena.server import Arena
 from term_timer.daemon.queries import QUERIES
 from term_timer.daemon.server import Daemon
 from term_timer.engine.events import Reason
+from term_timer.engine.room import COUNTDOWN_TOPIC
+from term_timer.engine.room import MATCH_RESULT_TOPIC
+from term_timer.engine.room import ROOM_STICKY_TOPICS
+from term_timer.protocol.frames import CLOCK_TOPIC
 from term_timer.protocol.frames import CUBE_TOPICS
 from term_timer.protocol.frames import STICKY_TOPICS
+from term_timer.protocol.frames import TELL_TOPIC
 from term_timer.protocol.frames import CloseCode
 from term_timer.protocol.frames import ErrorCode
 from term_timer.tests.terminal import ROOT
@@ -34,14 +40,15 @@ GUIDES: Final = (DOCUMENTS / 'README.md', DOCUMENTS / 'AGENTS.md')
 
 EXAMPLES: Final = DOCUMENTS / 'examples'
 
-# Not written yet, and the only things the contract may have alone
+# What only the arena has
 ARENA_PLANES: Final = ('arena.', 'clock.', 'room.', 'match.')
 
 ARENA_TOPICS: Final = frozenset({'session.countdown'})
 
-ARENA_ERRORS: Final = frozenset({'not_host'})
+# Not written yet, and the only things the contract may have alone
+FUTURE_COMMANDS: Final = frozenset({'room.judge'})
 
-ARENA_CLOSE_CODES: Final = frozenset({4403, 4409})
+FUTURE_TOPICS: Final = frozenset({'match.ruling'})
 
 HEADING: Final = re.compile(r'^#{1,6} ', re.MULTILINE)
 
@@ -147,6 +154,39 @@ class TestContract(unittest.TestCase):
         self.addCleanup(daemon.worker.shutdown)
         self.assertEqual(described, {*daemon.commands, *QUERIES})
 
+    def test_arena_commands(self) -> None:
+        """Every command of an arena is described, and exists."""
+        arena = Arena()
+        self.addCleanup(arena.worker.shutdown)
+        # Refused on purpose, or shared with the daemon
+        self.assertEqual(
+            names('### The arena') - FUTURE_COMMANDS,
+            {name for name in arena.commands if name.startswith('room.')},
+        )
+        self.assertLessEqual(
+            {name for name in arena.commands if not name.startswith('room.')},
+            names('### Sessions'),
+        )
+        self.assertEqual(names('#### Telling the time'), {TELL_TOPIC})
+
+    def test_arena_topics(self) -> None:
+        """Every event of an arena is described, and the states marked."""
+        table = rows(section('### `room.*` and `match.*` — the arena'))
+        described = {
+            name for row in table for name in NAME.findall(row[0])
+        }
+        self.assertEqual(described - FUTURE_TOPICS, {
+            CLOCK_TOPIC, COUNTDOWN_TOPIC, MATCH_RESULT_TOPIC,
+            *ROOM_STICKY_TOPICS,
+        })
+        self.assertEqual(
+            {
+                name for row in table if row[1] == '●'
+                for name in NAME.findall(row[0])
+            },
+            ROOM_STICKY_TOPICS,
+        )
+
     def test_errors(self) -> None:
         """Every error code is described, and exists."""
         described = {
@@ -154,7 +194,7 @@ class TestContract(unittest.TestCase):
             for code in re.findall(r'`([a-z_]+)`', row[0])
         }
         self.assertEqual(
-            described - {'code'} - ARENA_ERRORS,
+            described - {'code'},
             {str(code) for code in ErrorCode},
         )
 
@@ -167,7 +207,7 @@ class TestContract(unittest.TestCase):
             )
         }
         self.assertEqual(
-            described - ARENA_CLOSE_CODES,
+            described,
             {int(code) for code in CloseCode},
         )
 

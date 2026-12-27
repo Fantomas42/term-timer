@@ -1,9 +1,10 @@
 # The term-timer protocol, version 2
 
 > **Spoken by term-timer and by every one of its clients.** This file is
-> the only authority. The daemon implements all of it but the arena:
-> **the arena is not written yet**, and nothing answers to `room.*`,
-> `match.*` nor a session of the kind `match`.
+> the only authority. The daemon and the arena implement all of it, but
+> for what is marked **not written yet**: the ruling of the host and the
+> verdict `suspect`. The daemon knows nothing of `room.*`, `match.*` nor
+> of a session of the kind `match`.
 >
 > New here? Start with the [guide](README.md), and its examples.
 
@@ -21,8 +22,8 @@ document to talk to either of them:
 They never talk to each other. Only a client knows both.
 
 What the daemon says and takes is settled here. So are the rules of a
-battle and the messages of the arena, which may still change until it is
-written.
+battle and the messages of the arena, which may still change until
+people play with it.
 
 ## Vocabulary
 
@@ -103,11 +104,9 @@ try `ws://127.0.0.1`:
 
 ### Finding an arena
 
-> Not written yet.
-
 The arena is a program of its own, started by the client of the host. It
-holds one room, and stops two minutes after the last human left. It
-speaks `wss://` with a certificate it signs itself, made again each time
+holds one room, and stops two minutes after the last human left, or
+when nobody opened its room in that time. It speaks `wss://` with a certificate it signs itself, made again each time
 it starts. The invitation carries what is needed to trust it:
 
 ```
@@ -122,7 +121,12 @@ it shows the fingerprint and asks its user to compare it with the one the
 host sees, before it says anything. A browser cannot be told about a
 fingerprint: its user accepts the certificate by hand, once.
 
-`5344` is the usual port, not a promise. The code of a room is made of
+An arena says where it listens to the program that started it, and to
+nobody else: one line of JSON on its standard output, `port`,
+`fingerprint`, the whole one, and `token`.
+
+`5344` is the usual port, not a promise: another one is taken when it is
+busy. No web page is let in yet, as with the daemon. The code of a room is made of
 letters and digits that cannot be taken for one another: no `0`, `O`,
 `1` nor `I`.
 
@@ -727,15 +731,13 @@ written, a running one is lost.
 
 ### The arena
 
-> Not written yet.
-
 | Command | Who | `args` | `ok` |
 |---|---|---|---|
 | `room.open` | * | `name`, `rules`, `role` (`player` by default, `spectator`), `options` | `invitation`, and what `room.join` answers. The client becomes the host |
 | `room.join` | * | `room`, `role`, `options` | `room`, `sid` of the session of the player, `null` for a spectator, `snapshot` of the room, `sessions` of the players, as in a `welcome` |
 | `room.ready` | player | `ready` | |
 | `room.leave` | * | | |
-| `room.judge` | H | `match`, `player`, `ruling` (`accept`, `refuse`) | |
+| `room.judge` | H | `match`, `player`, `ruling` (`accept`, `refuse`). Not written yet | |
 | `room.remove` | H | `player` | |
 
 `rules`, all optional, are the same for everyone and never change once
@@ -755,6 +757,9 @@ the room is open:
   in `session.open`. An arena reads no configuration: a client sends its
   own, and the missing ones are `UF` and `cf4op`. A player taking their
   seat back keeps those they came with, and a spectator has none.
+- A rule is 3600 at most, and one an arena does not know is ignored.
+- `room.join` from a client already in the room answers the same, and
+  changes nothing: its cube stays. A spectator may ask to play that way.
 - `room.open` takes the token the arena gave to who started it,
   `not_allowed` without. A second one is `busy`: an arena has one room.
 - `room.join` with a code that is not the one of the room is `not_found`.
@@ -1026,7 +1031,8 @@ Sent to every client, whatever its `topics`.
 
 ### `room.*` and `match.*` — the arena
 
-> Not written yet.
+Told to whoever is in the room and follows them, `arena.clock` and
+`session.countdown` aside.
 
 | Topic | | `data` |
 |---|---|---|
@@ -1037,7 +1043,7 @@ Sent to every client, whatever its `topics`.
 | `match.state` | ● | `match`, `phase` (`scrambling`, `inspecting`, `solving`, `over`), `until`, `waiting` |
 | `match.result` | | `match`, `player`, `time`, `flag`, `cause`, `verdict`, `reasons` |
 | `match.end` | ● | `match`, `ranking`, `standings`, `solves`: the moves of everyone, with their dates |
-| `match.ruling` | | `match`, `player`, `ruling`, `ranking`, `standings` |
+| `match.ruling` | | `match`, `player`, `ruling`, `ranking`, `standings`. Not written yet |
 | `session.countdown` | | `seconds`, `at`. Sent to the player alone |
 
 - `player` is the first 16 digits of the SHA-256 of the key of a player,
@@ -1069,7 +1075,9 @@ Sent to every client, whatever its `topics`.
 
 Each player has a session in the arena, of kind `match`, publishing the
 same `session.*` events as at home, to the whole room. That is how an
-opponent is followed: scrambling, solving, cross done.
+opponent is followed: scrambling, solving, cross done. There is no
+`session.stats`, `session.record` nor `session.solve`: the standings and
+`match.end` say it all.
 
 **The moves of a player are held back until everyone is done.** Every
 player has the same scramble, and moves shown live would be a solution
@@ -1078,8 +1086,6 @@ the others, in the snapshots too. `match.end` gives all the moves at
 once, and any client can then check the results for itself.
 
 ## A battle
-
-> Not written yet.
 
 ```
 waiting ─► scrambling ─► inspecting ─► GO ─► solving ─► over ─► next match
@@ -1183,8 +1189,6 @@ the battle.**
 
 ## Playing without cheating
 
-> Not written yet.
-
 ### Identity
 
 A player is a key (Ed25519), made once and kept by the client. No
@@ -1201,16 +1205,22 @@ account, no password.
 ```
 
 What is signed is `term-timer/2`, the `nonce` and the whole SHA-256 of
-the certificate, in hexadecimal, one per line. With the fingerprint in
+the certificate, in hexadecimal, one per line, the last one without an
+end of line. With the fingerprint in
 it, a dishonest arena cannot forward the challenge of another one and
 play under your name. `kind` is `human` or `bot`, and is declared:
 nothing proves it. `key` is the public key, DER in base64, and `name` has
-24 characters at most.
+1 to 24 characters. What a client says of itself is shown on the screen
+of the others: an arena takes out of a name, and of the one of a cube,
+whatever could drive a terminal, and passes on nothing else of the cube.
 
 A source connected to an arena removes `mac_address` and `serial` from
 `cube.hardware`: they identify a cube, and nobody there needs them.
 
 ### Verdicts
+
+> `suspect` and the rulings are not written yet: an arena only knows
+> `verified` and `refused`.
 
 **A client never announces a time.** It sends dated moves, the arena
 computes. Each result carries a verdict everyone sees.

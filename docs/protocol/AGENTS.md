@@ -12,8 +12,8 @@ copied to the root of the repository of a client.
   <https://github.com/Fantomas42/term-timer/tree/develop/docs/protocol/examples>
 
 Read the contract before using a field that is not in this file. Do not
-guess a name. Its parts about the arena (rooms, matches, players) are not
-implemented: do not use them.
+guess a name. Its parts about the arena (rooms, matches, players) are about
+another server, still changing: do not use them.
 
 ## What it is
 

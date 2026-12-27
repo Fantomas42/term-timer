@@ -297,6 +297,14 @@ class TestWaiting(TableTestCase):
         table.join('eve')
         self.assertEqual(table.room.members['eve'].sid, 's-eve')
 
+    def test_spectator_plays_on_another_clock(self) -> None:
+        """Coming to play forgets the clock of the former connection."""
+        table = Table()
+        table.join('eve', watch=True)
+        table.room.tell_clock('eve', seconds(9), table.now)
+        table.join('eve')
+        self.assertIsNone(table.room.members['eve'].offset)
+
     def test_player_without_a_session(self) -> None:
         """A new player needs an engine."""
         table = Table()

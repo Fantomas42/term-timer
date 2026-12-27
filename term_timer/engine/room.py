@@ -28,6 +28,7 @@ from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from term_timer.constants import SECOND
 from term_timer.engine.events import BadInputError
 from term_timer.engine.events import Draw
+from term_timer.engine.events import End
 from term_timer.engine.events import Event
 from term_timer.engine.events import NotAllowedError
 from term_timer.engine.events import NotFoundError
@@ -504,6 +505,9 @@ class Room:  # ruff: ignore[too-many-public-methods]
         if member is None:
             member = Member(player, name, kind, role)
             self.members[player] = member
+        else:
+            # Another connection has another clock
+            self.disconnect(member)
 
         member.role = role
         member.away = None
@@ -706,6 +710,24 @@ class Room:  # ruff: ignore[too-many-public-methods]
         self.scramble = scramble
 
         return self.advance(now)
+
+    def shut(self, now: int) -> list[RoomEvent]:
+        """
+        Close the room whoever is there, the arena stopping.
+
+        Args:
+            now: The date.
+
+        Returns:
+            What there is to tell.
+
+        """
+        self.advance_to(now)
+
+        if self.phase is not RoomPhase.CLOSED:
+            self.close(End.STOPPED)
+
+        return self.take()
 
     def advance(self, now: int) -> list[RoomEvent]:
         """
@@ -1215,13 +1237,19 @@ class Room:  # ruff: ignore[too-many-public-methods]
 
         del self.members[member.player]
 
-    def close(self) -> None:
-        """Close the room, nobody being there to play any more."""
+    def close(self, reason: End = End.CLOSED) -> None:
+        """
+        Close the room, nobody being there to play any more.
+
+        Args:
+            reason: What ends the sessions of the players.
+
+        """
         self.phase = RoomPhase.CLOSED
 
         for member in self.players:
             if member.engine is not None:
-                self.relay(member, member.engine.close())
+                self.relay(member, member.engine.close(reason))
 
         self.tell_room()
 

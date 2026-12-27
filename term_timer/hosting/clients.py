@@ -27,8 +27,10 @@ CLOSE_DELAY: Final = 1.0
 CLOSE_REASONS: Final = {
     CloseCode.BAD_HELLO: 'A valid hello is expected first',
     CloseCode.REFUSED: 'Wrong token',
+    CloseCode.REMOVED: 'Removed by the host',
     CloseCode.TOO_SLOW: 'Too slow',
-    CloseCode.STOPPING: 'The daemon stops',
+    CloseCode.REPLACED: 'Back on another connection',
+    CloseCode.STOPPING: 'The server stops',
     CloseCode.BAD_VERSION: 'This version of the protocol is not spoken',
 }
 

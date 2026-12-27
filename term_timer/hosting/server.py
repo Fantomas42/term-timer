@@ -1,6 +1,7 @@
 """What every server of the protocol does: its door and its sessions."""
 import asyncio
 import logging
+import ssl
 import time
 from collections.abc import Awaitable
 from collections.abc import Callable
@@ -118,16 +119,24 @@ class SessionServer:  # ruff: ignore[too-many-public-methods]
 
     # Life of the server
 
-    async def listen(self, host: str) -> None:
+    async def listen(
+            self,
+            host: str,
+            port: int = 0,
+            secrecy: ssl.SSLContext | None = None,
+    ) -> None:
         """
-        Open the door, on a port the system chooses.
+        Open the door.
 
         Args:
             host: The address to listen on.
+            port: The port, 0 for the system to choose one.
+            secrecy: What the frames are encrypted with, None in clear.
 
         """
         self.server = await serve(
-            self.welcome, host, 0,
+            self.welcome, host, port,
+            ssl=secrecy,
             process_request=self.check_origin,
             # A frame is not worth the time spent compressing it
             compression=None,
@@ -232,7 +241,12 @@ class SessionServer:  # ruff: ignore[too-many-public-methods]
         code = CloseCode.BAD_HELLO
         try:
             hello = await self.read_hello(connection)
-            refusal = self.refuse(hello)
+            refusal = (
+                self.refuse(hello)
+                or await self.examine(connection, hello)
+                # The server may have stopped during the examination
+                or self.refuse(hello)
+            )
             if refusal is None:
                 return self.admit(connection, hello)
             code, reason = refusal
@@ -283,6 +297,24 @@ class SessionServer:  # ruff: ignore[too-many-public-methods]
         if self.stopping.is_set():
             return CloseCode.STOPPING, 'stopping'
 
+        return None
+
+    async def examine(  # ruff: ignore[unused-self]
+            self,
+            connection: ServerConnection,  # ruff: ignore[unused-method-parameter]
+            hello: Fields,  # ruff: ignore[unused-method-parameter]
+    ) -> tuple[CloseCode, str] | None:
+        """
+        Ask for more than a first frame, nothing by default.
+
+        Args:
+            connection: The connection.
+            hello: Its first frame.
+
+        Returns:
+            The code and the reason of the refusal, None to let in.
+
+        """
         return None
 
     def admit(self, connection: ServerConnection, hello: Fields) -> Client:
@@ -342,9 +374,7 @@ class SessionServer:  # ruff: ignore[too-many-public-methods]
             'cid': cid,
             'ts': time.time(),
             'seq': self.sequence,
-            'sessions': [
-                session.summary for session in self.sessions.values()
-            ],
+            'sessions': self.shown_sessions,
         }))
         self.clients[cid] = client
 
@@ -360,8 +390,23 @@ class SessionServer:  # ruff: ignore[too-many-public-methods]
             client.forget()
             logger.info('Client %s gone, code %s', client.party,
                         connection.close_code)
-            for session in list(self.sessions.values()):
-                await session.leave(cid)
+            await self.miss(client)
+
+    @property
+    def shown_sessions(self) -> list[dict[str, Any]]:
+        """The sessions a client is told of when it comes."""
+        return [session.summary for session in self.sessions.values()]
+
+    async def miss(self, client: Client) -> None:
+        """
+        Take note of a client that is gone.
+
+        Args:
+            client: The client.
+
+        """
+        for session in list(self.sessions.values()):
+            await session.leave(client.party.cid)
 
     async def handle(self, client: Client, text: str | bytes) -> None:
         """
@@ -511,10 +556,9 @@ class SessionServer:  # ruff: ignore[too-many-public-methods]
             topic, data, session.request.kind, session.sid,
         )
         merge = (topic, session.sid) if topic in MERGED_TOPICS else None
-        pilot = session.pilot.cid if session.pilot else ''
 
         for cid, client in list(self.clients.items()):
-            if cid != origin and (cid == pilot or client.follows(topic)):
+            if cid != origin and self.hears(client, session, topic):
                 client.tell(text, merge)
 
         if topic == END_TOPIC:
@@ -522,6 +566,26 @@ class SessionServer:  # ruff: ignore[too-many-public-methods]
             if session.abandon is not None:
                 session.abandon.cancel()
             logger.info('Session %s ended: %s', session.sid, data)
+
+    def hears(  # ruff: ignore[unused-self]
+            self, client: Client, session: HostedSession, topic: str,
+    ) -> bool:
+        """
+        Tell whether an event of a session is for a client.
+
+        Args:
+            client: The client.
+            session: The session.
+            topic: The topic.
+
+        Returns:
+            True for its pilot, and for whoever follows the topic.
+
+        """
+        return (
+            session.pilot is not None
+            and session.pilot.cid == client.party.cid
+        ) or client.follows(topic)
 
     def broadcast(self, topic: str, data: dict[str, Any]) -> None:
         """
