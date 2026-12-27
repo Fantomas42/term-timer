@@ -120,6 +120,18 @@ class NotAllowedError(EngineError):
     code = 'not_allowed'
 
 
+class NotFoundError(EngineError):
+    """An input about someone, or something, that is not there."""
+
+    code = 'not_found'
+
+
+class NotHostError(EngineError):
+    """An input only the host of a room may give."""
+
+    code = 'not_host'
+
+
 class SourceTakenError(EngineError):
     """A second source, where there is one already."""
 

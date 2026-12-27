@@ -731,8 +731,8 @@ written, a running one is lost.
 
 | Command | Who | `args` | `ok` |
 |---|---|---|---|
-| `room.open` | * | `name`, `rules`, `role` (`player` by default, `spectator`) | `invitation`, and what `room.join` answers. The client becomes the host |
-| `room.join` | * | `room`, `role` | `room`, `sid` of the session of the player, `null` for a spectator, `snapshot` of the room, `sessions` of the players, as in a `welcome` |
+| `room.open` | * | `name`, `rules`, `role` (`player` by default, `spectator`), `options` | `invitation`, and what `room.join` answers. The client becomes the host |
+| `room.join` | * | `room`, `role`, `options` | `room`, `sid` of the session of the player, `null` for a spectator, `snapshot` of the room, `sessions` of the players, as in a `welcome` |
 | `room.ready` | player | `ready` | |
 | `room.leave` | * | | |
 | `room.judge` | H | `match`, `player`, `ruling` (`accept`, `refuse`) | |
@@ -751,6 +751,10 @@ the room is open:
 | `solve_within` | 300 | Seconds a scramble, or a solve, lasts at most |
 | `pause` | 5 | Seconds between two matches |
 
+- `options` are those of the player alone: `orientation` and `method`, as
+  in `session.open`. An arena reads no configuration: a client sends its
+  own, and the missing ones are `UF` and `cf4op`. A player taking their
+  seat back keeps those they came with, and a spectator has none.
 - `room.open` takes the token the arena gave to who started it,
   `not_allowed` without. A second one is `busy`: an arena has one room.
 - `room.join` with a code that is not the one of the room is `not_found`.
@@ -1054,8 +1058,10 @@ Sent to every client, whatever its `topics`.
   `lost`, `left`. `time` is 0 for the last four.
 - `ranking` lists the players from the fastest, without the `DNF` nor the
   refused ones. `standings` is the battle so far, the first one first:
-  `player`, `rank`, `average`, `best`, `wins`, `times`. An `average` is 0
-  for a DNF, `null` when there is [none yet](#who-wins).
+  `player`, `name`, `rank`, `average`, `best`, `wins`, `times`. An
+  `average` is 0 for a DNF, `null` when there is [none yet](#who-wins).
+  Someone who left is still in there, and no longer in `players`: hence
+  the `name`.
 - `solves` has, for each player, `player`, `at`, the GO on their clock,
   `facelets`, the state their cube started from, and `moves`: `move`,
   `clock`, `cube_timestamp`, `serial`, and `history`, true for one told
@@ -1096,7 +1102,8 @@ included. Then the matches follow one another without a key to press.
    late is a `DNF`, `too_long`.
 5. **Over.** The moves are published, and the next match starts after
    `pause` seconds. A player who is not `ready` any more holds it, for
-   120 seconds at most.
+   120 seconds at most. This is worth one match: everyone is `ready` again
+   when it starts.
 
 **Bots start no limit**: they scramble in no time, and may be asked to be
 as fast as one likes. `solve_within` bounds what nobody else does, the
@@ -1162,7 +1169,8 @@ the battle.**
 - Past the delay, or on a `room.leave`, the seat is given up: the matches
   left are `DNF`, `left`, for that player. With a single player left the
   battle ends, `abandoned`, its averages being those of the matches
-  played.
+  played. The match under way is one of them: whoever is left finishes it
+  first.
 - The host may remove someone, who would never be ready for instance. It
   is a `room.leave` they did not ask for: the seat is given up at once,
   and their connection closed, `4403`. If everyone left is ready, two
