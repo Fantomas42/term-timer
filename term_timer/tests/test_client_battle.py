@@ -74,7 +74,7 @@ def room(*players: dict[str, Any], phase: str = 'waiting') -> dict[str, Any]:
         'room': 'K7QM', 'host': ME, 'phase': phase,
         'rules': {
             'matches': 5, 'countdown': 15, 'start_within': 60,
-            'finish_within': 60,
+            'finish_within': 60, 'pause': 10,
         },
         'players': [
             line(ME, 'Ann'), line(BOB, 'Bob'),
@@ -527,13 +527,14 @@ class TestVerdicts(BoardTestCase):
                 'times': list(times),
             }
 
-        for standings, expected, trimmed in (
+        for standings, expected, trimmed, rule, winners in (
                 (
                     [
                         standing(ME, 1, 20, 20, 20, 20),
                         standing(BOB, 2, 22, 22, 22, 22),
                     ],
                     Verdict('WIN', 'by 2.00 on average', 'good'), True,
+                    'average of 3', ('Ann',),
                 ),
                 (
                     [
@@ -541,10 +542,19 @@ class TestVerdicts(BoardTestCase):
                         standing(BOB, 2, None, 0, 22),
                     ],
                     Verdict('WIN', '', 'good'), False,
+                    'time', ('Ann',),
+                ),
+                (
+                    [
+                        standing(ME, 1, 20, *(20,) * 5),
+                        standing(BOB, 1, 20, *(20,) * 5),
+                    ],
+                    Verdict('WIN', 'by 0.00 on Ao5', 'good'), True,
+                    'Ao5', ('Ann', 'Bob'),
                 ),
                 (
                     [standing(ME, 1, None, 0), standing(BOB, 1, None, 0)],
-                    Verdict('DNF', '', 'bad'), False,
+                    Verdict('DNF', '', 'bad'), False, 'time', (),
                 ),
         ):
             with self.subTest(expected=expected):
@@ -553,6 +563,19 @@ class TestVerdicts(BoardTestCase):
                 )
                 self.assertEqual(view.verdict, expected)
                 self.assertEqual(view.trimmed, trimmed)
+                self.assertEqual((view.rule, view.winners), (rule, winners))
+
+    def test_rule(self) -> None:
+        """The room says what wins, as cubers call it."""
+        for matches, expected in (
+                (1, 'best time wins'), (3, 'best average of 3 wins'),
+                (5, 'best Ao5 wins'), (12, 'best Ao12 wins'),
+        ):
+            with self.subTest(matches=matches):
+                self.board.room['rules']['matches'] = matches
+                rules = self.board.lobby('').rules
+                self.assertIn(expected, rules)
+                self.assertIn('pause 10s', rules)
 
 
 class TestLauncher(unittest.IsolatedAsyncioTestCase):

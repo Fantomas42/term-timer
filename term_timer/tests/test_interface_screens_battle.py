@@ -29,6 +29,7 @@ from term_timer.interface.screens.battle import draw_go
 from term_timer.interface.screens.battle import draw_invitation
 from term_timer.interface.screens.battle import draw_lobby
 from term_timer.interface.screens.battle import draw_match
+from term_timer.interface.screens.battle import draw_pause
 from term_timer.interface.screens.battle import draw_under
 from term_timer.interface.screens.battle import draw_waiting
 from term_timer.interface.screens.battle import draw_watch
@@ -53,7 +54,7 @@ LONG: Final = Who('[bold]WWWWWWWWWWWW[/bold]')
 GOOD: Final = Condition('good', 'verified')
 
 LOBBY: Final = Lobby(
-    'K7QM', '5 matches, inspection 15s, best average wins',
+    'K7QM', '5 matches, inspection 15s, pause 10s, best Ao5 wins',
     (
         Seat(
             ANN._replace(roles=('you', 'host')), 'WeiLong V10',
@@ -137,10 +138,11 @@ MATCH: Final = MatchView(
         ),
         Standing(LONG, 3, None, 0, 0, (0, 0)),
     ),
+    'Ao5',
 )
 
 BATTLE: Final = BattleView(
-    'Battle K7QM', Verdict('WIN', 'by 1.05 on average', 'good'),
+    'Battle K7QM', Verdict('WIN', 'by 1.05 on Ao5', 'good'),
     (
         Standing(
             ANN, 1, int(26.6 * SECOND), int(24.1 * SECOND), 3,
@@ -152,7 +154,7 @@ BATTLE: Final = BattleView(
         ),
         Standing(LONG, 3, None, 0, 0, (0,) * 5),
     ),
-    trimmed=True,
+    trimmed=True, rule='Ao5', winners=('Ann',),
 )
 
 
@@ -262,7 +264,7 @@ class TestBattleScreens(ScreenTestCase):
         """A match gives every time and every verdict."""
         words = (
             'LOSS', 'by 0.42', '26.100', '26.520', 'stopped by hand',
-            'a move is missing',
+            'a move is missing', 'best Ao5 wins',
         )
         plain = '\n'.join(plain_match(MATCH))
         self.assertNotRegex(plain, DRAWN)
@@ -280,8 +282,48 @@ class TestBattleScreens(ScreenTestCase):
         for text in (
                 plain, *self.draw_all(partial(draw_battle, BATTLE)).values(),
         ):
-            for word in ('WIN', '26.600', '27.650', LONG.name):
-                self.assertIn(word, text)
+            joined = ' '.join(text.replace('│', ' ').split())
+            for word in (
+                    'WIN', '26.600', '27.650', LONG.name, 'Ao5',
+                    'Ann wins the battle, best Ao5',
+            ):
+                self.assertIn(word, joined)
+        for text in self.draw_all(partial(draw_battle, BATTLE)).values():
+            self.assertIn('Ao5: best and worst times left out', text)
+
+    def test_battle_width(self) -> None:
+        """The end of a battle is as wide as its matches, no more."""
+        for matches in (5, 12):
+            view = BATTLE._replace(standings=tuple(
+                line._replace(times=(int(27.7 * SECOND),) * matches)
+                for line in BATTLE.standings
+            ))
+            lines = draw_battle(view, current_theme(), 190)
+            self.assertEqual(max(line.cell_len for line in lines), 100)
+
+    def test_winners(self) -> None:
+        """The cup goes to the winner, to several, or to nobody."""
+        for winners, expected in (
+                (('Ann',), '🏆 Ann wins the battle, best Ao5'),
+                (('Ann', 'Bob'), '🏆 Ann, Bob tie for the battle, best Ao5'),
+                ((), ''),
+        ):
+            view = BATTLE._replace(winners=winners)
+            drawn = self.draw_all(partial(draw_battle, view)).values()
+            with self.subTest(winners=winners):
+                for text in drawn:
+                    if expected:
+                        self.assertIn(expected, text)
+                    else:
+                        self.assertNotIn('🏆', text)
+                # A sign is a word in a file
+                self.assertNotIn('🏆', '\n'.join(plain_battle(view)))
+
+    def test_pause(self) -> None:
+        """The pause tells how long it lasts."""
+        for text in self.draw_all(partial(draw_pause, 7, 10)).values():
+            self.assertIn('Pause', text)
+            self.assertIn('Next match in 7s', text)
 
     def test_abandoned(self) -> None:
         """A battle nobody finished says so."""

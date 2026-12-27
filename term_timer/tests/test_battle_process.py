@@ -37,7 +37,8 @@ MOVE_RE: Final = re.compile(r"\b[URFDLB]2?'?(?=\s|$)")
 ARENA: Final = b'term_timer.arena'
 
 HOSTING: Final = (
-    'host', '-i', '3', '--address', '127.0.0.1', '--name', 'Ann',
+    'host', '-i', '3', '--pause', '5', '--address', '127.0.0.1',
+    '--name', 'Ann',
 )
 
 

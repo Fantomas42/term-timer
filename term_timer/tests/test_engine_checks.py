@@ -466,7 +466,7 @@ class TestRulings(CheckTestCase):
     def test_former_matches(self) -> None:
         """A match may be judged during the next one, and the next battle."""
         table = self.suspected(matches=2)
-        table.wait(6)
+        table.wait(11)
         self.assertEqual(table.phase, 'scrambling')
         self.judge(table, Ruling.REFUSE)
         ruling = table.data('match.ruling')[-1]

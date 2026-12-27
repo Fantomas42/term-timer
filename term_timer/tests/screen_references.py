@@ -41,6 +41,7 @@ from term_timer.interface.screens.battle import draw_go
 from term_timer.interface.screens.battle import draw_invitation
 from term_timer.interface.screens.battle import draw_lobby
 from term_timer.interface.screens.battle import draw_match
+from term_timer.interface.screens.battle import draw_pause
 from term_timer.interface.screens.battle import draw_under
 from term_timer.interface.screens.battle import draw_waiting
 from term_timer.interface.screens.battle import draw_watch
@@ -426,6 +427,7 @@ def battle_cases() -> dict[str, Draw]:
             left='58s left to solve',
         )),
         'battle-watch': partial(draw_watch, battle.WATCHED, battle.CLOCK),
+        'battle-pause': partial(draw_pause, 7, 10),
         'battle-match': partial(draw_match, battle.MATCH),
         'battle-end': partial(draw_battle, battle.BATTLE),
     }

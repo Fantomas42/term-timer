@@ -1,6 +1,6 @@
 === 60 columns
 ── ● Battle K7QM
-5 matches, inspection 15s, best average wins
+5 matches, inspection 15s, pause 10s, best Ao5 wins
 Player                     Cube         State
 ─────────────────────────────────────────────────
 Ann you, host              WeiLong V10  ● ready
@@ -10,7 +10,7 @@ Bot 30 bot                 Bot          ● ready
 
 It starts by itself once everyone is ready.
 === 100 columns
-╭─ ● Battle K7QM   5 matches, inspection 15s, best average wins
+╭─ ● Battle K7QM   5 matches, inspection 15s, pause 10s, best Ao5 wins
 │ Player                     Cube         State
 │ ─────────────────────────────────────────────────
 │ Ann you, host              WeiLong V10  ● ready
@@ -20,7 +20,7 @@ It starts by itself once everyone is ready.
 │
 │ It starts by itself once everyone is ready.
 === 140 columns
-╭─ ● Battle K7QM   5 matches, inspection 15s, best average wins
+╭─ ● Battle K7QM   5 matches, inspection 15s, pause 10s, best Ao5 wins
 │ Player                     Cube         State
 │ ─────────────────────────────────────────────────
 │ Ann you, host              WeiLong V10  ● ready
@@ -30,7 +30,7 @@ It starts by itself once everyone is ready.
 │
 │ It starts by itself once everyone is ready.
 === styles, 100 columns
-  1 accent[╭─ ●] bold text[Battle K7QM] dim[5 matches, inspection 15s, best average wins]
+  1 accent[╭─ ●] bold text[Battle K7QM] dim[5 matches, inspection 15s, pause 10s, best Ao5 wins]
   2 accent[│] dim[Player] dim[Cube] dim[State]
   3 accent[│] faint[─]
   4 accent[│] bold text[Ann] dim[you, host] device[WeiLong V10] bold good[●] text[ready]

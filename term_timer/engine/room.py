@@ -156,7 +156,7 @@ class Rules:
     start_within: float = 30
     finish_within: float = 60
     solve_within: float = 300
-    pause: float = 5
+    pause: float = 10
 
     def __post_init__(self) -> None:
         """

@@ -66,6 +66,7 @@ from term_timer.interface.screens.battle import draw_go
 from term_timer.interface.screens.battle import draw_invitation
 from term_timer.interface.screens.battle import draw_lobby
 from term_timer.interface.screens.battle import draw_match
+from term_timer.interface.screens.battle import draw_pause
 from term_timer.interface.screens.battle import draw_under
 from term_timer.interface.screens.battle import draw_waiting
 from term_timer.interface.screens.battle import plain_battle
@@ -1547,7 +1548,9 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
                 f'for { left }s at most.',
             )
         else:
-            draw, _ = notice('wait', f'Next match in { left }s')
+            draw = partial(
+                draw_pause, left or 0, self.board.room['rules']['pause'],
+            )
 
         return [
             *draw(theme, width),

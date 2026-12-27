@@ -36,6 +36,9 @@ RANDOM_BATTLES: Final = 300
 
 RANDOM_INPUTS: Final = 120
 
+# Seconds between two matches, unless the host says otherwise
+PAUSE: Final = Rules().pause
+
 
 def seat(player: str, *times: int) -> Seat:
     """
@@ -64,7 +67,7 @@ class TestRules(unittest.TestCase):
 
     def test_usual(self) -> None:
         """The rules nobody changes are the ones of the contract."""
-        self.assertEqual(Rules(), Rules(3, 5, 15, 30, 60, 300, 5))
+        self.assertEqual(Rules(), Rules(3, 5, 15, 30, 60, 300, 10))
 
     def test_refused(self) -> None:
         """A battle nobody could play is refused at the opening."""
@@ -190,7 +193,7 @@ class TestWaiting(TableTestCase):
             'rules': {
                 'cube_size': 3, 'matches': 5, 'countdown': 15,
                 'start_within': 30, 'finish_within': 60,
-                'solve_within': 300, 'pause': 5,
+                'solve_within': 300, 'pause': 10,
             },
             'players': [
                 {
@@ -659,7 +662,7 @@ class TestBattle(TableTestCase):
                 table.room.snapshot['match.start']['number'], number,
             )
             play(table, 'ann', 'bob')
-            table.wait(5)
+            table.wait(PAUSE)
 
         result = table.data('room.result')
         self.assertEqual(len(result), 1)
@@ -699,7 +702,8 @@ class TestBattle(TableTestCase):
         state = table.room.snapshot['match.state']
         self.assertEqual(state['waiting'], ['bob'])
         self.assertEqual(
-            state['until'], EPOCH + (table.now + seconds(125)) / seconds(1),
+            state['until'],
+            EPOCH + (table.now + seconds(120 + PAUSE)) / seconds(1),
         )
         table.wait(60)
         self.assertEqual(table.phase, 'over')
@@ -712,14 +716,14 @@ class TestBattle(TableTestCase):
         table.battle('ann', 'bob')
         play(table, 'ann', 'bob')
         table.hear(table.room.set_ready('bob', table.now, ready=False))
-        table.wait(124.9)
+        table.wait(119.9 + PAUSE)
         self.assertEqual(table.phase, 'over')
         table.wait(0.1)
         self.assertEqual(table.phase, 'scrambling')
         self.assertTrue(table.room.members['bob'].ready)
 
         play(table, 'ann', 'bob')
-        table.wait(5)
+        table.wait(PAUSE)
         self.assertEqual(table.phase, 'scrambling')
 
 
@@ -738,7 +742,7 @@ class TestAbsences(TableTestCase):
             EPOCH + (table.now + seconds(120)) / seconds(1),
         )
         table.solve('ann')
-        table.wait(5)
+        table.wait(PAUSE)
         self.assertEqual(table.phase, 'scrambling')
 
         table.join('bob')
@@ -763,7 +767,7 @@ class TestAbsences(TableTestCase):
             table.start('ann', 'bob')
             table.solve('ann')
             table.solve('bob')
-            table.wait(5)
+            table.wait(PAUSE)
         result = table.data('room.result')[0]
         self.assertEqual(result['reason'], 'completed')
         self.assertEqual(result['standings'][-1]['name'], 'Eve')
@@ -823,7 +827,7 @@ class TestAbsences(TableTestCase):
             self.assert_causes(
                 table, ann='solved', bob='solved', eve='left',
             )
-            table.wait(5)
+            table.wait(PAUSE)
 
     def test_removed_while_solving(self) -> None:
         """The host removes someone in the middle of a match."""

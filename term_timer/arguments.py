@@ -1904,6 +1904,16 @@ def battle_arguments(subparsers: '_SubParsers') -> ArgumentParser:
         ),
     )
     rules.add_argument(
+        '--pause',
+        type=float,
+        default=10,
+        metavar='SECONDS',
+        help=(
+            'Set the pause between two matches.\n'
+            'Default: 10.'
+        ),
+    )
+    rules.add_argument(
         '--bots',
         nargs='+',
         type=bot_time,

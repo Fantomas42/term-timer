@@ -468,7 +468,8 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
         return Lobby(
             self.room['room'],
             f'{ matches } match{ "es" if matches > 1 else "" }, '
-            f'inspection { rules["countdown"]:g}s, best average wins',
+            f'inspection { rules["countdown"]:g}s, '
+            f'pause { rules["pause"]:g}s, best { self.rule } wins',
             tuple(
                 Seat(
                     self.who(line['player'], there=True),
@@ -479,6 +480,29 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             ),
             advice,
         )
+
+    @property
+    def rule(self) -> str:
+        """What a whole battle is won by."""
+        return self.spell_rule(self.room['rules']['matches'])
+
+    def spell_rule(self, played: int) -> str:
+        """
+        Name what ranks the players.
+
+        Args:
+            played: How many matches count, those left out included.
+
+        Returns:
+            The name cubers give it, for a battle played to its end only.
+
+        """
+        if played == 1:
+            return 'time'
+        if TRIMMED_MATCHES <= played == self.room['rules']['matches']:
+            return f'Ao{ played }'
+
+        return f'average of { played }'
 
     def presence(self, line: dict[str, Any]) -> Condition:
         """
@@ -973,6 +997,7 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
                 for player in (*ranking, *others)
             ),
             self.standings(end['standings']),
+            self.rule,
         )
 
     def battle_view(self, result: dict[str, Any]) -> BattleView:
@@ -997,10 +1022,16 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             own or 0, [time for time in worth.values() if time],
             own is not None,
         )
+        winners = [line for line in lines if line['rank'] == 1]
+        # A best time decides where no average does
+        rule = (
+            self.spell_rule(played)
+            if any(line['average'] for line in winners) else 'time'
+        )
         if verdict.margin:
-            verdict = verdict._replace(margin=f'{ verdict.margin } on average')
+            name = rule if rule.startswith('Ao') else 'average'
+            verdict = verdict._replace(margin=f'{ verdict.margin } on { name }')
         elif rank == 1 and any(any(line['times']) for line in lines):
-            # A best time decides where no average does
             verdict = Verdict('WIN', '', 'good')
 
         return BattleView(
@@ -1010,6 +1041,10 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             trimmed=(
                 self.room['rules']['matches'] >= TRIMMED_MATCHES
                 and played > TRIMMED_RESULTS
+            ),
+            rule=rule,
+            winners=tuple(
+                self.name(line['player']) for line in winners if line['best']
             ),
             abandoned=result['reason'] == BattleEnd.ABANDONED,
         )

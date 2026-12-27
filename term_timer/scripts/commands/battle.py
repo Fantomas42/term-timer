@@ -93,7 +93,11 @@ async def prepare(
     if options.action == 'host':
         hosting = Hosting(
             ArenaLauncher(options.address),
-            {'matches': options.matches, 'countdown': options.inspection},
+            {
+                'matches': options.matches,
+                'countdown': options.inspection,
+                'pause': options.pause,
+            },
             options.bots,
         )
     else:

@@ -315,6 +315,7 @@ class MatchView(NamedTuple):
         verdict: What came out of it for the player.
         scores: The times, the fastest first.
         standings: Where the battle stands.
+        rule: What the battle is won by.
 
     """
 
@@ -322,6 +323,7 @@ class MatchView(NamedTuple):
     verdict: Verdict
     scores: tuple[Score, ...]
     standings: tuple[Standing, ...]
+    rule: str
 
 
 class BattleView(NamedTuple):
@@ -333,6 +335,8 @@ class BattleView(NamedTuple):
         verdict: What came out of it for the player.
         standings: Its ranking.
         trimmed: Whether the best and the worst times are left out.
+        rule: What it was won by.
+        winners: Names of the first ones, none without any time.
         abandoned: Whether it stopped before its last match.
 
     """
@@ -341,7 +345,26 @@ class BattleView(NamedTuple):
     verdict: Verdict
     standings: tuple[Standing, ...]
     trimmed: bool
+    rule: str
+    winners: tuple[str, ...]
     abandoned: bool = False
+
+    @property
+    def outcome(self) -> str:
+        """Who won and by what rule, empty without a winner."""
+        if not self.winners:
+            return ''
+        verb = 'tie for' if self.winners[1:] else 'wins'
+
+        return (
+            f'{ ", ".join(self.winners) } { verb } the battle, '
+            f'best { self.rule }'
+        )
+
+    @property
+    def average_title(self) -> str:
+        """Title of the column of the averages."""
+        return self.rule if self.rule.startswith('Ao') else 'Average'
 
 
 def spell_time(time: int) -> str:
@@ -853,12 +876,48 @@ def draw_go(  # ruff: ignore[too-many-parameters]
     )
 
 
+def draw_pause(
+        left: float, length: float, theme: TerminalTheme, width: int,
+) -> list[Text]:
+    """
+    Count down to the next match.
+
+    Args:
+        left: Seconds left.
+        length: Seconds it lasts.
+        theme: The theme to take the colours from.
+        width: Columns available.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    width = compact(width)
+    room = inner(width)
+
+    return living_frame(
+        theme, paint(theme, ('Pause', 'bold text')),
+        [
+            paint(
+                theme, ('Next match in ', 'text'),
+                (hold(f'{ left:g}s'), 'bold accent'),
+            ),
+            bar(theme, min(left / length, 1) if length else 0, room, 'accent'),
+        ],
+        width, colour='accent',
+        state=paint(theme, ('catch your breath', 'dim')),
+    )
+
+
 # What came out of it
 
 
-def standing_columns() -> list[Column]:
+def standing_columns(average: str = 'Average') -> list[Column]:
     """
     Name what a battle is told by.
+
+    Args:
+        average: What the average is called.
 
     Returns:
         The columns, without the matches.
@@ -866,7 +925,7 @@ def standing_columns() -> list[Column]:
     """
     return [
         Column('#', right=True), Column('Player'),
-        Column('Average', right=True), Column('Best', right=True),
+        Column(average, right=True), Column('Best', right=True),
         Column('Won', right=True),
     ]
 
@@ -985,7 +1044,10 @@ def draw_match(
                 room,
             ),
             '',
-            *section(theme, 'Battle', room),
+            *section(
+                theme, 'Battle', room,
+                paint(theme, (f'best { view.rule } wins', 'dim')),
+            ),
             *table(
                 theme, standing_columns(),
                 [standing_cells(theme, line) for line in view.standings],
@@ -1029,13 +1091,14 @@ def plain_match(view: MatchView) -> list[str]:
             ],
         ),
         '',
+        f'Battle, best { view.rule } wins',
         *plain_standings(view.standings),
     ]
 
 
 def plain_standings(
         standings: Sequence[Standing], *, whole: bool = False,
-        trimmed: bool = False,
+        trimmed: bool = False, average: str = 'Average',
 ) -> list[str]:
     """
     Write where a battle stands for a file.
@@ -1044,6 +1107,7 @@ def plain_standings(
         standings: The players, the first one first.
         whole: Whether the times of the matches follow.
         trimmed: Whether the best and the worst ones are left out.
+        average: What the average is called.
 
     Returns:
         A line a player, under the titles.
@@ -1053,7 +1117,7 @@ def plain_standings(
 
     return plain_table(
         [
-            *standing_columns(),
+            *standing_columns(average),
             *(
                 Column(f'M{ match }', right=True)
                 for match in range(1, played + 1) if whole
@@ -1078,7 +1142,7 @@ def draw_battle(
         view: BattleView, theme: TerminalTheme, width: int,
 ) -> list[Text]:
     """
-    Draw the ranking of a battle, as wide as its matches need.
+    Draw who won a battle, and its ranking.
 
     Args:
         view: The battle.
@@ -1089,6 +1153,7 @@ def draw_battle(
         The lines, none wider than asked.
 
     """
+    width = compact(width)
     room = inner(width)
     played = max((len(line.times) for line in view.standings), default=0)
     times = [
@@ -1100,10 +1165,10 @@ def draw_battle(
     ]
     titles = [f'M{ match }' for match in range(1, played + 1)]
 
-    body = table(
+    ranking = table(
         theme,
         [
-            *standing_columns(),
+            *standing_columns(view.average_title),
             *(Column(title, right=True, rank=1) for title in titles),
         ],
         [
@@ -1112,7 +1177,13 @@ def draw_battle(
         ],
         room,
     )
-    if titles and titles[-1] not in body[0].plain:
+    body: list[Content] = [*ranking]
+    if view.outcome:
+        body = [
+            *wrap(paint(theme, (f'🏆 { view.outcome }', 'bold text')), room),
+            '', *body,
+        ]
+    if titles and titles[-1] not in ranking[0].plain:
         # Out of room there, they go on under the table
         body.append(Text())
         for line, cells in zip(view.standings, times, strict=True):
@@ -1122,7 +1193,9 @@ def draw_battle(
 
     notes = [
         *(('stopped before its last match',) if view.abandoned else ()),
-        *(('best and worst left out',) if view.trimmed else ()),
+        *((
+            f'{ view.rule }: best and worst times left out',
+        ) if view.trimmed else ()),
     ]
     verdict = view.verdict
 
@@ -1153,5 +1226,9 @@ def plain_battle(view: BattleView) -> list[str]:
             view.title, view.verdict.text,
             'abandoned' if view.abandoned else '',
         ))),
-        *plain_standings(view.standings, whole=True, trimmed=view.trimmed),
+        *filter(None, (view.outcome,)),
+        *plain_standings(
+            view.standings, whole=True, trimmed=view.trimmed,
+            average=view.average_title,
+        ),
     ]

@@ -768,7 +768,7 @@ the room is open:
 | `start_within` | 30 | Seconds left to scramble once a first human is done |
 | `finish_within` | 60 | Seconds left to solve once a first human is done |
 | `solve_within` | 300 | Seconds a scramble, or a solve, lasts at most |
-| `pause` | 5 | Seconds between two matches |
+| `pause` | 10 | Seconds between two matches |
 
 - `options` are those of the player alone: `orientation` and `method`, as
   in `session.open`. An arena reads no configuration: a client sends its

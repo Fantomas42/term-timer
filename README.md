@@ -189,7 +189,7 @@ about to forget them.
 ### Battles
 
 - **Battle** — everyone gets the same scramble, the same inspection and the
-  same GO, on the local network; the best average wins
+  same GO, on the local network; the best Ao5 wins, over five matches
 - See where the others are, step by step, while you solve
 - Bots to train against, each solving around the time you give it
 - Watch a battle without playing, step by step, even without a cube

@@ -1,0 +1,16 @@
+=== 60 columns
+── ● Pause   catch your breath
+Next match in 7s
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────
+=== 100 columns
+╭─ ● Pause   catch your breath
+│ Next match in 7s
+│ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━─────────────────────────────
+=== 140 columns
+╭─ ● Pause   catch your breath
+│ Next match in 7s
+│ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━─────────────────────────────
+=== styles, 100 columns
+  1 accent[╭─ ●] bold text[Pause] dim[catch your breath]
+  2 accent[│] text[Next match in] bold accent[7s]
+  3 accent[│ ━] faint[─]
