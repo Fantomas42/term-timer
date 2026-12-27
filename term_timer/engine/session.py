@@ -332,6 +332,7 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
             *,
             serial: int | None = None,
             arrival: int | None = None,
+            history: bool = False,
     ) -> list[Event]:
         """
         Follow a move of the cube.
@@ -341,6 +342,7 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
             clock: Date of the move, on the clock of the source.
             serial: Counter of the cube, None when it did not say.
             arrival: Date the host received it at, only ever checked.
+            history: Whether the cube tells it after the fact.
 
         Returns:
             What the move changed.
@@ -360,10 +362,10 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
             return self.follow_scramble(move, clock)
         if self.state in READY_STATES:
             events = self.run(clock)
-            self.record_move(move, clock, serial, arrival)
+            self.record_move(move, clock, serial, arrival, history=history)
             return [*events, *self.watch_steps()]
         if self.state is State.SOLVING:
-            self.record_move(move, clock, serial, arrival)
+            self.record_move(move, clock, serial, arrival, history=history)
             events = self.watch_steps()
             if self.at_goal:
                 events.append(self.finish(clock))
@@ -1023,6 +1025,8 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
             clock: int,
             serial: int | None,
             arrival: int | None,
+            *,
+            history: bool = False,
     ) -> None:
         """
         Write a move of the solve down.
@@ -1032,6 +1036,7 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
             clock: Its date, on the clock of the source.
             serial: Counter of the cube, None when it did not say.
             arrival: Date the host received it at.
+            history: Whether the cube told it after the fact.
 
         """
         attempt = self.current
@@ -1040,7 +1045,7 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
 
         attempt.turned = True
         attempt.moves.append(RecordedMove(move, clock))
-        attempt.checks.follow(clock, serial, arrival)
+        attempt.checks.follow(clock, serial, arrival, history=history)
 
     def watch_steps(self) -> list[Event]:
         """

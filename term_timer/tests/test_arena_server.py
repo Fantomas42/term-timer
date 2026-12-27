@@ -735,8 +735,9 @@ class TestArenaBattle(ArenaTestCase):
                 await host.send(
                     'cube.move', move='U', clock=at + 90 * MS, serial=1,
                 )
+                # A time told by a client is not even read
                 self.assertEqual(
-                    await host.request('attempt.stop', clock=at),
+                    await host.request('attempt.stop', clock=at, time=1),
                     {'time': 90 * MS, 'flag': 'DNF'},
                 )
                 await host.wait_for('match.result', cause='stopped')
@@ -827,6 +828,67 @@ class TestArenaBattle(ArenaTestCase):
                     await ann.wait_for('cube.link'),
                     {'connected': False, 'reason': 'lost'},
                 )
+
+        self.serve(scenario)
+
+    def test_judged(self) -> None:
+        """A bot said to be a human is suspected, and the host decides."""
+        async def scenario(arena: Arena) -> None:
+            async with (
+                self.host(arena) as host, self.client(arena, 'Eve') as eve,
+            ):
+                opened = await host.request(
+                    'room.open', role='spectator', rules=RULES,
+                )
+                await eve.request(
+                    'room.join', room=opened['room'], role='spectator',
+                )
+                invitation = Invitation.read(opened['invitation'])
+                bots = [
+                    Bot(invitation, name=name, time=seconds)
+                    for name, seconds in (('cheater', 0.5), ('bot', 0.6))
+                ]
+                cheater, bot = bots
+                cheater.client = ArenaClient(
+                    'test', invitation, Identity.generate(), player='Mallory',
+                )
+                playing = [asyncio.create_task(one.play()) for one in bots]
+
+                result = await host.wait_for(
+                    'match.result', player=cheater.player,
+                )
+                self.assertEqual(result['verdict'], 'suspect')
+                self.assertEqual(result['reasons'], [
+                    'regular_cadence', 'tps_out_of_range', 'solver_like',
+                ])
+                self.assertIsNone(result['ruling'])
+                await host.wait_for('room.result')
+
+                asked = {'match': 'm1', 'player': cheater.player}
+                for client, args, code in (
+                        (eve, {**asked, 'ruling': 'refuse'}, 'not_host'),
+                        (host, {**asked, 'ruling': 'ban'}, 'bad_request'),
+                        (host, asked, 'bad_request'),
+                        (host, {**asked, 'match': 'm9', 'ruling': 'accept'},
+                         'not_found'),
+                        (host, {**asked, 'player': bot.player,
+                                'ruling': 'refuse'}, 'not_allowed'),
+                ):
+                    with self.subTest(code, args=args):
+                        self.assertEqual(
+                            await self.refusal(
+                                client.request('room.judge', **args),
+                            ), code,
+                        )
+
+                await host.request('room.judge', **asked, ruling='refuse')
+                for client in (host, eve):
+                    ruling = await client.wait_for('match.ruling')
+                    self.assertEqual(ruling['ruling'], 'refuse')
+                    self.assertEqual(ruling['ranking'], [bot.player])
+
+                arena.ask_to_stop()
+                await asyncio.gather(*playing)
 
         self.serve(scenario)
 
@@ -922,10 +984,11 @@ class TestArenaNetwork(ArenaTestCase):
                             'match.result',
                             player=guest.identity.public.player,
                         )
-                        self.assertEqual(
-                            (result['cause'], result['verdict']),
-                            ('solved', 'verified'),
-                        )
+                        self.assertEqual(result['cause'], 'solved')
+                        # The hand is the one of a solver, not the dates
+                        self.assertTrue({*result['reasons']}.isdisjoint({
+                            'late_batch', 'arrival_drift', 'clock_backwards',
+                        }))
                         self.assertLess(result['time'], 200 * MS)
 
         self.serve(scenario)

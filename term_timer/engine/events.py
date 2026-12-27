@@ -73,11 +73,23 @@ class End(StrEnum):
 
 
 class Reason(StrEnum):
-    """What makes a recorded attempt impossible."""
+    """What makes a recorded attempt impossible, or doubtful."""
 
     SERIAL_GAP = 'serial_gap'
     CLOCK_BACKWARDS = 'clock_backwards'
     LATE_BATCH = 'late_batch'
+
+    CLOCK_DRIFT = 'clock_drift'
+    ARRIVAL_DRIFT = 'arrival_drift'
+    REGULAR_CADENCE = 'regular_cadence'
+    TPS_OUT_OF_RANGE = 'tps_out_of_range'
+    SOLVER_LIKE = 'solver_like'
+
+
+# The others are only doubts, for someone to decide of
+IMPOSSIBLE: Final = frozenset({
+    Reason.SERIAL_GAP, Reason.CLOCK_BACKWARDS, Reason.LATE_BATCH,
+})
 
 
 class Event(NamedTuple):

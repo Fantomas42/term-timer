@@ -216,7 +216,17 @@ class TestBattle(BattleTestCase):
         self.cubes['Ann'].turn(self.solution(moves), 50)
         host.wait('on average')
         screen = host.wait('Press any key for a return match.')
-        self.assertEqual(screen.count('verified'), 4, screen)
+        # The bot is known as one. The cube of Ann, turned by a program,
+        # is seen as such: the host has something to judge
+        self.assertEqual(screen.count('verified'), 2, screen)
+        self.assertEqual(screen.count('▲ suspect: too regular'), 2, screen)
+        host.wait('Match 1, Ann,')
+        self.press(host, 'a Accept', 'a')
+        host.wait(' of Ann in match 1.')
+        self.press(host, 'Match 2, Ann,', 'r')
+        host.wait('The host refused the')
+        # Two matches: a single DNF is one for the battle
+        host.wait('DNF', count=2)
 
         self.press(host, 'any key Ready', 'q')
         self.assert_left(host)
@@ -246,6 +256,7 @@ class TestBattle(BattleTestCase):
         self.press(guest, 'x Stop', 'x')
         self.assertIn('WIN', host.wait('return match'))
         self.assertIn('stopped by hand', guest.wait('return match'))
+        self.assertNotIn('a Accept', guest.text)
 
         host.press('q')
         self.assert_left(host)
@@ -310,7 +321,8 @@ class TestReturns(BattleTestCase):
         self.scramble(guest, 'Match 1/2')
         self.cubes['Ann'].turn(' '.join(moves))
         self.cubes['Bob'].turn(' '.join(moves[:5]))
-        host.wait('5/')
+        # Not how many: opposite faces in a row are not counted as they come
+        host.wait('Bob     ━')
         self.relay.cut()
         guest.wait('You are back in', count=2)
         self.cubes['Bob'].turn(' '.join(moves[5:]))

@@ -192,6 +192,7 @@ class DrillEngine(SessionEngine):
             *,
             serial: int | None = None,
             arrival: int | None = None,
+            history: bool = False,  # ruff: ignore[unused-method-parameter]
     ) -> list[Event]:
         """
         Follow a move of the cube.
@@ -201,6 +202,7 @@ class DrillEngine(SessionEngine):
             clock: Date of the move, on the clock of the source.
             serial: Counter of the cube, None when it did not say.
             arrival: Date the host received it at, only ever checked.
+            history: Whether the cube tells it after the fact.
 
         Returns:
             What the move changed.

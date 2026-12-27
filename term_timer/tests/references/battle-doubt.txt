@@ -1,0 +1,13 @@
+=== 60 columns
+
+▲ Match 2, Bob, 6.04, suspect: too regular, solution of a
+  solver. Ranked for now: accept, or refuse?
+=== 100 columns
+
+▲ Match 2, Bob, 6.04, suspect: too regular, solution of a solver. Ranked for now: accept, or refuse?
+=== 140 columns
+
+▲ Match 2, Bob, 6.04, suspect: too regular, solution of a solver. Ranked for now: accept, or refuse?
+=== styles, 100 columns
+  1
+  2 bold caution[▲] text[Match 2, Bob,] bold text[6.04] text[, suspect: too regular, solution of a solver. Ranked for now: accept, or refuse?]

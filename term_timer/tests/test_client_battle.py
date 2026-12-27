@@ -29,6 +29,7 @@ from term_timer.client.keyboard import Key
 from term_timer.client.launcher import LaunchError
 from term_timer.client.request import complete_options
 from term_timer.constants import SECOND
+from term_timer.interface.screens.battle import Doubt
 from term_timer.interface.screens.battle import Verdict
 from term_timer.protocol.frames import ProtocolError
 from term_timer.protocol.identity import Identity
@@ -88,9 +89,10 @@ def result(
 
     """
     return {
+        'match': 'm2',
         'player': player, 'time': int(seconds * SECOND), 'cause': cause,
         'flag': '' if cause == 'solved' else 'DNF',
-        'verdict': 'verified', 'reasons': [], **changes,
+        'verdict': 'verified', 'reasons': [], 'ruling': None, **changes,
     }
 
 
@@ -101,7 +103,9 @@ class BoardTestCase(unittest.TestCase):
         """Start a match."""
         self.board = BattleBoard(ME)
         self.board.take('room.state', '', room(phase='running'))
-        self.board.take('match.start', '', {'number': 2, 'total': 5})
+        self.board.take(
+            'match.start', '', {'match': 'm2', 'number': 2, 'total': 5},
+        )
 
 
 class TestBoard(BoardTestCase):
@@ -173,7 +177,9 @@ class TestBoard(BoardTestCase):
             'session.step', 'bob', {'name': 'Cross', 'time': SECOND},
         )
         self.board.take('match.result', '', result(BOB, 20))
-        self.board.take('match.start', '', {'number': 3, 'total': 5})
+        self.board.take(
+            'match.start', '', {'match': 'm3', 'number': 3, 'total': 5},
+        )
         self.assertEqual((self.board.results, self.board.steps), ({}, {}))
         self.assertEqual(self.board.count, '3/5')
 
@@ -274,9 +280,86 @@ class TestVerdicts(BoardTestCase):
         )
         self.assertEqual(view.scores[1].time, 12 * SECOND)
         self.assertEqual(
-            view.scores[1].condition.text, 'refused: serial gap',
+            view.scores[1].condition.text, 'refused: a move is missing',
         )
         self.assertEqual(view.verdict.word, 'DNF')
+
+    def test_suspect(self) -> None:
+        """What is odd is said, then what the host made of it."""
+        for ruling, kind, text in (
+                (None, 'caution', 'suspect: too regular, newer reason'),
+                ('accept', 'good', 'accepted by the host'),
+                ('refuse', 'bad', 'refused by the host'),
+        ):
+            with self.subTest(ruling=ruling):
+                condition = self.board.score_condition(result(
+                    BOB, 12, verdict='suspect', ruling=ruling,
+                    reasons=['regular_cadence', 'newer_reason'],
+                ))
+                self.assertEqual(condition, (kind, text))
+
+    def test_ruling(self) -> None:
+        """A ruling corrects what was told, the ends included."""
+        self.board.take('match.result', '', result(BOB, 12, 'stopped'))
+        self.board.take('match.result', '', result(ME, 20))
+        told = {'match': 'm2', 'ranking': [ME], 'standings': []}
+        self.board.take('match.end', '', told)
+        doubt, = self.board.pending
+        self.assertEqual(
+            self.board.doubt_view(doubt),
+            Doubt(
+                'Match 2', 'Bob', 12 * SECOND, 'stopped by hand',
+                ranked=False,
+            ),
+        )
+
+        ruling = {
+            'match': 'm2', 'player': BOB, 'ruling': 'accept',
+            'ranking': [BOB, ME], 'standings': [],
+        }
+        self.board.take('match.ruling', '', ruling)
+        self.assertEqual(self.board.pending, [])
+        self.assertEqual(
+            self.board.spell_ruling(ruling),
+            'The host accepted the 12.00 of Bob in match 2.',
+        )
+        view = self.board.match_view(self.board.ends['match.end'])
+        self.assertEqual(
+            [(score.rank, score.time) for score in view.scores],
+            [(1, 12 * SECOND), (2, 20 * SECOND)],
+        )
+        self.assertEqual(told['ranking'], [ME])
+
+    def test_ruling_of_a_former_match(self) -> None:
+        """It changes where the battle stands, not the match shown."""
+        self.board.take('match.result', '', result(
+            BOB, 12, verdict='suspect', reasons=['solver_like'],
+        ))
+        self.board.take(
+            'match.start', '', {'match': 'm3', 'number': 3, 'total': 5},
+        )
+        self.board.take('match.result', '', result(BOB, 30, match='m3'))
+        self.board.take(
+            'match.end', '',
+            {'match': 'm3', 'ranking': [BOB], 'standings': ['former']},
+        )
+        ruling = {
+            'match': 'm2', 'player': BOB, 'ruling': 'refuse', 'ranking': [],
+            'standings': ['new'],
+        }
+        self.board.take('match.ruling', '', ruling)
+        self.assertEqual(self.board.ends['match.end'], {
+            'match': 'm3', 'ranking': [BOB], 'standings': ['new'],
+        })
+        self.assertIsNone(self.board.results[BOB]['ruling'])
+        self.assertIn('match 2', self.board.spell_ruling(ruling))
+
+        # Nor is anything said of a battle that is over
+        self.board.take(
+            'match.start', '', {'match': 'm6', 'number': 1, 'total': 5},
+        )
+        self.board.take('match.ruling', '', ruling)
+        self.assertEqual(self.board.spell_ruling(ruling), '')
 
     def test_not_part_of_it(self) -> None:
         """Who did not play neither wins nor loses."""
@@ -484,6 +567,51 @@ class TestClient(ClientTestCase):
             self.assertEqual(await self.press(char), [])
         self.assertEqual(self.client.reason, '')
         self.assertEqual((await self.press('x'))[0][0], 'attempt.stop')
+
+    async def test_judging_keys(self) -> None:
+        """A host judges the oldest result, one at a time."""
+        self.client.board.take(
+            'match.start', '', {'match': 'm2', 'number': 2, 'total': 5},
+        )
+        self.assertEqual((await self.press('a'))[0][0], 'room.ready')
+        for player in (BOB, BOT):
+            self.client.board.take(
+                'match.result', '', result(player, 12, 'stopped'),
+            )
+        self.assertEqual(
+            [key.label for key in self.client.keys[:2]], ['Accept', 'Refuse'],
+        )
+        asked = self.client.asked
+        self.assertEqual(await self.press('a'), [('room.judge', {
+            'match': 'm2', 'player': BOB, 'ruling': 'accept',
+        })])
+        # A second press meant for the first question answers no other
+        self.assertGreater(self.client.asked, asked)
+
+        self.client.board.take('match.ruling', '', {
+            'match': 'm2', 'player': BOB, 'ruling': 'accept',
+            'ranking': [], 'standings': [],
+        })
+        self.assertEqual(
+            (await self.press('r'))[0][1]['player'], BOT,
+        )
+
+        # Neither a guest nor a host who plays is asked
+        self.client.board.take('room.state', '', {
+            **room(), 'host': BOB,
+        })
+        self.assertFalse(self.client.can_judge)
+        self.client.board.take('room.state', '', room(phase='running'))
+        for phase, asked in (('scrambling', False), ('over', True)):
+            with self.subTest(phase):
+                self.client.board.take(
+                    'match.state', '',
+                    {'phase': phase, 'until': 1, 'waiting': []},
+                )
+                self.assertIs(self.client.can_judge, asked)
+                self.assertEqual('a' in {
+                    key.key for key in self.client.keys
+                }, asked)
 
     async def test_early_key(self) -> None:
         """A key pressed before the question is not an answer."""
@@ -731,7 +859,9 @@ class TestReturn(ClientTestCase):
             'match.state': {'phase': 'over', 'until': 9.0, 'waiting': []},
             'match.end': end,
         }
-        results = [result(ME, 20), result(BOB, 21)]
+        results = [
+            result(ME, 20, match='m1'), result(BOB, 21, match='m1'),
+        ]
         for _ in range(2):
             self.client.snapshot = entered
             self.client.board.read(entered, [], results)

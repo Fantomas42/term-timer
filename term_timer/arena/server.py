@@ -33,6 +33,7 @@ from term_timer.arena.options import read_introduction
 from term_timer.arena.options import read_match
 from term_timer.arena.options import read_role
 from term_timer.arena.options import read_rules
+from term_timer.arena.options import read_ruling
 from term_timer.arena.options import readable
 from term_timer.arena.session import HELD_TOPICS
 from term_timer.arena.session import LATEST_CLOCK
@@ -42,6 +43,7 @@ from term_timer.engine.events import EngineError
 from term_timer.engine.events import Event
 from term_timer.engine.match import MatchEngine
 from term_timer.engine.room import EMPTY_DELAY
+from term_timer.engine.room import MATCH_RESULT_TOPIC
 from term_timer.engine.room import Role
 from term_timer.engine.room import Room
 from term_timer.engine.room import RoomEvent
@@ -187,6 +189,7 @@ class Arena(SessionServer):  # ruff: ignore[too-many-public-methods]
             'room.ready': self.set_ready,
             'room.leave': self.leave_room,
             'room.remove': self.remove_member,
+            'room.judge': self.judge_result,
         })
 
     # Life of the arena
@@ -502,6 +505,8 @@ class Arena(SessionServer):  # ruff: ignore[too-many-public-methods]
         """
         for event in events:
             if not event.sid:
+                if event.topic == MATCH_RESULT_TOPIC:
+                    logger.info('Result: %s', event.data)
                 self.tell_room(event.topic, event.data)
                 continue
 
@@ -715,6 +720,28 @@ class Arena(SessionServer):  # ruff: ignore[too-many-public-methods]
         if removed is not None:
             removed.go_out()
             removed.client.dismiss(CloseCode.REMOVED)
+
+        return {}
+
+    async def judge_result(
+            self, client: Client, args: Fields,
+    ) -> dict[str, Any]:
+        """
+        Decide of a doubtful result, by decision of the host.
+
+        Returns:
+            Nothing.
+
+        """
+        guest = self.inside(client)
+        match, player = args.text('match'), args.text('player')
+        ruling = read_ruling(args)
+        self.conduct(lambda room, now: room.judge(
+            guest.player, match, player, ruling, now,
+        ))
+        logger.info(
+            '%s judged %s in %s: %s', guest.party, player, match, ruling,
+        )
 
         return {}
 

@@ -1,10 +1,9 @@
 # The term-timer protocol, version 2
 
 > **Spoken by term-timer and by every one of its clients.** This file is
-> the only authority. The daemon and the arena implement all of it, but
-> for what is marked **not written yet**: the ruling of the host and the
-> verdict `suspect`. The daemon knows nothing of `room.*`, `match.*` nor
-> of a session of the kind `match`.
+> the only authority. The daemon and the arena implement all of it. The
+> daemon knows nothing of `room.*`, `match.*` nor of a session of the kind
+> `match`.
 >
 > New here? Start with the [guide](README.md), and its examples.
 
@@ -737,7 +736,7 @@ written, a running one is lost.
 | `room.join` | * | `room`, `role`, `options` | `room`, `sid` of the session of the player, `null` for a spectator, `snapshot` of the room, `results` of the match, `sessions` of the players, as in a `welcome` |
 | `room.ready` | player | `ready` | |
 | `room.leave` | * | | |
-| `room.judge` | H | `match`, `player`, `ruling` (`accept`, `refuse`). Not written yet | |
+| `room.judge` | H | `match`, `player`, `ruling` (`accept`, `refuse`) | |
 | `room.remove` | H | `player` | |
 
 `rules`, all optional, are the same for everyone and never change once
@@ -772,8 +771,8 @@ the room is open:
   client never told [its time](#telling-the-time).
 - In the session of a match, a player may only send `source.attach`,
   `source.detach` and `attempt.stop`. The others are `not_allowed`.
-- `room.judge` on a result there is nothing to rule about is
-  `not_allowed`.
+- `room.judge` on a result there is nothing to [rule](#verdicts) about is
+  `not_allowed`, and `not_found` on a match or a player that has none.
 - `room.remove` works in any phase, on a bot, a spectator or a player who
   is away too. Someone who is not in the room is `not_found`, and the host
   is `not_allowed`: they use `room.leave`. See [Absences](#absences).
@@ -1044,9 +1043,9 @@ Told to whoever is in the room and follows them, `arena.clock` and
 | `room.result` | ● | `standings`, `reason` (`completed`, `abandoned`). The battle is over |
 | `match.start` | ● | `match`, `number`, `total` |
 | `match.state` | ● | `match`, `phase` (`scrambling`, `inspecting`, `solving`, `over`), `until`, `waiting` |
-| `match.result` | | `match`, `player`, `time`, `flag`, `cause`, `verdict`, `reasons` |
+| `match.result` | | `match`, `player`, `time`, `flag`, `cause`, `verdict`, `reasons`, `ruling` |
 | `match.end` | ● | `match`, `ranking`, `standings`, `solves`: the moves of everyone, with their dates |
-| `match.ruling` | | `match`, `player`, `ruling`, `ranking`, `standings`. Not written yet |
+| `match.ruling` | | `match`, `player`, `ruling`, `ranking`, `standings` |
 | `session.countdown` | | `seconds`, `at`. Sent to the player alone |
 
 - `player` is the first 16 digits of the SHA-256 of the key of a player,
@@ -1065,6 +1064,12 @@ Told to whoever is in the room and follows them, `arena.clock` and
 - `cause` is how the attempt ended: `solved`, `stopped` (by a key, on a
   cube the arena does not see solved), `not_scrambled`, `too_long`,
   `lost`, `left`. `time` is 0 for the last four.
+- `ruling`, in `match.result`, is `null` as long as the host did not rule:
+  it is there for the `results` of `room.join`, told again to whoever
+  comes back.
+- `match.ruling` gives the `ranking` of its match and the `standings` of its
+  battle as they are from now on, and so do the snapshots that follow. The
+  match may not be the last one, nor of the battle under way.
 - `ranking` lists the players from the fastest, without the `DNF` nor the
   refused ones. `standings` is the battle so far, the first one first:
   `player`, `name`, `rank`, `average`, `best`, `wins`, `times`. An
@@ -1147,8 +1152,9 @@ The time of a match is the `clock` of the last move minus `at`: the same
 clock, as everywhere else. The arena compares it with its own.
 
 A move dated before the GO that arrives before it is a false start. One
-that arrives after it was on its way: it is kept, and gains nothing,
-since the time counts from the GO.
+that arrives after it was on its way: it is kept, the time counting from
+the GO. It is a head start all the same: dated more than half a second
+before the GO, it is an [`arrival_drift`](#verdicts).
 
 ### Who wins
 
@@ -1227,9 +1233,6 @@ A source connected to an arena removes `mac_address` and `serial` from
 
 ### Verdicts
 
-> `suspect` and the rulings are not written yet: an arena only knows
-> `verified` and `refused`.
-
 **A client never announces a time.** It sends dated moves, the arena
 computes. Each result carries a verdict everyone sees.
 
@@ -1241,26 +1244,34 @@ computes. Each result carries a verdict everyone sees.
 | `refused` | Impossible. Not ranked, unless the host accepts it |
 
 The host may rule on a result that is `suspect`, `refused`, or `stopped`
-by its player, as long as the room is open. `accept` ranks it, with its
+by its player, and has a time, as long as the room is open. They may
+change their mind, and the battle waits for nobody: a result is worth what
+its verdict says until then. `accept` ranks it, with its
 time, `refuse` makes it worth a `DNF`. Its verdict stays, and
 `match.ruling` tells everyone, the ranking and the standings with it.
 
 | `reasons` | Verdict | What is seen |
 |---|---|---|
 | `serial_gap` | `refused` | A move is missing from the counter of the cube, and no `cube.history` filled it |
-| `clock_backwards` | `refused` | A `clock` smaller than the one before |
-| `late_batch` | `refused` | Moves dated apart, received together |
-| `clock_drift` | `suspect` | The clock of the cube and the one of the client disagree by more than 2 % |
-| `arrival_drift` | `suspect` | The dates of the client and the arrivals disagree |
-| `regular_cadence` | `suspect` | A rhythm no hand has |
-| `tps_out_of_range` | `suspect` | A speed no hand has |
-| `solver_like` | `suspect` | Some twenty moves, and no cross nor pair in them |
+| `clock_backwards` | `refused` | A `clock` smaller than the one before, the moves of `cube.history` left out |
+| `late_batch` | `refused` | Moves dated more than 5 seconds apart, received together |
+| `clock_drift` | `suspect` | The clock of the cube and the one of the client disagree by more than 2 %, and half a second |
+| `arrival_drift` | `suspect` | The dates of the client and the arrivals disagree: a last move received more than a second after its date, or a move dated more than half a second before the GO |
+| `regular_cadence` | `suspect` | A rhythm no hand has: the time between two moves varies by less than 30 % of its mean |
+| `tps_out_of_range` | `suspect` | A speed no hand has: more than 20 quarter turns a second, over the whole solve |
+| `solver_like` | `suspect` | 25 turns at most, and no cross on any side before the last 12 |
 
 - Moves that do not solve the scramble need no check: the server follows
   the cube, and the time only stops by itself once it is solved.
 - 2 % because the worst clock measured on a cube is wrong by 1.7 %. The
-  other thresholds are set on recorded solves, when the arena is
-  written. Honest solves must never come out as suspect.
+  other thresholds are set on some 1500 recorded solves of a single player,
+  and may change: `python -m benchmarks.match_checks` measures them again.
+  Honest solves must never come out as suspect.
+- A move told by `cube.history` is dated when it is told, later than the
+  ones that follow it. A cube recovering one also holds back those: they
+  came up to 4.7 seconds late on the recorded solves, hence the 5 seconds.
+- The last three look at a solved cube only, and at 15 moves at least: the
+  end of a solve is a formula, turned fast and evenly.
 - A bot is exempt from `regular_cadence`, `tps_out_of_range` and
   `solver_like`: it is shown as a bot, and is all that by nature.
 - A move without a `cube_timestamp` is left out of `clock_drift`, never

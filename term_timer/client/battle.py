@@ -40,9 +40,11 @@ from term_timer.client.solve import QUIT_KEYS
 from term_timer.client.solve import SolveClient
 from term_timer.constants import ESCAPE_CHAR
 from term_timer.constants import SECOND
+from term_timer.engine.match import Ruling
 from term_timer.engine.room import COUNTDOWN_TOPIC
 from term_timer.engine.room import MATCH_END_TOPIC
 from term_timer.engine.room import MATCH_RESULT_TOPIC
+from term_timer.engine.room import MATCH_RULING_TOPIC
 from term_timer.engine.room import MATCH_START_TOPIC
 from term_timer.engine.room import MATCH_STATE_TOPIC
 from term_timer.engine.room import ROOM_RESULT_TOPIC
@@ -56,6 +58,7 @@ from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.screens.battle import Waiting
 from term_timer.interface.screens.battle import draw_battle
 from term_timer.interface.screens.battle import draw_choice
+from term_timer.interface.screens.battle import draw_doubt
 from term_timer.interface.screens.battle import draw_go
 from term_timer.interface.screens.battle import draw_invitation
 from term_timer.interface.screens.battle import draw_lobby
@@ -93,8 +96,12 @@ REMOVE_KEY: Final = 'k'
 HOLD_KEY: Final = 'n'
 STOP_KEY: Final = 'x'
 
+# What the host makes of a doubtful result
+RULING_KEYS: Final = {'a': Ruling.ACCEPT, 'r': Ruling.REFUSE}
+
 LEAVE: Final = Key('q', 'Leave')
 REMOVE: Final = Key(REMOVE_KEY, 'Remove a player')
+JUDGE: Final = (Key('a', 'Accept'), Key('r', 'Refuse'))
 
 # Keys choosing a player, one each
 CHOICES: Final = '123456789'
@@ -371,6 +378,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             MATCH_STATE_TOPIC: self.on_room,
             MATCH_RESULT_TOPIC: self.on_match_result,
             MATCH_END_TOPIC: self.on_match_end,
+            MATCH_RULING_TOPIC: self.on_ruling,
             ROOM_RESULT_TOPIC: self.on_battle_end,
         }
 
@@ -435,6 +443,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
     def keys(self) -> tuple[Key, ...]:
         """What each key does where the battle stands."""
         removing = (REMOVE,) if self.can_remove else ()
+        judging = JUDGE if self.can_judge else ()
         if self.choices:
             last = min(len(self.choices), len(CHOICES))
             return (
@@ -444,16 +453,19 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         if self.solving:
             return (Key(STOP_KEY, 'Stop, the cube is solved'),)
         if self.asking_cube:
-            return (Key('any key', 'Look for the cube'), *removing, LEAVE)
+            return (
+                *judging, Key('any key', 'Look for the cube'), *removing,
+                LEAVE,
+            )
         if self.board.is_waiting:
             label = 'Not ready' if self.board.is_ready else 'Ready'
-            return (Key('any key', label), *removing, LEAVE)
+            return (*judging, Key('any key', label), *removing, LEAVE)
         if self.board.is_paused:
             label = (
                 'Hold the next match' if self.board.is_ready
                 else 'Go on with the next match'
             )
-            return (Key(HOLD_KEY, label), *removing, LEAVE)
+            return (*judging, Key(HOLD_KEY, label), *removing, LEAVE)
 
         return (LEAVE,)
 
@@ -465,6 +477,15 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             and (self.board.is_waiting or (
                 self.board.is_paused and bool(self.board.stand['waiting'])
             ))
+        )
+
+    @property
+    def can_judge(self) -> bool:
+        """Tell whether the host is asked about a result where it stands."""
+        return (
+            self.board.is_host and bool(self.board.pending)
+            and not self.choices
+            and (self.board.is_waiting or self.board.is_paused)
         )
 
     @property
@@ -829,10 +850,8 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             self.reason = 'left'
         elif self.away is not None:
             logger.info('Key %r pressed without an arena', char)
-        elif char == REMOVE_KEY and self.can_remove:
-            # Kept as it is: a key never changes of player under a finger
-            self.choices = self.removable
-            self.show()
+        elif char in self.host_keys:
+            await self.decide(char)
         elif self.asking_cube:
             await self.replace_cube('')
         elif self.board.is_waiting or (
@@ -853,6 +872,36 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         if char != ESCAPE_CHAR and 0 <= rank < len(choices):
             await self.ask('room.remove', player=choices[rank])
         self.show()
+
+    @property
+    def host_keys(self) -> set[str]:
+        """The keys only a host has, where it stands."""
+        return {
+            *((REMOVE_KEY,) if self.can_remove else ()),
+            *(RULING_KEYS if self.can_judge else ()),
+        }
+
+    async def decide(self, char: str) -> None:
+        """
+        Do what a key of the host means: choose a player, or judge.
+
+        Args:
+            char: The key.
+
+        """
+        if char == REMOVE_KEY:
+            # Kept as it is: a key never changes of player under a finger
+            self.choices = self.removable
+            self.show()
+            return
+
+        doubt = self.board.pending[0]
+        await self.ask(
+            'room.judge', match=doubt['match'], player=doubt['player'],
+            ruling=RULING_KEYS[char],
+        )
+        # A key pressed twice is no word on the next one
+        self.asked = time.perf_counter_ns()
 
     @override
     async def ask(self, command: str, **args: Any) -> None:
@@ -1072,13 +1121,63 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
 
         """
         self.attempts += 1
-        self.summed = data
         await self.screen.wipe()
+        self.show_match(data)
+        self.show()
+
+    async def on_ruling(self, data: dict[str, Any]) -> None:
+        """
+        Say what the host decided, and show the ranking it makes.
+
+        Args:
+            data: The ruling.
+
+        """
+        sentence = self.board.spell_ruling(data)
+        if not sentence:
+            return
+
+        if not (self.board.is_waiting or self.board.is_paused):
+            # The next match already runs: its end has the ranking
+            self.screen.say(sentence)
+            return
+
+        await self.screen.wipe()
+        self.screen.say(sentence, 'none')
+        end = self.board.ends.get(ROOM_RESULT_TOPIC)
+        if end is not None:
+            self.show_battle(end)
+        elif MATCH_END_TOPIC in self.board.ends:
+            self.show_match(self.board.ends[MATCH_END_TOPIC])
+        self.show()
+
+    def show_match(self, data: dict[str, Any]) -> None:
+        """
+        Write what a match is worth.
+
+        Args:
+            data: Its ranking, and where the battle stands.
+
+        """
+        self.summed = data
         view = self.board.match_view(data)
         self.screen.write_lines(
             partial(draw_match, view), partial(plain_match, view),
         )
-        self.show()
+
+    def show_battle(self, data: dict[str, Any]) -> None:
+        """
+        Write what a battle is worth.
+
+        Args:
+            data: Its ranking.
+
+        """
+        self.summed = data
+        view = self.board.battle_view(data)
+        self.screen.write_lines(
+            partial(draw_battle, view), partial(plain_battle, view),
+        )
 
     async def on_battle_end(self, data: dict[str, Any]) -> None:
         """
@@ -1088,12 +1187,8 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             data: Its ranking.
 
         """
-        self.summed = data
         await self.screen.wipe()
-        view = self.board.battle_view(data)
-        self.screen.write_lines(
-            partial(draw_battle, view), partial(plain_battle, view),
-        )
+        self.show_battle(data)
         # A key meant for the match is no wish to play again
         self.asked = time.perf_counter_ns()
 
@@ -1262,8 +1357,30 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
 
         return [
             *draw_lobby(self.board.lobby(advice), theme, width),
+            *self.draw_judging(theme, width),
             *(draw_choice(self.names, theme, width) if self.choices else ()),
         ]
+
+    def draw_judging(
+            self, theme: 'TerminalTheme', width: int,
+    ) -> 'list[Text]':
+        """
+        Draw the result the host is asked about.
+
+        Args:
+            theme: The theme to take the colours from.
+            width: Columns available.
+
+        Returns:
+            The lines, none when nothing is asked.
+
+        """
+        if not self.can_judge:
+            return []
+
+        return draw_doubt(
+            self.board.doubt_view(self.board.pending[0]), theme, width,
+        )
 
     def draw_away(self, theme: 'TerminalTheme', width: int) -> 'list[Text]':
         """
@@ -1313,6 +1430,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
 
         return [
             *draw(theme, width),
+            *self.draw_judging(theme, width),
             *(draw_choice(self.names, theme, width) if self.choices else ()),
         ]
 

@@ -17,6 +17,7 @@ from dataclasses import asdict
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import fields
+from dataclasses import replace
 from enum import StrEnum
 from typing import Any
 from typing import Final
@@ -38,6 +39,7 @@ from term_timer.engine.events import WrongStateError
 from term_timer.engine.match import Cause
 from term_timer.engine.match import MatchEngine
 from term_timer.engine.match import Outcome
+from term_timer.engine.match import Ruling
 
 ROOM_STATE_TOPIC: Final = 'room.state'
 ROOM_RESULT_TOPIC: Final = 'room.result'
@@ -45,6 +47,7 @@ MATCH_START_TOPIC: Final = 'match.start'
 MATCH_STATE_TOPIC: Final = 'match.state'
 MATCH_RESULT_TOPIC: Final = 'match.result'
 MATCH_END_TOPIC: Final = 'match.end'
+MATCH_RULING_TOPIC: Final = 'match.ruling'
 COUNTDOWN_TOPIC: Final = 'session.countdown'
 
 # How long the seat of a lost player is kept
@@ -261,6 +264,7 @@ class Match:
     Attributes:
         name: Its identifier in the room.
         number: Its rank in the battle, from 1.
+        seats: The places of its battle.
         began: Date the scramble was shown at.
         remaining: What the inspection still lasts.
         phase: Where it stands.
@@ -276,6 +280,7 @@ class Match:
 
     name: str
     number: int
+    seats: dict[str, Seat]
     began: int
     remaining: int
     phase: MatchPhase = MatchPhase.SCRAMBLING
@@ -441,7 +446,8 @@ class Room:  # ruff: ignore[too-many-public-methods]
         # The battle under way, or the last one
         self.seats: dict[str, Seat] = {}
         self.match: Match | None = None
-        self.matches_shown = 0
+        # All those shown, for the host may judge them at any time
+        self.matches: dict[str, Match] = {}
 
         # Last thing told of each topic carrying a state
         self.snapshot: dict[str, dict[str, Any]] = {}
@@ -501,6 +507,7 @@ class Room:  # ruff: ignore[too-many-public-methods]
             if engine is None or not sid:
                 msg = 'A player needs a session'
                 raise BadInputError(msg)
+            engine.is_bot = kind is Kind.BOT
 
         if member is None:
             member = Member(player, name, kind, role)
@@ -590,6 +597,59 @@ class Room:  # ruff: ignore[too-many-public-methods]
             raise NotAllowedError(msg)
 
         self.release(member)
+
+        return self.settle()
+
+    def judge(
+            self,
+            host: str,
+            name: str,
+            player: str,
+            ruling: Ruling,
+            now: int,
+    ) -> list[RoomEvent]:
+        """
+        Decide of a result the checks leave to the host.
+
+        They may change their mind, and judge a match of a former battle.
+
+        Args:
+            host: Who decides.
+            name: The match.
+            player: Whose result it is.
+            ruling: What it is worth.
+            now: The date.
+
+        Returns:
+            What there is to tell.
+
+        Raises:
+            NotAllowedError: There is nothing to decide of.
+            NotFoundError: There is no such result.
+            NotHostError: Someone else decides.
+
+        """
+        self.catch_up(now)
+
+        if host != self.host:
+            msg = 'Only the host judges a result'
+            raise NotHostError(msg)
+
+        match = self.matches.get(name)
+        if match is None or player not in match.outcomes:
+            msg = 'No such result'
+            raise NotFoundError(msg)
+
+        outcome = match.outcomes[player]
+        if not outcome.is_doubtful:
+            msg = 'There is nothing to judge in this result'
+            raise NotAllowedError(msg)
+
+        outcome = replace(outcome, ruling=ruling)
+        match.outcomes[player] = outcome
+        if match.phase is MatchPhase.OVER:
+            match.seats[player].outcomes[match.number - 1] = outcome
+        self.tell_ruling(match, player, ruling)
 
         return self.settle()
 
@@ -944,13 +1004,14 @@ class Room:  # ruff: ignore[too-many-public-methods]
 
         scramble, self.scramble = self.scramble, None
         number = 1 if self.match is None else self.match.number + 1
-        self.matches_shown += 1
         match = self.match = Match(
-            name=f'm{ self.matches_shown }',
+            name=f'm{ len(self.matches) + 1 }',
             number=number,
+            seats=self.seats,
             began=self.now,
             remaining=nanoseconds(self.rules.countdown),
         )
+        self.matches[match.name] = match
         self.snapshot.pop(MATCH_END_TOPIC, None)
 
         for member in self.players:
@@ -1523,6 +1584,40 @@ class Room:  # ruff: ignore[too-many-public-methods]
             MATCH_RESULT_TOPIC, self.spell_result(match, seat.player, outcome),
         )
 
+    def tell_ruling(self, match: Match, player: str, ruling: Ruling) -> None:
+        """
+        Tell what the host decided, and what it changes.
+
+        Whoever comes later hears of the match, and of the battle, as they
+        are from now on.
+
+        Args:
+            match: The match.
+            player: Whose result it is.
+            ruling: What it is worth.
+
+        """
+        ranking = rank_match(match.outcomes)
+        standings = rank_battle([*match.seats.values()], self.rules.matches)
+
+        if match.seats is self.seats:
+            for topic in (MATCH_END_TOPIC, ROOM_RESULT_TOPIC):
+                if topic in self.snapshot:
+                    self.snapshot[topic] = {
+                        **self.snapshot[topic], 'standings': standings,
+                    }
+            end = self.snapshot.get(MATCH_END_TOPIC)
+            if end is not None and end['match'] == match.name:
+                end['ranking'] = ranking
+
+        self.tell(MATCH_RULING_TOPIC, {
+            'match': match.name,
+            'player': player,
+            'ruling': ruling,
+            'ranking': ranking,
+            'standings': standings,
+        })
+
     @staticmethod
     def spell_result(
             match: Match, player: str, outcome: Outcome,
@@ -1547,6 +1642,7 @@ class Room:  # ruff: ignore[too-many-public-methods]
             'cause': outcome.cause,
             'verdict': outcome.verdict,
             'reasons': [*outcome.reasons],
+            'ruling': outcome.ruling,
         }
 
     @property

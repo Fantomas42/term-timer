@@ -442,6 +442,7 @@ class HostedSession:  # ruff: ignore[too-many-public-methods]
             self.passing = ''
             return self.engine.move(
                 move, clock, serial=serial, arrival=arrival,
+                history=topic == HISTORY_TOPIC,
             )
 
         self.passing = move

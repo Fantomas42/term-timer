@@ -194,6 +194,26 @@ class Standing(NamedTuple):
     times: tuple[int, ...]
 
 
+class Doubt(NamedTuple):
+    """
+    A result the host has to decide of.
+
+    Attributes:
+        title: The match it comes from.
+        name: The player.
+        time: Their time.
+        reason: What is odd in it.
+        ranked: Whether it counts as long as nothing is decided.
+
+    """
+
+    title: str
+    name: str
+    time: int
+    reason: str
+    ranked: bool
+
+
 class Verdict(NamedTuple):
     """
     What came out of it for the player.
@@ -490,6 +510,34 @@ def draw_choice(
         ]
 
     return [Text(), *wrap(paint(theme, *parts), width)]
+
+
+def draw_doubt(
+        view: Doubt, theme: TerminalTheme, width: int,
+) -> list[Text]:
+    """
+    Ask the host to accept a result, or to refuse it.
+
+    Args:
+        view: The result.
+        theme: The theme to take the colours from.
+        width: Columns available.
+
+    Returns:
+        The lines, none wider than asked.
+
+    """
+    standing = 'Ranked' if view.ranked else 'Not ranked'
+
+    return [Text(), *message(
+        theme, 'caution', paint(
+            theme,
+            (f'{ view.title }, { view.name }, ', 'text'),
+            (format_duration(view.time), 'bold text'),
+            (f', { view.reason }. { standing } for now: accept, or refuse?',
+             'text'),
+        ), width,
+    )]
 
 
 # A match

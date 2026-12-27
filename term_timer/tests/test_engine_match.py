@@ -7,11 +7,11 @@ from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.vcube import VCube
 
 from term_timer.constants import SECOND
+from term_timer.engine.checks import GO_TOLERANCE
 from term_timer.engine.events import Event
 from term_timer.engine.events import NotAllowedError
 from term_timer.engine.events import Reason
 from term_timer.engine.events import WrongStateError
-from term_timer.engine.match import GO_TOLERANCE
 from term_timer.engine.match import Cause
 from term_timer.engine.match import MatchEngine
 from term_timer.engine.match import Outcome
@@ -341,6 +341,20 @@ class TestEnds(MatchTestCase):
         self.assertEqual(self.outcome.verdict, 'refused')
         self.assertEqual(self.outcome.reasons, (Reason.SERIAL_GAP,))
         self.assertEqual(self.outcome.worth, 0)
+
+    def test_recovered_move(self) -> None:
+        """A move told after the fact is dated then, and no lie."""
+        self.start()
+        for move, clock, serial, history in (
+                ('U', 1, 1, False), ('R', 4, 2, True),
+                ("U'", 2, 3, False), ("R'", 5, 4, False),
+        ):
+            self.engine.move(
+                move, AT + clock * SECOND, serial=serial, history=history,
+            )
+        self.assertEqual(self.outcome.cause, Cause.SOLVED)
+        self.assertEqual(self.outcome.reasons, ())
+        self.assertEqual(self.outcome.time, 5 * SECOND)
 
     def test_next_match(self) -> None:
         """A match starts afresh, whatever the state of the cube."""

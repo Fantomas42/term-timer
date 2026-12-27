@@ -17,9 +17,11 @@ from unittest.mock import Mock
 from term_timer.arena.server import Arena
 from term_timer.daemon.queries import QUERIES
 from term_timer.daemon.server import Daemon
+from term_timer.engine.events import IMPOSSIBLE
 from term_timer.engine.events import Reason
 from term_timer.engine.room import COUNTDOWN_TOPIC
 from term_timer.engine.room import MATCH_RESULT_TOPIC
+from term_timer.engine.room import MATCH_RULING_TOPIC
 from term_timer.engine.room import ROOM_STICKY_TOPICS
 from term_timer.protocol.frames import CLOCK_TOPIC
 from term_timer.protocol.frames import CUBE_TOPICS
@@ -44,11 +46,6 @@ EXAMPLES: Final = DOCUMENTS / 'examples'
 ARENA_PLANES: Final = ('arena.', 'clock.', 'room.', 'match.')
 
 ARENA_TOPICS: Final = frozenset({'session.countdown'})
-
-# Not written yet, and the only things the contract may have alone
-FUTURE_COMMANDS: Final = frozenset({'room.judge'})
-
-FUTURE_TOPICS: Final = frozenset({'match.ruling'})
 
 HEADING: Final = re.compile(r'^#{1,6} ', re.MULTILINE)
 
@@ -160,7 +157,7 @@ class TestContract(unittest.TestCase):
         self.addCleanup(arena.worker.shutdown)
         # Refused on purpose, or shared with the daemon
         self.assertEqual(
-            names('### The arena') - FUTURE_COMMANDS,
+            names('### The arena'),
             {name for name in arena.commands if name.startswith('room.')},
         )
         self.assertLessEqual(
@@ -175,8 +172,9 @@ class TestContract(unittest.TestCase):
         described = {
             name for row in table for name in NAME.findall(row[0])
         }
-        self.assertEqual(described - FUTURE_TOPICS, {
+        self.assertEqual(described, {
             CLOCK_TOPIC, COUNTDOWN_TOPIC, MATCH_RESULT_TOPIC,
+            MATCH_RULING_TOPIC,
             *ROOM_STICKY_TOPICS,
         })
         self.assertEqual(
@@ -255,14 +253,19 @@ class TestContract(unittest.TestCase):
         )
 
     def test_reasons(self) -> None:
-        """What the engine finds impossible is what the arena refuses."""
-        self.assertEqual(
-            {
-                row[0].strip('`') for row in rows(section('### Verdicts'))
-                if row[1] == '`refused`'
-            },
-            {str(reason) for reason in Reason},
-        )
+        """What the engine finds is what the arena refuses, or suspects."""
+        table = rows(section('### Verdicts'))
+        for verdict, reasons in (
+                ('refused', IMPOSSIBLE), ('suspect', {*Reason} - IMPOSSIBLE),
+        ):
+            with self.subTest(verdict):
+                self.assertEqual(
+                    {
+                        row[0].strip('`') for row in table
+                        if row[1] == f'`{ verdict }`'
+                    },
+                    {str(reason) for reason in reasons},
+                )
 
 
 @unittest.skipUnless(DOCUMENTS.is_dir(), 'Installed without its documents')

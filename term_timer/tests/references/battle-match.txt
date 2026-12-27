@@ -4,8 +4,9 @@
 ────────────────────────────────────────────────────────────
 1  Bob                        00:26.100         ● verified
 2  Ann                        00:26.520  +0.42  ● verified
-—  [bold]WWWWWWWWWWWW[/bold]  00:20.000         ✕ refused:
-                                                serial gap
+—  [bold]WWWWWWWWWWWW[/bold]  00:20.000         ✕ refused: a
+                                                move is
+                                                missing
 —  Bot 30 bot                       DNF         ✕ stopped by
                                                 hand
 
@@ -18,10 +19,10 @@ Battle ────────────────────────�
 === 100 columns
 ╭─ ● Match 2/5 ───────────────────────────────────────────────────────────────────── LOSS by 0.42 ─╮
 │ #  Player                          Time    Gap  Verdict                                          │
-│ ─────────────────────────────────────────────────────────────────────                            │
+│ ────────────────────────────────────────────────────────────────────────────                     │
 │ 1  Bob                        00:26.100         ● verified                                       │
 │ 2  Ann                        00:26.520  +0.42  ● verified                                       │
-│ —  [bold]WWWWWWWWWWWW[/bold]  00:20.000         ✕ refused: serial gap                            │
+│ —  [bold]WWWWWWWWWWWW[/bold]  00:20.000         ✕ refused: a move is missing                     │
 │ —  Bot 30 bot                       DNF         ✕ stopped by hand                                │
 │                                                                                                  │
 │ Battle ───────────────────────────────────────────────────────────────────────────────────────── │
@@ -34,10 +35,10 @@ Battle ────────────────────────�
 === 140 columns
 ╭─ ● Match 2/5 ───────────────────────────────────────────────────────────────────── LOSS by 0.42 ─╮
 │ #  Player                          Time    Gap  Verdict                                          │
-│ ─────────────────────────────────────────────────────────────────────                            │
+│ ────────────────────────────────────────────────────────────────────────────                     │
 │ 1  Bob                        00:26.100         ● verified                                       │
 │ 2  Ann                        00:26.520  +0.42  ● verified                                       │
-│ —  [bold]WWWWWWWWWWWW[/bold]  00:20.000         ✕ refused: serial gap                            │
+│ —  [bold]WWWWWWWWWWWW[/bold]  00:20.000         ✕ refused: a move is missing                     │
 │ —  Bot 30 bot                       DNF         ✕ stopped by hand                                │
 │                                                                                                  │
 │ Battle ───────────────────────────────────────────────────────────────────────────────────────── │
@@ -53,7 +54,7 @@ Battle ────────────────────────�
   3 bad[│] faint[─] bad[│]
   4 bad[│] text[Bob] bold text[00:26.100] bold good[●] text[verified] bad[│]
   5 bad[│] bold text[Ann] bold text[00:26.520] bold good[●] text[verified] bad[│]
-  6 bad[│] text[[bold]WWWWWWWWWWWW[/bold]] bold bad[00:20.000] bold bad[✕] text[refused: serial gap] bad[│]
+  6 bad[│] text[[bold]WWWWWWWWWWWW[/bold]] bold bad[00:20.000] bold bad[✕] text[refused: a move is missing] bad[│]
   7 bad[│] text[Bot 30] dim[bot] bold bad[DNF] bold bad[✕] text[stopped by hand] bad[│]
   8 bad[│] bad[│]
   9 bad[│] dim[Battle] faint[─] bad[│]

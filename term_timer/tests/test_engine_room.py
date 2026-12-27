@@ -547,6 +547,7 @@ class TestSolving(TableTestCase):
         self.assertEqual(table.data('match.result'), [{
             'match': 'm1', 'player': 'ann', 'time': 800 * MS, 'flag': '',
             'cause': 'solved', 'verdict': 'verified', 'reasons': [],
+            'ruling': None,
         }])
 
         table.turn('bob', table.solution('bob'), late=50 * MS)

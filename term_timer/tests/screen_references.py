@@ -35,6 +35,7 @@ from term_timer.interface.screens.attempts import draw_attempts
 from term_timer.interface.screens.battle import Waiting
 from term_timer.interface.screens.battle import draw_battle
 from term_timer.interface.screens.battle import draw_choice
+from term_timer.interface.screens.battle import draw_doubt
 from term_timer.interface.screens.battle import draw_fingerprint
 from term_timer.interface.screens.battle import draw_go
 from term_timer.interface.screens.battle import draw_invitation
@@ -410,6 +411,7 @@ def battle_cases() -> dict[str, Draw]:
         'battle-fingerprint': partial(draw_fingerprint, battle.FINGERPRINT),
         'battle-lobby': partial(draw_lobby, battle.LOBBY),
         'battle-choice': partial(draw_choice, ['Bob', 'Bot 30']),
+        'battle-doubt': partial(draw_doubt, battle.DOUBT),
         'battle-scrambling': partial(
             draw_under, battle.SCRAMBLERS, solving=False,
             left='12s left to scramble',

@@ -4,13 +4,15 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
-from typing import NamedTuple
 from typing import override
 
 from cubing_algs.algorithm import Algorithm
 
 from term_timer.constants import DNF
-from term_timer.constants import SECOND
+from term_timer.engine.checks import GO_TOLERANCE
+from term_timer.engine.checks import MatchMove
+from term_timer.engine.checks import find_doubts
+from term_timer.engine.events import IMPOSSIBLE
 from term_timer.engine.events import End
 from term_timer.engine.events import Event
 from term_timer.engine.events import NotAllowedError
@@ -24,11 +26,6 @@ from term_timer.engine.session import SessionOptions
 
 if TYPE_CHECKING:
     from term_timer.constants import SolveFlag
-
-# How long before the GO of the arena a move dated after the one of its
-# player is believed. The two dates are the same instant, known through
-# the network: far above the error made on it, far below an inspection.
-GO_TOLERANCE: Final = SECOND // 2
 
 
 class Cause(StrEnum):
@@ -50,28 +47,15 @@ class Judgment(StrEnum):
     """What the checks make of a result."""
 
     VERIFIED = 'verified'
+    SUSPECT = 'suspect'
     REFUSED = 'refused'
 
 
-class MatchMove(NamedTuple):
-    """
-    A move of a match, with all it takes to check it again.
+class Ruling(StrEnum):
+    """What the host makes of a result the checks leave to them."""
 
-    Attributes:
-        move: The move or the rotation, as the cube reports it.
-        clock: Its date, on the clock of the player.
-        cube_timestamp: Its date on the clock of the cube, None when it
-            did not say.
-        serial: Counter of the cube, None when it did not say.
-        history: Whether the cube told it after the fact.
-
-    """
-
-    move: str
-    clock: int
-    cube_timestamp: int | None = None
-    serial: int | None = None
-    history: bool = False
+    ACCEPT = 'accept'
+    REFUSE = 'refuse'
 
 
 @dataclass(frozen=True)
@@ -86,6 +70,7 @@ class Outcome:
         at: The GO on the clock of the player, None without a start.
         facelets: State the cube started from, empty without a start.
         moves: Everything turned since the start.
+        ruling: What the host made of it, None as long as they did not.
 
     """
 
@@ -95,6 +80,7 @@ class Outcome:
     at: int | None = None
     facelets: str = ''
     moves: tuple[MatchMove, ...] = ()
+    ruling: Ruling | None = None
 
     @property
     def flag(self) -> 'SolveFlag':
@@ -104,12 +90,30 @@ class Outcome:
     @property
     def verdict(self) -> Judgment:
         """What the checks make of it."""
-        return Judgment.REFUSED if self.reasons else Judgment.VERIFIED
+        if not self.reasons:
+            return Judgment.VERIFIED
+        if IMPOSSIBLE.isdisjoint(self.reasons):
+            return Judgment.SUSPECT
+
+        return Judgment.REFUSED
+
+    @property
+    def is_doubtful(self) -> bool:
+        """Tell whether the host has something to decide of."""
+        return bool(self.time) and (
+            self.verdict is not Judgment.VERIFIED
+            or self.cause is Cause.STOPPED
+        )
 
     @property
     def worth(self) -> int:
         """Time it is ranked with, 0 for a DNF or a refused one."""
-        if self.flag or self.verdict is Judgment.REFUSED:
+        if self.ruling is Ruling.ACCEPT:
+            return self.time
+        if (
+                self.ruling is Ruling.REFUSE
+                or self.flag or self.verdict is Judgment.REFUSED
+        ):
             return 0
 
         return self.time
@@ -120,7 +124,13 @@ class Outcome:
         data: dict[str, Any] = {'facelets': self.facelets}
         if self.at is not None:
             data['at'] = self.at
-            data['moves'] = [move._asdict() for move in self.moves]
+            data['moves'] = [
+                {
+                    name: value for name, value in move._asdict().items()
+                    if name != 'arrival'
+                }
+                for move in self.moves
+            ]
 
         return data
 
@@ -147,6 +157,9 @@ class MatchEngine(SessionEngine):  # ruff: ignore[too-many-public-methods]
         super().__init__(options)
 
         self.outcome: Outcome | None = None
+
+        # Whether a bot plays, announced as one: it has no hand
+        self.is_bot = False
 
         # The GO, on the clock of the player and on the one of the arena
         self.at = 0
@@ -321,10 +334,14 @@ class MatchEngine(SessionEngine):  # ruff: ignore[too-many-public-methods]
 
         if self.state is State.SOLVING:
             self.trace.append(
-                MatchMove(move, clock, cube_timestamp, serial, history),
+                MatchMove(
+                    move, clock, cube_timestamp, serial, history, arrival,
+                ),
             )
 
-        events += super().move(move, clock, serial=serial, arrival=arrival)
+        events += super().move(
+            move, clock, serial=serial, arrival=arrival, history=history,
+        )
 
         if self.demand is not None:
             events += self.kept([], saved=False)
@@ -595,7 +612,14 @@ class MatchEngine(SessionEngine):  # ruff: ignore[too-many-public-methods]
 
         self.outcome = self.conclude(
             Cause.SOLVED if self.at_goal else Cause.STOPPED,
-            self.result.time, self.result.reasons,
+            self.result.time,
+            (
+                *self.result.reasons,
+                *find_doubts(
+                    self.trace, self.at, self.go_date, self.start_facelets,
+                    by_hand=self.at_goal and not self.is_bot,
+                ),
+            ),
         )
 
         return event

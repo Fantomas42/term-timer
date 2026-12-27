@@ -8,6 +8,7 @@ from typing import cast
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 
 from term_timer.engine.events import BadInputError
+from term_timer.engine.match import Ruling
 from term_timer.engine.room import Kind
 from term_timer.engine.room import Role
 from term_timer.engine.room import Rules
@@ -147,6 +148,28 @@ def read_role(args: Fields) -> Role:
         raise BadRequestError(msg)
 
     return Role(role)
+
+
+def read_ruling(args: Fields) -> Ruling:
+    """
+    Read what a host makes of a result.
+
+    Args:
+        args: The arguments of the command.
+
+    Returns:
+        The ruling.
+
+    Raises:
+        BadRequestError: It is none.
+
+    """
+    ruling = args.text('ruling')
+    if ruling not in set(Ruling):
+        msg = f'Unknown ruling { ruling[:20]!r }'
+        raise BadRequestError(msg)
+
+    return Ruling(ruling)
 
 
 @dataclass(frozen=True)

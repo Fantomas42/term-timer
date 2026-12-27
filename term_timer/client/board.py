@@ -10,9 +10,13 @@ from collections.abc import Iterable
 from typing import Any
 from typing import Final
 
+from term_timer.engine.events import Reason
 from term_timer.engine.match import Cause
 from term_timer.engine.match import Judgment
+from term_timer.engine.match import Ruling
+from term_timer.engine.room import MATCH_END_TOPIC
 from term_timer.engine.room import MATCH_RESULT_TOPIC
+from term_timer.engine.room import MATCH_RULING_TOPIC
 from term_timer.engine.room import MATCH_START_TOPIC
 from term_timer.engine.room import MATCH_STATE_TOPIC
 from term_timer.engine.room import ROOM_RESULT_TOPIC
@@ -28,6 +32,7 @@ from term_timer.formatter import format_duration
 from term_timer.formatter import format_time
 from term_timer.interface.screens.battle import BattleView
 from term_timer.interface.screens.battle import Condition
+from term_timer.interface.screens.battle import Doubt
 from term_timer.interface.screens.battle import Lobby
 from term_timer.interface.screens.battle import MatchView
 from term_timer.interface.screens.battle import Rival
@@ -54,6 +59,18 @@ CAUSES: Final[dict[str, str]] = {
     Cause.LEFT: 'left',
 }
 
+# What the checks saw, in the words of the screen
+REASONS: Final[dict[str, str]] = {
+    Reason.SERIAL_GAP: 'a move is missing',
+    Reason.CLOCK_BACKWARDS: 'dates go backwards',
+    Reason.LATE_BATCH: 'moves received together',
+    Reason.CLOCK_DRIFT: 'cube and dates disagree',
+    Reason.ARRIVAL_DRIFT: 'arrivals and dates disagree',
+    Reason.REGULAR_CADENCE: 'too regular',
+    Reason.TPS_OUT_OF_RANGE: 'too fast',
+    Reason.SOLVER_LIKE: 'solution of a solver',
+}
+
 # States of a cube waiting for the GO
 SCRAMBLED_STATES: Final = frozenset({'scrambled', 'inspecting'})
 
@@ -78,6 +95,10 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
         # Of each player, those who left included
         self.known: dict[str, dict[str, Any]] = {}
         self.results: dict[str, dict[str, Any]] = {}
+        # What the host may judge in the battle, by match then by player
+        self.doubts: dict[tuple[str, str], dict[str, Any]] = {}
+        # Last word on the end of a match, and on the one of a battle
+        self.ends: dict[str, dict[str, Any]] = {}
 
         # Of each session
         self.infos: dict[str, dict[str, Any]] = {}
@@ -106,8 +127,8 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
         """
         self.match, self.stand = {}, {}
         for former in (
-                self.results, self.infos, self.states,
-                self.progress, self.steps,
+                self.results, self.doubts, self.ends, self.infos,
+                self.states, self.progress, self.steps,
         ):
             former.clear()
 
@@ -140,16 +161,67 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             })
         elif topic == MATCH_START_TOPIC:
             self.match, self.stand = data, {}
+            self.ends.clear()
+            if data['number'] == 1:
+                self.doubts.clear()
             for former in (self.results, self.progress, self.steps):
                 former.clear()
         elif topic == MATCH_STATE_TOPIC:
             self.stand = data
         elif topic == MATCH_RESULT_TOPIC:
-            self.results[data['player']] = data
+            self.take_result(data)
+        elif topic == MATCH_RULING_TOPIC:
+            self.take_ruling(data)
+        elif topic == MATCH_END_TOPIC:
+            self.ends[topic] = data
         elif topic == ROOM_RESULT_TOPIC:
             self.stand = {}
+            self.ends[topic] = data
         else:
             self.take_session(topic, sid, data)
+
+    def take_result(self, data: dict[str, Any]) -> None:
+        """
+        Keep what the match is worth for a player.
+
+        Args:
+            data: The result.
+
+        """
+        self.results[data['player']] = data
+        if data['time'] and (
+                data['verdict'] != Judgment.VERIFIED
+                or data['cause'] == Cause.STOPPED
+        ):
+            self.doubts[data['match'], data['player']] = {
+                **data, 'number': self.match['number'],
+            }
+
+    def take_ruling(self, data: dict[str, Any]) -> None:
+        """
+        Keep what the host made of a result.
+
+        The rankings told already are corrected. A match of a former battle
+        changes nothing to this one.
+
+        Args:
+            data: The ruling.
+
+        """
+        doubt = self.doubts.get((data['match'], data['player']))
+        if doubt is None:
+            return
+
+        doubt['ruling'] = data['ruling']
+        shown = data['match'] == self.match['match']
+        if shown:
+            self.results[data['player']] = {
+                **self.results[data['player']], 'ruling': data['ruling'],
+            }
+        for topic, end in self.ends.items():
+            self.ends[topic] = {**end, 'standings': data['standings']}
+        if shown and MATCH_END_TOPIC in self.ends:
+            self.ends[MATCH_END_TOPIC]['ranking'] = data['ranking']
 
     def take_session(self, topic: str, sid: str, data: dict[str, Any]) -> None:
         """
@@ -205,6 +277,13 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
     def is_host(self) -> bool:
         """Tell whether the player may remove someone."""
         return bool(self.room.get('host') == self.player)
+
+    @property
+    def pending(self) -> list[dict[str, Any]]:
+        """What the host did not judge yet, the oldest first."""
+        return [
+            doubt for doubt in self.doubts.values() if not doubt['ruling']
+        ]
 
     @property
     def is_waiting(self) -> bool:
@@ -508,16 +587,84 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             The verdict, or why there is no time.
 
         """
+        if result['ruling'] == Ruling.ACCEPT:
+            return Condition('good', 'accepted by the host')
+        if result['ruling'] == Ruling.REFUSE:
+            return Condition('bad', 'refused by the host')
         if result['cause'] != Cause.SOLVED:
             return Condition('bad', CAUSES.get(result['cause'], 'DNF'))
         if result['verdict'] == Judgment.VERIFIED:
             return Condition('good', 'verified')
 
-        reasons = ', '.join(
-            reason.replace('_', ' ') for reason in result['reasons']
+        return Condition(
+            'caution' if result['verdict'] == Judgment.SUSPECT else 'bad',
+            f'{ result["verdict"] }: { BattleBoard.spell_reasons(result) }',
         )
 
-        return Condition('bad', f'{ result["verdict"] }: { reasons }')
+    @staticmethod
+    def spell_reasons(result: dict[str, Any]) -> str:
+        """
+        Say what the checks saw in a result.
+
+        Args:
+            result: The result.
+
+        Returns:
+            The reasons, one of a newer arena being told as it is.
+
+        """
+        return ', '.join(
+            REASONS.get(reason, reason.replace('_', ' '))
+            for reason in result['reasons']
+        )
+
+    def doubt_view(self, doubt: dict[str, Any]) -> Doubt:
+        """
+        Show a result to judge.
+
+        Args:
+            doubt: The result.
+
+        Returns:
+            What the host has to know of it.
+
+        """
+        reason = self.score_condition(doubt).text
+        if doubt['cause'] != Cause.SOLVED and doubt['reasons']:
+            reason = f'{ reason }, { self.spell_reasons(doubt) }'
+
+        return Doubt(
+            f'Match { doubt["number"] }', self.name(doubt['player']),
+            doubt['time'], reason,
+            ranked=(
+                doubt['cause'] == Cause.SOLVED
+                and doubt['verdict'] == Judgment.SUSPECT
+            ),
+        )
+
+    def spell_ruling(self, data: dict[str, Any]) -> str:
+        """
+        Say what the host made of a result.
+
+        Args:
+            data: The ruling.
+
+        Returns:
+            The sentence, empty for a result nothing is known of.
+
+        """
+        doubt = self.doubts.get((data['match'], data['player']))
+        if doubt is None:
+            return ''
+
+        verb = (
+            'accepted' if data['ruling'] == Ruling.ACCEPT else 'refused'
+        )
+
+        return (
+            f'The host { verb } the { format_duration(doubt["time"]) } of '
+            f'{ self.name(data["player"]) } in match { doubt["number"] }.'
+        )
 
     def standings(
             self, lines: Iterable[dict[str, Any]],
@@ -575,8 +722,8 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             tuple(
                 Score(
                     self.who(player), ranks.get(player, 0),
-                    self.results[player]['time']
-                    if self.results[player]['cause'] == Cause.SOLVED else 0,
+                    self.results[player]['time'] if player in times
+                    or self.results[player]['cause'] == Cause.SOLVED else 0,
                     times.get(player, first) - first,
                     self.score_condition(self.results[player]),
                 )

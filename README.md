@@ -192,6 +192,7 @@ about to forget them.
   same GO, on the local network; the best average wins
 - See where the others are, step by step, while you solve
 - Bots to train against, each solving around the time you give it
+- A time no hand nor cube could make is pointed out, and the host decides
 - A lost connection or a crash costs a match at most, never the battle: your seat is
   kept for two minutes, and the same link takes you back to it
 - No server to rent nor account to make: the host shares a link, and the

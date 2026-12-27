@@ -6,6 +6,7 @@ from typing import Final
 from term_timer.constants import SECOND
 from term_timer.interface.screens.battle import BattleView
 from term_timer.interface.screens.battle import Condition
+from term_timer.interface.screens.battle import Doubt
 from term_timer.interface.screens.battle import Lobby
 from term_timer.interface.screens.battle import MatchView
 from term_timer.interface.screens.battle import Rival
@@ -17,6 +18,7 @@ from term_timer.interface.screens.battle import Waiting
 from term_timer.interface.screens.battle import Who
 from term_timer.interface.screens.battle import draw_battle
 from term_timer.interface.screens.battle import draw_choice
+from term_timer.interface.screens.battle import draw_doubt
 from term_timer.interface.screens.battle import draw_fingerprint
 from term_timer.interface.screens.battle import draw_go
 from term_timer.interface.screens.battle import draw_invitation
@@ -58,6 +60,11 @@ LOBBY: Final = Lobby(
     'It starts by itself once everyone is ready.',
 )
 
+DOUBT: Final = Doubt(
+    'Match 2', 'Bob', int(6.04 * SECOND),
+    'suspect: too regular, solution of a solver', ranked=True,
+)
+
 SCRAMBLERS: Final = (
     Rival(BOB, done=7, total=20),
     Rival(LONG, Condition('bad', 'not scrambled in time')),
@@ -83,7 +90,7 @@ MATCH: Final = MatchView(
         Score(ANN, 2, int(26.52 * SECOND), int(0.42 * SECOND), GOOD),
         Score(
             LONG, 0, int(20 * SECOND), 0,
-            Condition('bad', 'refused: serial gap'),
+            Condition('bad', 'refused: a move is missing'),
         ),
         Score(BOT, 0, 0, 0, Condition('bad', 'stopped by hand')),
     ),
@@ -154,6 +161,18 @@ class TestBattleScreens(ScreenTestCase):
             self.assertIn('Remove which player?', text)
             self.assertIn('number 8', text.replace('\n', ' '))
 
+    def test_doubt(self) -> None:
+        """A result to judge says whose, how fast, and why."""
+        for ranked, word in ((True, 'Ranked'), (False, 'Not ranked')):
+            view = Doubt(
+                'Match 2', LONG.name, int(26.1 * SECOND),
+                'suspect: too regular', ranked=ranked,
+            )
+            for text in self.draw_all(partial(draw_doubt, view)).values():
+                flat = ' '.join(text.split())
+                for part in (LONG.name, '26.10', word, 'accept, or refuse?'):
+                    self.assertIn(part, flat)
+
     def test_under(self) -> None:
         """The others are told, whatever they do."""
         for rivals, solving, words in (
@@ -196,7 +215,7 @@ class TestBattleScreens(ScreenTestCase):
         """A match gives every time and every verdict."""
         words = (
             'LOSS', 'by 0.42', '26.100', '26.520', 'stopped by hand',
-            'serial gap',
+            'a move is missing',
         )
         plain = '\n'.join(plain_match(MATCH))
         self.assertNotRegex(plain, DRAWN)
