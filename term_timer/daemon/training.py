@@ -20,8 +20,6 @@ from term_timer.daemon.options import TrainingOptions
 from term_timer.daemon.report import find_records
 from term_timer.daemon.report import record_event
 from term_timer.daemon.report import statistics_report
-from term_timer.daemon.session import HostedSession
-from term_timer.daemon.session import Kept
 from term_timer.daemon.storage import StorageError
 from term_timer.daemon.storage import TrainingStore
 from term_timer.engine.events import SCRAMBLE_TOPIC
@@ -37,6 +35,8 @@ from term_timer.fsrs.rating import RatingBreakdown
 from term_timer.fsrs.scheduler import FSRSScheduler
 from term_timer.fsrs.storage import CaseTraining
 from term_timer.fsrs.storage import Trainings
+from term_timer.hosting.session import HostedSession
+from term_timer.hosting.session import Kept
 from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.protocol.frames import TRAIN_TOPIC
 from term_timer.scrambler import trainer

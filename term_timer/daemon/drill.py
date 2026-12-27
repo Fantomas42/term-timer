@@ -9,14 +9,14 @@ from term_timer.constants import SECOND
 from term_timer.daemon.options import DrillOptions
 from term_timer.daemon.options import SessionRequest
 from term_timer.daemon.report import statistics_report
-from term_timer.daemon.session import HostedSession
-from term_timer.daemon.session import Kept
-from term_timer.daemon.session import Party
 from term_timer.engine.drill import DrillEngine
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import End
 from term_timer.engine.events import Event
 from term_timer.engine.events import Result
+from term_timer.hosting.session import HostedSession
+from term_timer.hosting.session import Kept
+from term_timer.hosting.session import Party
 from term_timer.logger import spawn
 from term_timer.protocol.frames import DRILL_TOPIC
 from term_timer.protocol.frames import STATS_TOPIC

@@ -19,8 +19,8 @@ from term_timer.protocol.frames import ProtocolError
 from term_timer.solve import Solve
 
 if TYPE_CHECKING:
-    from term_timer.daemon.clients import Client
     from term_timer.daemon.settings import SettingsReader
+    from term_timer.hosting.clients import Client
 
 
 def save_solves(

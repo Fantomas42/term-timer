@@ -65,7 +65,7 @@ sys.exit(main())
 
 OLDER_DAEMON: Final = """
 import sys
-import term_timer.daemon.server as server
+import term_timer.hosting.server as server
 server.fingerprint = lambda: 'older'
 from term_timer.daemon.__main__ import main
 sys.exit(main())

@@ -22,6 +22,7 @@ from term_timer.constants import TRAININGS_DIRECTORY
 from term_timer.engine.race import join_reference
 from term_timer.engine.training import METHOD
 from term_timer.fsrs.storage import Trainings
+from term_timer.hosting.session import KeepingError
 from term_timer.in_out import trainings_from_data
 from term_timer.in_out import write_atomically
 from term_timer.protocol.frames import ErrorCode
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class StorageError(Exception):
+class StorageError(KeepingError):
     """The file of a session cannot be read or written."""
 
 

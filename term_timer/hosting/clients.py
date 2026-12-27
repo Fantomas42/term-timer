@@ -1,4 +1,4 @@
-"""The clients of the daemon, each at its own pace."""
+"""The clients of a server, each at its own pace."""
 import asyncio
 import logging
 import time
@@ -11,7 +11,7 @@ from typing import Final
 from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
 
-from term_timer.daemon.session import Party
+from term_timer.hosting.session import Party
 from term_timer.logger import spawn
 from term_timer.protocol.frames import CloseCode
 

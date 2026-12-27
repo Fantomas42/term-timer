@@ -1,4 +1,4 @@
-"""A session of the daemon: the engine, the clock, the file, the clients."""
+"""A session of a server: the engine, the clock, the clients."""
 import asyncio
 import logging
 import time
@@ -9,9 +9,8 @@ from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 from typing import NamedTuple
+from typing import Protocol
 
-from term_timer.daemon.options import SessionRequest
-from term_timer.daemon.storage import StorageError
 from term_timer.engine.cube import FollowedCube
 from term_timer.engine.events import END_TOPIC
 from term_timer.engine.events import PROGRESS_TOPIC
@@ -26,6 +25,7 @@ from term_timer.engine.events import Result
 from term_timer.engine.events import Settle
 from term_timer.engine.events import State
 from term_timer.engine.session import SessionEngine
+from term_timer.engine.session import SessionOptions
 from term_timer.logger import spawn
 from term_timer.protocol.frames import CUBE_ROTATION_RE
 from term_timer.protocol.frames import CUBE_TOPICS
@@ -40,6 +40,7 @@ from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.protocol.frames import STICKY_TOPICS
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Fields
+from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
 
 if TYPE_CHECKING:
@@ -51,6 +52,34 @@ logger = logging.getLogger(__name__)
 PILOT_DELAY: Final = 60.0
 
 CRASHED: Final = 'crashed'
+
+
+class KeepingError(Exception):
+    """What a session keeps cannot be read or written."""
+
+
+class HostedRequest(Protocol):
+    """What a session has to know of what was asked for."""
+
+    @property
+    def name(self) -> str:
+        """Name of the session, empty for the default one."""
+
+    @property
+    def kind(self) -> Kind:
+        """Kind of the session."""
+
+    @property
+    def routine(self) -> bool:
+        """Whether it is the step of a routine."""
+
+    @property
+    def rules(self) -> SessionOptions:
+        """What the engine needs to know."""
+
+    @property
+    def as_options(self) -> dict[str, Any]:
+        """The options, the way ``session.info`` carries them."""
 
 
 class Party(NamedTuple):
@@ -92,7 +121,7 @@ class HostedSession:  # ruff: ignore[too-many-public-methods]
     def __init__(
             self,
             sid: str,
-            request: SessionRequest,
+            request: HostedRequest,
             *,
             worker: Executor,
             publish: Publisher,
@@ -147,7 +176,7 @@ class HostedSession:  # ruff: ignore[too-many-public-methods]
         self.pilot = pilot
         try:
             await self.work(self.load)
-        except StorageError as error:
+        except KeepingError as error:
             raise ProtocolError(
                 ErrorCode.STORAGE_FAILED, str(error),
             ) from error
@@ -465,7 +494,7 @@ class HostedSession:  # ruff: ignore[too-many-public-methods]
                 raise ProtocolError(
                     error.code, str(error), error.state,
                 ) from error
-            except StorageError as error:
+            except KeepingError as error:
                 logger.exception('Session %s cannot write', self.sid)
                 raise ProtocolError(
                     ErrorCode.STORAGE_FAILED, str(error), State.SAVING,
@@ -516,7 +545,7 @@ class HostedSession:  # ruff: ignore[too-many-public-methods]
             The events that follow.
 
         Raises:
-            StorageError: The decision cannot be written, the attempt
+            KeepingError: The decision cannot be written, the attempt
                 is still waiting for one.
 
         """
@@ -542,7 +571,7 @@ class HostedSession:  # ruff: ignore[too-many-public-methods]
 
         try:
             extras = await self.work(lambda: self.settle(demand))
-        except StorageError:
+        except KeepingError:
             self.engine.unsettled()
             raise
 

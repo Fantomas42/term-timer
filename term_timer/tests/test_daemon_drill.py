@@ -10,8 +10,8 @@ from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 
 from term_timer.daemon.drill import DrillSession
 from term_timer.daemon.options import read_request
-from term_timer.daemon.session import Party
 from term_timer.daemon.settings import Settings
+from term_timer.hosting.session import Party
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import Kind

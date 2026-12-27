@@ -13,8 +13,6 @@ from term_timer.daemon.report import broken_records
 from term_timer.daemon.report import record_event
 from term_timer.daemon.report import solve_report
 from term_timer.daemon.report import stats_report
-from term_timer.daemon.session import HostedSession
-from term_timer.daemon.session import Kept
 from term_timer.daemon.storage import RaceStore
 from term_timer.daemon.storage import SolveStore
 from term_timer.daemon.storage import StorageError
@@ -27,6 +25,8 @@ from term_timer.engine.events import Settle
 from term_timer.engine.race import elect_ghost
 from term_timer.engine.steps import GhostSplits
 from term_timer.engine.steps import tracked_groups
+from term_timer.hosting.session import HostedSession
+from term_timer.hosting.session import Kept
 from term_timer.protocol.frames import SOLVE_TOPIC
 from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.protocol.frames import Kind

@@ -545,7 +545,7 @@ class TestSessions(ServerTestCase):
                         patch.object(
                             daemon, 'find', side_effect=KeyError('bug'),
                         ),
-                        self.assertLogs('term_timer.daemon', 'ERROR'),
+                        self.assertLogs('term_timer.hosting', 'ERROR'),
                 ):
                     self.assertEqual(
                         await self.refusal(term.request('attempt.skip')),
@@ -755,7 +755,7 @@ class TestLosses(ServerTestCase):
                             await deaf.recv()
                     self.assertIn(deaf.close_code, {4408, 1006})
 
-        with self.assertLogs('term_timer.daemon.clients', 'WARNING') as log:
+        with self.assertLogs('term_timer.hosting.clients', 'WARNING') as log:
             self.serve(scenario, queue_size=50)
         self.assertIn('too slow', log.output[0])
 

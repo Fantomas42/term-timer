@@ -24,8 +24,8 @@ from term_timer.client.drill import DrillClient
 from term_timer.client.request import drill_request
 from term_timer.daemon.drill import DrillSession
 from term_timer.daemon.options import read_request
-from term_timer.daemon.session import Party
 from term_timer.daemon.settings import Settings
+from term_timer.hosting.session import Party
 from term_timer.interface.design.screen import SCREEN
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields

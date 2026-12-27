@@ -303,8 +303,8 @@ A field or a topic is missing? Open an issue, or a pull request changing
 these together:
 
 1. the contract, `PROTOCOL_V2.md`;
-2. the code, in `term_timer/protocol/`, `term_timer/daemon/` or
-   `term_timer/engine/`;
+2. the code, in `term_timer/protocol/`, `term_timer/hosting/`,
+   `term_timer/daemon/` or `term_timer/engine/`;
 3. the tests. `term_timer/tests/test_protocol_documents.py` compares the
    names of the contract with the ones of the code, and runs the examples.
 

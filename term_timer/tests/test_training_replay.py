@@ -36,9 +36,9 @@ from fsrs.scheduler import FUZZ_RANGES
 from fsrs.scheduler import STABILITY_MIN
 
 from term_timer.daemon.options import read_request
-from term_timer.daemon.session import Party
 from term_timer.daemon.settings import Settings
 from term_timer.daemon.training import TrainingSession
+from term_timer.hosting.session import Party
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import Kind
 
@@ -353,7 +353,7 @@ class TestFormerTrainer(unittest.TestCase):
             ):
                 patches.enter_context(patch(target, FrozenDatetime))
             patches.enter_context(
-                patch('term_timer.daemon.session.time', frozen_time),
+                patch('term_timer.hosting.session.time', frozen_time),
             )
             patches.enter_context(
                 patch('term_timer.solve.CUBE_ORIENTATION', 'DF'),

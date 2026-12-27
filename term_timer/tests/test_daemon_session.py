@@ -13,10 +13,10 @@ from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 
 from term_timer.daemon.options import ScrambleDrawer
 from term_timer.daemon.options import read_request
-from term_timer.daemon.session import Party
 from term_timer.daemon.settings import Settings
 from term_timer.daemon.solving import SolvingSession
 from term_timer.engine.events import End
+from term_timer.hosting.session import Party
 from term_timer.in_out import load_solves
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
@@ -370,7 +370,7 @@ class TestSolvingSession(unittest.TestCase):  # ruff: ignore[too-many-public-met
                         'term_timer.daemon.storage.write_atomically',
                         side_effect=OSError('No space left'),
                     ),
-                    self.assertLogs('term_timer.daemon', 'ERROR') as log,
+                    self.assertLogs('term_timer', 'ERROR') as log,
             ):
                 await self.solve(session)
                 await session.shut(End.STOPPED)
@@ -454,7 +454,7 @@ class TestSolvingSession(unittest.TestCase):  # ruff: ignore[too-many-public-met
                     patch.object(
                         session.drawer, 'draw', side_effect=KeyError('bug'),
                     ),
-                    self.assertLogs('term_timer.daemon.session', 'ERROR'),
+                    self.assertLogs('term_timer.hosting.session', 'ERROR'),
                     self.assertRaises(ProtocolError) as caught,
             ):
                 await session.act(session.engine.skip)
@@ -626,7 +626,7 @@ class TestSolvingSession(unittest.TestCase):  # ruff: ignore[too-many-public-met
             await session.attach(TERM, {}, SOLVED_FACELETS_3x3x3)
             await self.turn(session, *SCRAMBLE.split())
             with self.assertLogs(
-                    'term_timer.daemon.session', 'WARNING',
+                    'term_timer.hosting.session', 'WARNING',
             ) as log:
                 for index, move in enumerate(SOLUTION):
                     await session.feed(TERM.cid, 'cube.move', Fields({
