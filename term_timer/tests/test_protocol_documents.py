@@ -16,6 +16,7 @@ from unittest.mock import Mock
 
 from term_timer.daemon.queries import QUERIES
 from term_timer.daemon.server import Daemon
+from term_timer.engine.events import Reason
 from term_timer.protocol.frames import CUBE_TOPICS
 from term_timer.protocol.frames import STICKY_TOPICS
 from term_timer.protocol.frames import CloseCode
@@ -34,9 +35,13 @@ GUIDES: Final = (DOCUMENTS / 'README.md', DOCUMENTS / 'AGENTS.md')
 EXAMPLES: Final = DOCUMENTS / 'examples'
 
 # Not written yet, and the only things the contract may have alone
-ARENA_PLANES: Final = ('room.', 'match.')
+ARENA_PLANES: Final = ('arena.', 'clock.', 'room.', 'match.')
+
+ARENA_TOPICS: Final = frozenset({'session.countdown'})
 
 ARENA_ERRORS: Final = frozenset({'not_host'})
+
+ARENA_CLOSE_CODES: Final = frozenset({4409})
 
 HEADING: Final = re.compile(r'^#{1,6} ', re.MULTILINE)
 
@@ -50,11 +55,19 @@ LINK: Final = re.compile(r'\]\((?!https?://|#)([^)#]+)[^)]*\)')
 PLANES: Final = (
     'session', 'source', 'attempt', 'sessions', 'solves', 'stats',
     'graph', 'cfop', 'doctor', 'dailies', 'ghosts', 'trainings',
-    'daemon', 'cube', 'room', 'match',
+    'daemon', 'cube', 'arena', 'clock', 'room', 'match',
 )
 
 MENTION: Final = re.compile(
     rf'(?<![\w./-])((?:{ "|".join(PLANES) })\.[a-z]+)(?![\w/(])',
+)
+
+# The parts of the contract describing the events
+EVENTS: Final = (
+    '### `cube.*` — what the hardware produces',
+    '### `session.*` — what the server decides',
+    '### `daemon.*` — the daemon itself',
+    '### `room.*` and `match.*` — the arena',
 )
 
 # Spelled like a message, and none
@@ -153,7 +166,10 @@ class TestContract(unittest.TestCase):
                 re.MULTILINE,
             )
         }
-        self.assertEqual(described, {int(code) for code in CloseCode})
+        self.assertEqual(
+            described - ARENA_CLOSE_CODES,
+            {int(code) for code in CloseCode},
+        )
 
     def test_cube_topics(self) -> None:
         """What a source may send is described, and taken."""
@@ -173,6 +189,41 @@ class TestContract(unittest.TestCase):
         }
         self.assertEqual(marked, STICKY_TOPICS)
 
+    def test_prefixes(self) -> None:
+        """No topic is the prefix of another, the arena included."""
+        topics = set().union(*(names(title) for title in EVENTS))
+        self.assertEqual(
+            [
+                (topic, other) for topic in topics for other in topics
+                if topic != other and other.startswith(topic)
+            ],
+            [],
+        )
+
+    def test_arena_names(self) -> None:
+        """What the arena adds is on its own planes, one name aside."""
+        described = set().union(*(names(title) for title in (
+            '### The arena', '#### Telling the time',
+            '### `room.*` and `match.*` — the arena',
+        )))
+        self.assertEqual(
+            {
+                name for name in described
+                if not name.startswith(ARENA_PLANES)
+            },
+            ARENA_TOPICS,
+        )
+
+    def test_reasons(self) -> None:
+        """What the engine finds impossible is what the arena refuses."""
+        self.assertEqual(
+            {
+                row[0].strip('`') for row in rows(section('### Verdicts'))
+                if row[1] == '`refused`'
+            },
+            {str(reason) for reason in Reason},
+        )
+
 
 @unittest.skipUnless(DOCUMENTS.is_dir(), 'Installed without its documents')
 class TestGuides(unittest.TestCase):
@@ -184,7 +235,7 @@ class TestGuides(unittest.TestCase):
             name for row in rows(CONTRACT.read_text('utf-8'))
             for name in NAME.findall(row[0])
             if not name.startswith(ARENA_PLANES)
-        }
+        } - ARENA_TOPICS
         pages = (*GUIDES, *sorted(EXAMPLES.glob('*.py')))
 
         for page in pages:

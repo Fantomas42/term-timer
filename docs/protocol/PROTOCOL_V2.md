@@ -20,8 +20,8 @@ document to talk to either of them:
 
 They never talk to each other. Only a client knows both.
 
-What the daemon says and takes is settled here. What is about the arena
-has its names and its purpose settled, and may still change until it is
+What the daemon says and takes is settled here. So are the rules of a
+battle and the messages of the arena, which may still change until it is
 written.
 
 ## Vocabulary
@@ -41,6 +41,9 @@ One word for one thing, in the code, in the protocol and in the docs.
 | **Query** | A question asked outside any session |
 | **Room** | In the arena, the people gathered to play together |
 | **Match** | In a room, one attempt per player on the same scramble |
+| **Battle** | The matches of a room, one after the other, and their ranking |
+| **Seat** | The place of a player in a battle. It belongs to a key, not to a connection |
+| **GO** | The date the time of a match starts at, the same for everyone |
 
 A session with a source is a **cube** session, one without is a
 **manual** session. Nothing else tells them apart.
@@ -102,16 +105,26 @@ try `ws://127.0.0.1`:
 
 > Not written yet.
 
-The arena speaks `wss://` with a certificate it signs itself. The
-invitation carries what is needed to trust it:
+The arena is a program of its own, started by the client of the host. It
+holds one room, and stops two minutes after the last human left. It
+speaks `wss://` with a certificate it signs itself, made again each time
+it starts. The invitation carries what is needed to trust it:
 
 ```
-tt-arena://192.168.1.20:5344/K7QM?fp=9f2c61…
+tt-arena://192.168.1.20:5344/K7QM?fp=9f2c61d07be84a35c1d2f09a6b7e4418
 ```
 
-`K7QM` is the room, `fp` the SHA-256 of the certificate. A native client
-refuses any other certificate. A browser cannot be told about a
+`K7QM` is the room, `fp` the first 32 digits of the SHA-256 of the
+certificate, in hexadecimal: enough that no other certificate can be made
+to match, and short enough for a line of a terminal. A native client
+refuses any other certificate. Given an address and a room without `fp`,
+it shows the fingerprint and asks its user to compare it with the one the
+host sees, before it says anything. A browser cannot be told about a
 fingerprint: its user accepts the certificate by hand, once.
+
+`5344` is the usual port, not a promise. The code of a room is made of
+letters and digits that cannot be taken for one another: no `0`, `O`,
+`1` nor `I`.
 
 ## Frames
 
@@ -149,9 +162,14 @@ as an **observer**. A client always receives the events of a session it
 pilots, listed or not. An empty list is the way of a client that only
 asks questions.
 
+`token` is the one of `daemon.json`. An arena asks for none, but for
+opening the room: it gives a token to the program that started it, and to
+nobody else. A player shows an [identity](#identity) instead.
+
 `build` is optional: a fingerprint of the code term-timer runs from.
 When the one of the client and the one of the server differ, the daemon
-outlived an update, and the client proposes a restart.
+outlived an update, and the client proposes a restart. With an arena, the
+two computers do not run the same term-timer, and the client says so.
 
 ```json
 {
@@ -197,6 +215,9 @@ again is how a client gets a fresh snapshot.
 Everything up to `seq` is in the snapshot, everything after it comes as
 events. `ts` is the clock of the server, for a client on another machine
 to know how far its own is.
+
+The `welcome` of an arena has no session: its client is in no room yet.
+The answer to `room.join` carries what stands there.
 
 ### `request` and `response`
 
@@ -278,8 +299,8 @@ a time.
 - The time of arrival is written down by the server and never used to
   time anything, only to check.
 - The engine has no clock. The end of an inspection is therefore told by
-  the pilot, as an `attempt.start` whose `cause` is `timeout`. In the
-  arena, the server applies its own limit on top.
+  the pilot, as an `attempt.start` whose `cause` is `timeout`. In a match
+  nobody tells it: the arena sets the date of the [GO](#the-go).
 
 **When the pilot and the source are two clients**, a key and a move are
 dated by two clocks that cannot be compared. The dates of the source
@@ -359,7 +380,8 @@ cube.
 
 **Every attempt that reached `solving` ends with exactly one** of
 `session.solve`, `session.train`, `session.drill` or `session.cancel`.
-A cancelled attempt does not move `counter` on.
+A cancelled attempt does not move `counter` on. A match is never
+cancelled: every player gets exactly one `match.result` in each.
 
 The option `solves` ends the session, `completed`, after that many
 attempts: kept, discarded, skipped or misfired. A retry does not count,
@@ -372,13 +394,16 @@ nor does an attempt whose source or pilot was lost.
 | `solve`, `ghost`, `daily` | The cube is solved | `saving`, unless the session is a free play |
 | `train` | The step trained is done | `saving` |
 | `drill` | The algorithm is over. A wrong move cancels the attempt, `bad_move`, and ends the session | None |
-| `match` | The cube is solved | None, the arena judges |
+| `match` | The cube is solved | None, the arena judges. What changes in the table above is in [A battle](#a-battle) |
 
 Stopped by a key on a cube that is not at its goal, an attempt is a
 `DNF`. Without a source nothing can be checked, and the flag is the
 player's to give.
 
 ### Settling
+
+A match has no decision: its time stands as soon as it stops, and only a
+[ruling](#verdicts) of the host changes what it is worth.
 
 An attempt is **written the moment it stops**. The decision corrects
 what is written, or takes it back. A client that crashes in front of the
@@ -422,7 +447,7 @@ is settled by the server itself, from the moves it receives.
 | An observer disconnects | Nothing |
 | A client does not answer a WebSocket ping for 10 seconds | It is disconnected |
 | A client reads too slowly | See below |
-| A source or a player is lost during a match | `DNF`. A scramble serves once |
+| A player is lost during a match | [Their seat is kept](#absences) for 120 seconds. After the GO, the match is a `DNF` for them: a scramble serves once |
 
 Each client has a bounded queue. `cube.gyro` and `cube.facelets` keep
 their last value only, and are the only ones merged. Nothing else is
@@ -434,7 +459,8 @@ and finds its place again through the snapshot.
 | `4400` | The first frame is not a valid `hello` |
 | `4401` | Wrong token, or wrong proof |
 | `4408` | Too slow |
-| `4410` | The server stops. `daemon.stopping` says whether it comes back |
+| `4409` | The same player came back on another connection, which took the seat. Arena only |
+| `4410` | The server stops. `daemon.stopping` says whether it comes back; an arena never does |
 | `4426` | This version of the protocol is not spoken here |
 
 ## Commands
@@ -704,14 +730,58 @@ written, a running one is lost.
 
 | Command | Who | `args` | `ok` |
 |---|---|---|---|
-| `room.open` | * | `name`, `rules` | `room`, `invitation`. The client becomes the host |
-| `room.join` | * | `room`, `role` (`player`, `spectator`) | `sid` of the session of the player |
+| `room.open` | * | `name`, `rules`, `role` (`player` by default, `spectator`) | `invitation`, and what `room.join` answers. The client becomes the host |
+| `room.join` | * | `room`, `role` | `room`, `sid` of the session of the player, `null` for a spectator, `snapshot` of the room, `sessions` of the players, as in a `welcome` |
 | `room.ready` | player | `ready` | |
 | `room.leave` | * | | |
 | `room.judge` | H | `match`, `player`, `ruling` (`accept`, `refuse`) | |
 
-`rules`: `cube_size`, `matches`, `countdown`, `start_within` and
-`solve_within`, the last two in seconds.
+`rules`, all optional, are the same for everyone and never change once
+the room is open:
+
+| Rule | Default | |
+|---|---|---|
+| `cube_size` | 3 | The only one: a player needs a cube |
+| `matches` | 5 | How many a battle has |
+| `countdown` | 15 | Seconds of the inspection, 3 at least: the GO is told ahead |
+| `start_within` | 30 | Seconds left to scramble once a first human is done |
+| `finish_within` | 60 | Seconds left to solve once a first human is done |
+| `solve_within` | 300 | Seconds a scramble, or a solve, lasts at most |
+| `pause` | 5 | Seconds between two matches |
+
+- `room.open` takes the token the arena gave to who started it,
+  `not_allowed` without. A second one is `busy`: an arena has one room.
+- `room.join` with a code that is not the one of the room is `not_found`.
+  A new player coming while a battle runs is `wrong_state`, and may watch
+  it; one who has a seat takes it back, whatever the phase.
+- `room.ready` is `not_allowed` to a player without a source, or whose
+  client never told [its time](#telling-the-time).
+- In the session of a match, a player may only send `source.attach`,
+  `source.detach` and `attempt.stop`. The others are `not_allowed`.
+- `room.judge` on a result there is nothing to rule about is
+  `not_allowed`.
+
+#### Telling the time
+
+`arena.clock` is an event sent to one client, whatever its `topics`. It
+is answered at once, by an input:
+
+```json
+{"type": "event", "v": 2, "seq": 412, "ts": 1797940803.118,
+ "src": "arena", "sid": "", "topic": "arena.clock", "data": {"ping": 7}}
+
+{"type": "input", "topic": "clock.tell",
+ "data": {"ping": 7, "clock": 81234567890123}}
+```
+
+| Input | Who | `data` |
+|---|---|---|
+| `clock.tell` | * | `ping`, the one received, and `clock`, read when it was |
+
+The arena asks 8 times when a client joins, then every 5 seconds. It
+takes the clock of the client for read halfway between the question and
+the answer, and believes the fastest exchange of the last minute: the
+error is at most half of it.
 
 ### Errors
 
@@ -723,9 +793,9 @@ written, a running one is lost.
 | `not_allowed` | Never in this session: a flag on a cube, a skip in a match, a race against a DNF |
 | `not_pilot`, `not_source`, `not_host` | Someone else's to do |
 | `pilot_taken`, `source_taken` | There is one already |
-| `unknown_session`, `not_found` | No such session, no such solve to race or to write on |
+| `unknown_session`, `not_found` | No such session, no such solve to race or to write on, no such room |
 | `conflict` | The solve is not the one designated any more |
-| `busy` | A session is open |
+| `busy` | A session is open, or the room of an arena |
 | `invalid_config` | The configuration cannot be read |
 | `storage_failed` | Nothing could be written, and the attempt stays in `saving`; or a file could not be read |
 | `too_large` | The answer does not fit in a frame |
@@ -951,20 +1021,147 @@ Sent to every client, whatever its `topics`.
 
 | Topic | | `data` |
 |---|---|---|
-| `room.state` | ● | `room`, `phase` (`waiting`, `running`, `closed`), `host`, `rules`, `players`: `player`, `name`, `kind`, `role`, `ready`, `sid` |
+| `arena.clock` | | `ping`. See [Telling the time](#telling-the-time) |
+| `room.state` | ● | `room`, `name`, `phase` (`waiting`, `running`, `closed`), `host`, `rules`, `players`: `player`, `name`, `kind`, `role`, `ready`, `sid`, `away` |
+| `room.result` | ● | `standings`, `reason` (`completed`, `abandoned`). The battle is over |
 | `match.start` | ● | `match`, `number`, `total` |
-| `match.result` | | `match`, `player`, `time`, `flag`, `verdict`, `reasons` |
-| `match.end` | ● | `match`, `ranking`, `solves`: the moves of everyone, with their dates |
-| `match.ruling` | | `match`, `player`, `ruling`, `ranking` |
+| `match.state` | ● | `match`, `phase` (`scrambling`, `inspecting`, `solving`, `over`), `until`, `waiting` |
+| `match.result` | | `match`, `player`, `time`, `flag`, `cause`, `verdict`, `reasons` |
+| `match.end` | ● | `match`, `ranking`, `standings`, `solves`: the moves of everyone, with their dates |
+| `match.ruling` | | `match`, `player`, `ruling`, `ranking`, `standings` |
+| `session.countdown` | | `seconds`, `at`. Sent to the player alone |
+
+- `player` is the first 16 digits of the SHA-256 of the key of a player,
+  in hexadecimal. Two players may bear the same name, never the same
+  `player`. A spectator is in `players` too, by its `role`.
+- `away` is until when the seat of a lost player is kept, `null` for one
+  who is there.
+- `until` is when the phase ends if nothing ends it before, `null` when
+  no limit runs. Like `away`, it is on the clock of `ts`, good enough for
+  seconds counted down on a screen. `waiting` lists the players the phase
+  waits for.
+- `session.countdown` gives the GO on the clock of the player who
+  receives it. `at` is `null` when it is put off. No snapshot has it, a
+  new connection having another clock: it is sent again once that one is
+  measured.
+- `cause` is how the attempt ended: `solved`, `stopped` (by a key, on a
+  cube the arena does not see solved), `not_scrambled`, `too_long`,
+  `lost`, `left`. `time` is 0 for the last four.
+- `ranking` lists the players from the fastest, without the `DNF` nor the
+  refused ones. `standings` is the battle so far, the first one first:
+  `player`, `rank`, `average`, `best`, `wins`, `times`. An `average` is 0
+  for a DNF, `null` when there is [none yet](#who-wins).
+- `solves` has, for each player, `player`, `at`, the GO on their clock,
+  `facelets`, the state their cube started from, and `moves`: `move`,
+  `clock`, `cube_timestamp`, `serial`, and `history`, true for one told
+  after the fact. `at` and `moves` are absent without a start.
 
 Each player has a session in the arena, of kind `match`, publishing the
-same `session.*` events as at home. That is how an opponent is
-followed: scrambling, solving, cross done.
+same `session.*` events as at home, to the whole room. That is how an
+opponent is followed: scrambling, solving, cross done.
 
 **The moves of a player are held back until everyone is done.** Every
 player has the same scramble, and moves shown live would be a solution
-given to whoever has not started. `match.end` gives them all at once,
-and any client can then check the results for itself.
+given to whoever has not started. Of `cube.*`, only `cube.link` reaches
+the others, in the snapshots too. `match.end` gives all the moves at
+once, and any client can then check the results for itself.
+
+## A battle
+
+> Not written yet.
+
+```
+waiting ─► scrambling ─► inspecting ─► GO ─► solving ─► over ─► next match
+ (ready)       ▲             │                            └─ after the last one ─► waiting
+               └─ a move ────┘
+```
+
+A battle starts once **every player is ready**, two at least, bots
+included. Then the matches follow one another without a key to press.
+
+1. **Scrambling.** Everyone gets the scramble together. Once a first
+   human is done, every player still scrambling uses up seconds of their
+   own, `start_within` for the whole match. Without any left, it is a
+   `DNF`, `not_scrambled`, and the others go on.
+2. **Inspecting.** It starts for everyone at once, when all are
+   scrambled: whoever scrambles fast does not inspect for longer.
+3. **GO.** The time starts for everyone, reaction included.
+4. **Solving.** The time stops when the cube is solved. Once a first
+   human is done, the others have `finish_within` seconds. Whoever is
+   late is a `DNF`, `too_long`.
+5. **Over.** The moves are published, and the next match starts after
+   `pause` seconds. A player who is not `ready` any more holds it, for
+   120 seconds at most.
+
+**Bots start no limit**: they scramble in no time, and may be asked to be
+as fast as one likes. `solve_within` bounds what nobody else does, the
+scramble included.
+
+After the last match comes `room.result`, and the room is `waiting`
+again, nobody being ready: being ready once more is a return match.
+
+### The states of a match
+
+A match goes through the states of an [attempt](#the-attempt), with other
+rules.
+
+| | In a match |
+|---|---|
+| `scrambled` | Lasts until everyone is, even with a countdown |
+| A move in `scrambled` or `inspecting` | Back to `scrambling`: `session.scramble` gives the way back to the same scramble. The countdown is put off for everyone, and goes on from where it was, 3 seconds at least. Only the one who turned uses up `start_within`, from where it was |
+| `attempt.start`, `attempt.skip`, `attempt.settle`, `attempt.scrambled` | `not_allowed` |
+| `attempt.stop` | On a cube the arena does not see solved, a `DNF`, `stopped`, whose `time` is the one of the last move. It is the way out when a move got lost on the radio: the host may accept it. `wrong_state` before a first move |
+| Source lost or detached before the GO | `init`: the player is waited for, and their seconds run |
+| Source lost or detached after the GO | `DNF`, `lost` |
+| `saving` | Never. After `stop` comes `init`, until the next match |
+
+### The GO
+
+The arena sets it when the inspection starts, `countdown` seconds ahead,
+and tells it to each player on the clock of that player. The network is
+long done when it comes: a client shows the GO by itself, at that date,
+and waits for nobody.
+
+The time of a match is the `clock` of the last move minus `at`: the same
+clock, as everywhere else. The arena compares it with its own.
+
+A move dated before the GO that arrives before it is a false start. One
+that arrives after it was on its way: it is kept, and gains nothing,
+since the time counts from the GO.
+
+### Who wins
+
+A match is won by its shortest time, a battle by its **best average**:
+
+- from 5 matches on, the best and the worst times are left out, one of
+  each, and a `DNF` is the worst. Two of them make the average a `DNF`;
+- under 5, it is the plain mean, and one `DNF` makes it a `DNF`;
+- before the last match, the same rule runs on the matches played. In a
+  battle of 5 or more, there is no average before the third one: nothing
+  would be left once the best and the worst are out;
+- two equal averages, two `DNF`, or none yet, are parted by the best time;
+- the matches won are shown, and decide nothing.
+
+### Absences
+
+**Nothing waits without a limit, and someone absent costs a match, never
+the battle.**
+
+- A player whose connection is lost keeps their seat for 120 seconds.
+  Before the GO they are waited for as anyone late is. After it, the match
+  is a `DNF`, `lost`.
+- The same key joining again takes the seat back, at any time, with the
+  whole state of the room. When the arena still believes in the former
+  connection, that one is closed, `4409`.
+- A cable pulled out is seen after 20 seconds at most.
+- Past the delay, or on a `room.leave`, the seat is given up: the matches
+  left are `DNF`, `left`, for that player. With a single player left the
+  battle ends, `abandoned`, its averages being those of the matches
+  played.
+- When the host is gone, on purpose or past the delay, the human who has
+  been there the longest becomes the host.
+- Without any human left for 120 seconds, the room is `closed`, and the
+  arena stops.
 
 ## Playing without cheating
 
@@ -985,10 +1182,12 @@ account, no password.
 {"type": "proof", "signature": "m0Xv9a…"}
 ```
 
-What is signed is `term-timer/2`, the `nonce` and the fingerprint of the
-certificate, one per line. With the fingerprint in it, a dishonest arena
-cannot forward the challenge of another one and play under your name.
-`kind` is `human` or `bot`, and is declared: nothing proves it.
+What is signed is `term-timer/2`, the `nonce` and the whole SHA-256 of
+the certificate, in hexadecimal, one per line. With the fingerprint in
+it, a dishonest arena cannot forward the challenge of another one and
+play under your name. `kind` is `human` or `bot`, and is declared:
+nothing proves it. `key` is the public key, DER in base64, and `name` has
+24 characters at most.
 
 A source connected to an arena removes `mac_address` and `serial` from
 `cube.hardware`: they identify a cube, and nobody there needs them.
@@ -1002,8 +1201,13 @@ computes. Each result carries a verdict everyone sees.
 |---|---|
 | `verified` | Every check passed |
 | `suspect` | At least one of the `reasons` below. Ranked all the same, the host decides |
-| `unverifiable` | Solved on the keyboard: nothing to check |
-| `refused` | Impossible. Not ranked |
+| `unverifiable` | Solved on the keyboard: nothing to check. Not given yet, a player needing a cube |
+| `refused` | Impossible. Not ranked, unless the host accepts it |
+
+The host may rule on a result that is `suspect`, `refused`, or `stopped`
+by its player, as long as the room is open. `accept` ranks it, with its
+time, `refuse` makes it worth a `DNF`. Its verdict stays, and
+`match.ruling` tells everyone, the ranking and the standings with it.
 
 | `reasons` | Verdict | What is seen |
 |---|---|---|
@@ -1021,6 +1225,8 @@ computes. Each result carries a verdict everyone sees.
 - 2 % because the worst clock measured on a cube is wrong by 1.7 %. The
   other thresholds are set on recorded solves, when the arena is
   written. Honest solves must never come out as suspect.
+- A bot is exempt from `regular_cadence`, `tps_out_of_range` and
+  `solver_like`: it is shown as a bot, and is all that by nature.
 - A move without a `cube_timestamp` is left out of `clock_drift`, never
   held against its player.
 - Several moves reported by one notification share one `clock`: they
