@@ -22,6 +22,7 @@ from unittest.mock import patch
 from term_timer.arguments import get_arguments
 from term_timer.client.arena import ArenaEndedError
 from term_timer.client.arena import ArenaUnreachableError
+from term_timer.client.arena_launcher import BOT_NAMES
 from term_timer.client.arena_launcher import ArenaDoor
 from term_timer.client.arena_launcher import ArenaLauncher
 from term_timer.client.battle import BattleClient
@@ -32,6 +33,7 @@ from term_timer.client.launcher import LaunchError
 from term_timer.client.request import complete_options
 from term_timer.client.watch import WatchClient
 from term_timer.client.writing import WritingError
+from term_timer.constants import MAX_BOTS
 from term_timer.constants import SECOND
 from term_timer.interface.design.theme import current_theme
 from term_timer.interface.screens.battle import Doubt
@@ -639,15 +641,31 @@ class TestLauncher(unittest.IsolatedAsyncioTestCase):
                 self.launcher.process.wait(5)
 
     def test_bots(self) -> None:
-        """Bots go through this machine, twins having two names."""
+        """Bots go through this machine, named after their level."""
         with patch.object(self.launcher, 'spawn') as spawn:
-            self.launcher.invite(INVITATION, [30.0, 8.5, 30.0])
+            self.launcher.invite(INVITATION, [30.0, 8.5])
         calls = [call.args for call in spawn.call_args_list]
-        self.assertEqual(
-            [call[-1] for call in calls], ['Bot 30', 'Bot 8.5', 'Bot 30 #2'],
-        )
-        for call in calls:
+        for call, level, seconds in zip(
+                calls, (3, 0), ('30', '8.5'), strict=True,
+        ):
             self.assertIn('//127.0.0.1:5344/K7QM', call[1])
+            name, spelled = call[-1].rsplit(' ', 1)
+            self.assertIn(name, BOT_NAMES[level][1])
+            self.assertEqual(spelled, seconds)
+
+    def test_bot_names(self) -> None:
+        """A full room of one level has no twins, and names fit."""
+        for seconds, (_, names) in zip(
+                (11.99, 12, 20, 30, 45, 60), BOT_NAMES, strict=True,
+        ):
+            with self.subTest(seconds=seconds):
+                drawn = self.launcher.name_bots([seconds] * MAX_BOTS)
+                self.assertEqual(len(set(drawn)), MAX_BOTS)
+                self.assertLessEqual(
+                    {name.rsplit(' ', 1)[0] for name in drawn}, set(names),
+                )
+                # What an arena keeps of a name
+                self.assertLessEqual(max(map(len, drawn)), 24)
 
 
 def make_options(*arguments: str) -> Namespace:

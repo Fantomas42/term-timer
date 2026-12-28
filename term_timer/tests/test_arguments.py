@@ -1,8 +1,10 @@
 """Tests for arguments."""
+import io
 import unittest
 from argparse import Namespace
 from collections.abc import Generator
 from contextlib import contextmanager
+from contextlib import redirect_stderr
 from unittest.mock import Mock
 from unittest.mock import patch
 
@@ -27,6 +29,7 @@ from term_timer.arguments import solve_arguments
 from term_timer.arguments import statistics_arguments
 from term_timer.arguments import train_arguments
 from term_timer.config import CubeDevice
+from term_timer.constants import MAX_BOTS
 
 
 @contextmanager
@@ -95,6 +98,21 @@ class TestCommandAliases(unittest.TestCase):
         self.assertEqual(COMMAND_ALIASES['ghost'], ['gh', 'p'])
         self.assertEqual(COMMAND_RESOLUTIONS['gh'], 'ghost')
         self.assertEqual(COMMAND_RESOLUTIONS['p'], 'ghost')
+
+
+class TestBattleArguments(unittest.TestCase):
+    """Tests for the bots of a battle."""
+
+    def test_bots(self) -> None:
+        """As many bots as a battle takes, and not one more."""
+        words = ['battle', 'host', '--bots', *['30'] * MAX_BOTS]
+        options = get_parser().parse_args(words)
+        self.assertEqual(options.bots, [30.0] * MAX_BOTS)
+
+        complaint = io.StringIO()
+        with redirect_stderr(complaint), self.assertRaises(SystemExit):
+            get_parser().parse_args([*words, '30'])
+        self.assertIn(f'{ MAX_BOTS } bots at most', complaint.getvalue())
 
 
 class TestReviewDetailArguments(unittest.TestCase):

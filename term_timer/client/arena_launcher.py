@@ -6,11 +6,13 @@ goes on without it.
 """
 import asyncio
 import json
+import math
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
+from random import SystemRandom
 from typing import Final
 from typing import NamedTuple
 
@@ -26,6 +28,32 @@ LOCALHOST: Final = '127.0.0.1'
 # Seconds left to an arena to say where it listens, then to leave
 START_DELAY: Final = 15.0
 STOP_DELAY: Final = 3.0
+
+# The names of the bots by level, each with the seconds it stays under. As
+# many as MAX_BOTS in each one: a battle never has twins
+BOT_NAMES: Final = (
+    (12, (
+        'Quantum', 'Overclock', 'Photon', 'Warp', 'Plasma', 'Neutrino',
+        'Hyperdrive',
+    )),
+    (20, (
+        'Turbo', 'Nitro', 'Laser', 'Bolt', 'Rocket', 'Dynamo', 'Afterburner',
+    )),
+    (30, (
+        'Piston', 'Servo', 'Diesel', 'Gears', 'Crankshaft', 'Throttle',
+        'Gasket',
+    )),
+    (45, (
+        'Gizmo', 'Widget', 'Sprocket', 'Cog', 'Flywheel', 'Ratchet', 'Lever',
+    )),
+    (60, (
+        'Rusty', 'Clunky', 'Creaky', 'Wobble', 'Squeaky', 'Rattle', 'Wonky',
+    )),
+    (math.inf, (
+        'Floppy', 'Dial-Up', 'Buffering', 'Blue Screen', 'Segfault',
+        'Abacus', 'Punch Card',
+    )),
+)
 
 
 class ArenaDoor(NamedTuple):
@@ -127,23 +155,44 @@ class ArenaLauncher:
             msg = f'The arena does not start, see { self.log }'
             raise LaunchError(msg) from error
 
+    @staticmethod
+    def name_bots(times: list[float]) -> list[str]:
+        """
+        Draw a name for each bot, out of those of its level.
+
+        Args:
+            times: Seconds each one takes to solve, MAX_BOTS at most.
+
+        Returns:
+            Their names, each followed by its time.
+
+        """
+        random = SystemRandom()
+        drawn = [
+            (limit, random.sample(names, len(names)))
+            for limit, names in BOT_NAMES
+        ]
+
+        return [
+            next(names for limit, names in drawn if time < limit).pop()
+            + f' { time:g}'
+            for time in times
+        ]
+
     def invite(self, invitation: Invitation, times: list[float]) -> None:
         """
         Start bots, which go to the room by themselves.
 
         Args:
             invitation: The room.
-            times: Seconds each one takes to solve.
+            times: Seconds each one takes to solve, MAX_BOTS at most.
 
         """
         link = invitation._replace(address=LOCALHOST).link
-        for rank, time in enumerate(times):
-            twins = times[:rank].count(time)
+        for time, name in zip(times, self.name_bots(times), strict=True):
             self.spawn(
                 'term_timer.arena.bot', link, '--time', str(time),
-                '--name', f'Bot { time:g}' + (
-                    f' #{ twins + 1 }' if twins else ''
-                ),
+                '--name', name,
             )
 
     async def stop(self) -> None:

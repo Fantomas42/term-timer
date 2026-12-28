@@ -4,10 +4,13 @@ import math
 import os
 import sys
 from argparse import SUPPRESS
+from argparse import Action
+from argparse import ArgumentError
 from argparse import ArgumentTypeError
 from argparse import Namespace
 from argparse import _SubParsersAction
 from typing import TYPE_CHECKING
+from typing import Any
 from typing import Final
 
 from cubing_algs.constants import ORIENTATIONS
@@ -27,6 +30,7 @@ from term_timer.config import USE_GYROSCOPE
 from term_timer.config import CubeDevice
 from term_timer.constants import CUBE_SIZES
 from term_timer.constants import FSRS_STATE_CHOICES
+from term_timer.constants import MAX_BOTS
 from term_timer.methods import METHOD_ANALYSERS
 
 if TYPE_CHECKING:
@@ -1779,6 +1783,29 @@ def bot_time(value: str) -> float:
     return seconds
 
 
+class BotTimes(Action):
+    """The times of the bots, as many as a battle takes."""
+
+    def __call__(
+            self, _parser: object, namespace: Namespace, values: Any,  # ruff: ignore[any-type]
+            _option: str | None = None,
+    ) -> None:
+        """
+        Keep the times.
+
+        Args:
+            namespace: Where to keep them.
+            values: The times.
+
+        Raises:
+            ArgumentError: They are too many.
+
+        """
+        if len(values) > MAX_BOTS:
+            raise ArgumentError(self, f'{ MAX_BOTS } bots at most')
+        setattr(namespace, self.dest, values)
+
+
 def player_name() -> str:
     """
     Name the player as their session is.
@@ -1917,11 +1944,12 @@ def battle_arguments(subparsers: '_SubParsers') -> ArgumentParser:
         '--bots',
         nargs='+',
         type=bot_time,
+        action=BotTimes,
         default=[],
         metavar='SECONDS',
         help=(
             'Add a bot for each time given, which it solves in, '
-            'give or take 15%%.\n'
+            f'give or take 15%%, { MAX_BOTS } at most.\n'
             'Default: None.'
         ),
     )

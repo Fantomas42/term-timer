@@ -191,7 +191,8 @@ about to forget them.
 - **Battle** — everyone gets the same scramble, the same inspection and the
   same GO, on the local network; the best Ao5 wins, over five matches
 - See where the others are, step by step, while you solve
-- Bots to train against, each solving around the time you give it
+- Up to seven bots to train against, each solving around the time you give it
+  and named after its level: `Quantum 10`, `Gizmo 30`, `Floppy 75`
 - Watch a battle without playing, step by step, even without a cube
 - Your solves are kept in `solves/battle/`, apart from your statistics; nothing is
   written with `--free-play`

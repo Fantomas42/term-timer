@@ -203,7 +203,7 @@ class TestBattle(BattleTestCase):
     def test_against_a_bot(self) -> None:
         """Matches follow each other, a false start included."""
         host = self.battle('Ann', *HOSTING, '--matches', '2', '--bots', '2')
-        host.wait('Bot 2 bot')
+        host.wait(' 2 bot')
         self.assertIn('Ann you, host', host.text)
         self.press(host, READY, ' ')
 
@@ -293,7 +293,7 @@ class TestBattle(BattleTestCase):
         host = self.battle(
             'Ann', *HOSTING, '--matches', '2', '--bots', '3', '--free-play',
         )
-        host.wait('Bot 3 bot')
+        host.wait(' 3 bot')
         found = LINK_RE.search(host.text)
         if found is None:
             self.fail(host.text)
@@ -497,7 +497,7 @@ class TestAccidents(BattleTestCase):
     def test_cube_lost_in_a_match(self) -> None:
         """Before the GO a cube is waited for, after it the match is lost."""
         host = self.battle('Ann', *HOSTING, '--matches', '2', '--bots', '2')
-        host.wait('Bot 2 bot')
+        host.wait(' 2 bot')
         self.press(host, READY, ' ')
         moves = self.scramble(host, 'Match 1/2')
         self.cubes['Ann'].turn(moves)
