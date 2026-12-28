@@ -9,6 +9,7 @@ import json
 import math
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
+from collections.abc import Sequence
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
@@ -18,7 +19,10 @@ from typing import NamedTuple
 
 from term_timer.client.launcher import DaemonLauncher
 from term_timer.client.launcher import LaunchError
+from term_timer.constants import BOT_AVERAGE
 from term_timer.constants import LOGGING_DIRECTORY
+from term_timer.constants import MAX_BOTS
+from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.invitation import Invitation
 
 # Its host and its bots are on the machine of the arena, whatever the
@@ -54,6 +58,14 @@ BOT_NAMES: Final = (
         'Abacus', 'Punch Card',
     )),
 )
+
+# How far from the average asked for the bots are, as a share of it. A few
+# are out of it: how likely each one is, and what it is worth then, one much
+# stronger being as likely as one much weaker
+SPREAD: Final = 0.2
+ODDS: Final = 0.05
+STRONGER: Final = (0.55, 0.7)
+WEAKER: Final = (1.4, 1.7)
 
 
 class ArenaDoor(NamedTuple):
@@ -154,6 +166,69 @@ class ArenaLauncher:
         except (TypeError, ValueError) as error:
             msg = f'The arena does not start, see { self.log }'
             raise LaunchError(msg) from error
+
+    @staticmethod
+    def draw_times(count: int, average: float) -> list[float]:
+        """
+        Draw what the bots of a battle take to solve.
+
+        Each one has its own slice around the average, so that some are
+        always ahead of it and others behind. A lone bot is on it.
+
+        Args:
+            count: How many bots there are.
+            average: Seconds they take, all together.
+
+        Returns:
+            The whole seconds of each one, one at least.
+
+        """
+        random = SystemRandom()
+        times = []
+        for rank in range(count):
+            place = (rank + random.random()) / count
+            share = 1 + SPREAD * (1 - 1 / count) * (2 * place - 1)
+            if random.random() < ODDS:
+                share = random.uniform(*random.choice((STRONGER, WEAKER)))
+            times.append(max(1.0, round(average * share)))
+
+        return times
+
+    def choose_bots(
+            self, count: int, average: float | None, times: Sequence[float],
+    ) -> list[float]:
+        """
+        Tell what the bots asked for take to solve.
+
+        Args:
+            count: How many to draw.
+            average: Seconds they turn around, None for the usual ones.
+            times: Those of each one, instead of both.
+
+        Returns:
+            The seconds of each one.
+
+        Raises:
+            BadRequestError: They are too many, or asked for in two ways.
+
+        """
+        if times and (count or average is not None):
+            msg = '--bot-times goes without --bots and --average.'
+            raise BadRequestError(msg)
+        if not 0 <= count <= MAX_BOTS:
+            msg = (
+                f'--bots is how many there are, { MAX_BOTS } at most: '
+                'their times go to --bot-times.'
+            )
+            raise BadRequestError(msg)
+        if len(times) > MAX_BOTS:
+            msg = f'A battle has { MAX_BOTS } bots at most.'
+            raise BadRequestError(msg)
+        if average is not None and not count:
+            msg = '--average needs --bots.'
+            raise BadRequestError(msg)
+
+        return [*times] or self.draw_times(count, average or BOT_AVERAGE)
 
     @staticmethod
     def name_bots(times: list[float]) -> list[str]:

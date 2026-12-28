@@ -1,10 +1,8 @@
 """Tests for arguments."""
-import io
 import unittest
 from argparse import Namespace
 from collections.abc import Generator
 from contextlib import contextmanager
-from contextlib import redirect_stderr
 from unittest.mock import Mock
 from unittest.mock import patch
 
@@ -29,7 +27,6 @@ from term_timer.arguments import solve_arguments
 from term_timer.arguments import statistics_arguments
 from term_timer.arguments import train_arguments
 from term_timer.config import CubeDevice
-from term_timer.constants import MAX_BOTS
 
 
 @contextmanager
@@ -104,15 +101,18 @@ class TestBattleArguments(unittest.TestCase):
     """Tests for the bots of a battle."""
 
     def test_bots(self) -> None:
-        """As many bots as a battle takes, and not one more."""
-        words = ['battle', 'host', '--bots', *['30'] * MAX_BOTS]
-        options = get_parser().parse_args(words)
-        self.assertEqual(options.bots, [30.0] * MAX_BOTS)
-
-        complaint = io.StringIO()
-        with redirect_stderr(complaint), self.assertRaises(SystemExit):
-            get_parser().parse_args([*words, '30'])
-        self.assertIn(f'{ MAX_BOTS } bots at most', complaint.getvalue())
+        """How many and around what, or the time of each one."""
+        for words, expected in (
+                ([], (0, None, [])),
+                (['--bots', '5', '--average', '25'], (5, 25.0, [])),
+                (['--bot-times', '30', '8.5'], (0, None, [30.0, 8.5])),
+        ):
+            with self.subTest(words=words):
+                options = get_parser().parse_args(['battle', 'host', *words])
+                self.assertEqual(
+                    (options.bots, options.average, options.bot_times),
+                    expected,
+                )
 
 
 class TestReviewDetailArguments(unittest.TestCase):

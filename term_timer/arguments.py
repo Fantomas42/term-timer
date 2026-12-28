@@ -4,13 +4,10 @@ import math
 import os
 import sys
 from argparse import SUPPRESS
-from argparse import Action
-from argparse import ArgumentError
 from argparse import ArgumentTypeError
 from argparse import Namespace
 from argparse import _SubParsersAction
 from typing import TYPE_CHECKING
-from typing import Any
 from typing import Final
 
 from cubing_algs.constants import ORIENTATIONS
@@ -28,6 +25,7 @@ from term_timer.config import TIMER_CONFIG
 from term_timer.config import TRAINER_STEP
 from term_timer.config import USE_GYROSCOPE
 from term_timer.config import CubeDevice
+from term_timer.constants import BOT_AVERAGE
 from term_timer.constants import CUBE_SIZES
 from term_timer.constants import FSRS_STATE_CHOICES
 from term_timer.constants import MAX_BOTS
@@ -1783,29 +1781,6 @@ def bot_time(value: str) -> float:
     return seconds
 
 
-class BotTimes(Action):
-    """The times of the bots, as many as a battle takes."""
-
-    def __call__(
-            self, _parser: object, namespace: Namespace, values: Any,  # ruff: ignore[any-type]
-            _option: str | None = None,
-    ) -> None:
-        """
-        Keep the times.
-
-        Args:
-            namespace: Where to keep them.
-            values: The times.
-
-        Raises:
-            ArgumentError: They are too many.
-
-        """
-        if len(values) > MAX_BOTS:
-            raise ArgumentError(self, f'{ MAX_BOTS } bots at most')
-        setattr(namespace, self.dest, values)
-
-
 def player_name() -> str:
     """
     Name the player as their session is.
@@ -1942,14 +1917,33 @@ def battle_arguments(subparsers: '_SubParsers') -> ArgumentParser:
     )
     rules.add_argument(
         '--bots',
+        type=int,
+        default=0,
+        metavar='COUNT',
+        help=(
+            f'Add bots, { MAX_BOTS } at most, some faster than the average '
+            'and others slower.\n'
+            'Default: 0.'
+        ),
+    )
+    rules.add_argument(
+        '--average',
+        type=bot_time,
+        metavar='SECONDS',
+        help=(
+            'Set the time the bots turn around.\n'
+            f'Default: { BOT_AVERAGE }.'
+        ),
+    )
+    rules.add_argument(
+        '--bot-times',
         nargs='+',
         type=bot_time,
-        action=BotTimes,
         default=[],
         metavar='SECONDS',
         help=(
-            'Add a bot for each time given, which it solves in, '
-            f'give or take 15%%, { MAX_BOTS } at most.\n'
+            'Add a bot for each time given instead, which it solves in, '
+            'give or take 15%%.\n'
             'Default: None.'
         ),
     )

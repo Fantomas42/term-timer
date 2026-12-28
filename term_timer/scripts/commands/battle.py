@@ -91,14 +91,17 @@ async def prepare(
     """
     invitation, hosting = None, None
     if options.action == 'host':
+        launcher = ArenaLauncher(options.address)
         hosting = Hosting(
-            ArenaLauncher(options.address),
+            launcher,
             {
                 'matches': options.matches,
                 'countdown': options.inspection,
                 'pause': options.pause,
             },
-            options.bots,
+            launcher.choose_bots(
+                options.bots, options.average, options.bot_times,
+            ),
         )
     else:
         invitation = await find_room(options.where)

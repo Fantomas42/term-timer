@@ -478,6 +478,13 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         )
 
     @property
+    def expecting(self) -> bool:
+        """Whether bots are still on their way to the room."""
+        return self.board.is_waiting and self.board.expects_bots(
+            time.perf_counter_ns(),
+        )
+
+    @property
     def keys(self) -> tuple[Key, ...]:
         """What each key does where the battle stands."""
         removing = (REMOVE,) if self.can_remove else ()
@@ -497,7 +504,8 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             )
         if self.board.is_waiting:
             label = 'Not ready' if self.board.is_ready else 'Ready'
-            return (*judging, Key('any key', label), *removing, LEAVE)
+            ready = () if self.expecting else (Key('any key', label),)
+            return (*judging, *ready, *removing, LEAVE)
         if self.board.is_paused:
             label = (
                 'Hold the next match' if self.board.is_ready
@@ -668,6 +676,9 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
                 f'{ self.invitation.port }: a firewall may stop the others.',
                 'caution',
             )
+        self.board.invite_bots(
+            len(self.hosting.bots), time.perf_counter_ns(),
+        )
         self.hosting.launcher.invite(self.invitation, self.hosting.bots)
 
         return True
@@ -1010,7 +1021,7 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
             await self.decide(char)
         elif self.asking_cube:
             await self.replace_cube('')
-        elif self.board.is_waiting or (
+        elif (self.board.is_waiting and not self.expecting) or (
                 self.board.is_paused and char == HOLD_KEY
         ):
             await self.ask('room.ready', ready=not self.board.is_ready)
@@ -1497,12 +1508,17 @@ class BattleClient(SolveClient):  # ruff: ignore[too-many-public-methods]
         """What to do in the room."""
         if self.asking_cube:
             return 'A battle is played on a cube: any key looks for it.'
+        bots = self.board.spell_bots(time.perf_counter_ns())
+        if self.expecting:
+            return bots
         if self.board.is_ready:
-            return 'It starts by itself once everyone is ready.'
-        if self.attempts:
-            return 'Press any key for a return match.'
+            advice = 'It starts by itself once everyone is ready.'
+        elif self.attempts:
+            advice = 'Press any key for a return match.'
+        else:
+            advice = 'Press any key when you are ready.'
 
-        return 'Press any key when you are ready.'
+        return f'{ bots } { advice }'.strip()
 
     @property
     def holders(self) -> list[str]:

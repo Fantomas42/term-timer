@@ -26,6 +26,7 @@ from term_timer.client.arena_launcher import BOT_NAMES
 from term_timer.client.arena_launcher import ArenaDoor
 from term_timer.client.arena_launcher import ArenaLauncher
 from term_timer.client.battle import BattleClient
+from term_timer.client.board import BOTS_DELAY
 from term_timer.client.board import BattleBoard
 from term_timer.client.connection import GoneError
 from term_timer.client.keyboard import Key
@@ -39,6 +40,7 @@ from term_timer.interface.design.theme import current_theme
 from term_timer.interface.screens.battle import Doubt
 from term_timer.interface.screens.battle import Mark
 from term_timer.interface.screens.battle import Verdict
+from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import ProtocolError
 from term_timer.protocol.identity import Identity
 from term_timer.protocol.invitation import Invitation
@@ -129,6 +131,39 @@ class TestBoard(BoardTestCase):
             ('', '', [], []),
         )
         self.assertIsNone(board.left(0))
+
+    def test_bots_expected(self) -> None:
+        """The bots of a host are waited for, but not for ever."""
+        board = BattleBoard(ME)
+
+        def tell(*names: str) -> None:
+            state = room()
+            state['players'] = [line(ME, 'Ann'), *(
+                line(name, name, kind='bot') for name in names
+            )]
+            board.take('room.state', '', state)
+
+        tell()
+        late = BOTS_DELAY
+        self.assertFalse(board.expects_bots(0))
+        self.assertEqual(board.spell_bots(0), '')
+
+        board.invite_bots(2, 0)
+        self.assertTrue(board.expects_bots(late - 1))
+        self.assertEqual(
+            board.spell_bots(0), 'Waiting for the bots, 0 of 2 are here.',
+        )
+        self.assertFalse(board.expects_bots(late))
+        self.assertEqual(
+            board.spell_bots(late), '2 bots of 2 did not come.',
+        )
+
+        # One the host removed did come
+        tell('x')
+        tell('y')
+        for date in (0, late):
+            self.assertFalse(board.expects_bots(date))
+            self.assertEqual(board.spell_bots(date), '')
 
     def test_lobby(self) -> None:
         """A player is ready, away, or has no cube yet."""
@@ -653,6 +688,54 @@ class TestLauncher(unittest.IsolatedAsyncioTestCase):
             self.assertIn(name, BOT_NAMES[level][1])
             self.assertEqual(spelled, seconds)
 
+    def test_bot_times(self) -> None:
+        """Some are ahead of the average, others behind, none being far."""
+        self.assertEqual(self.launcher.draw_times(0, 30), [])
+        with patch('term_timer.client.arena_launcher.ODDS', 0):
+            self.assertEqual(self.launcher.draw_times(1, 30), [30])
+            self.assertEqual(self.launcher.draw_times(1, 0.2), [1])
+            for _ in range(200):
+                times = self.launcher.draw_times(MAX_BOTS, 30)
+                self.assertEqual(len(times), MAX_BOTS)
+                self.assertEqual(times, sorted(times))
+                self.assertTrue(24 <= times[0] < 30 < times[-1] <= 36)
+
+    def test_odd_bots(self) -> None:
+        """Those out of it are much stronger, or much weaker."""
+        with patch('term_timer.client.arena_launcher.ODDS', 1):
+            times = [
+                seconds for _ in range(100)
+                for seconds in self.launcher.draw_times(MAX_BOTS, 30)
+            ]
+        stronger = [seconds for seconds in times if seconds < 30]
+        weaker = [seconds for seconds in times if seconds > 30]
+        self.assertTrue(stronger and weaker)
+        self.assertTrue(all(16 <= seconds <= 21 for seconds in stronger))
+        self.assertTrue(all(42 <= seconds <= 51 for seconds in weaker))
+
+    def test_bots_asked_for(self) -> None:
+        """Drawn or given, never both, and never too many."""
+        choose = self.launcher.choose_bots
+        self.assertEqual(choose(0, None, []), [])
+        self.assertEqual(choose(0, None, [30.0, 40.0]), [30.0, 40.0])
+        for average, asked in ((None, 30), (25.0, 25.0)):
+            with patch.object(self.launcher, 'draw_times') as draw:
+                choose(MAX_BOTS, average, [])
+            draw.assert_called_once_with(MAX_BOTS, asked)
+        for count, average, times, words in (
+                (30, None, [], 'their times go to --bot-times'),
+                (-1, None, [], '--bots is how many'),
+                (0, None, [30.0] * 8, '7 bots at most'),
+                (0, 30.0, [], '--average needs --bots'),
+                (2, None, [30.0], 'goes without'),
+                (0, 25.0, [30.0], 'goes without'),
+        ):
+            with (
+                    self.subTest(words=words),
+                    self.assertRaisesRegex(BadRequestError, words),
+            ):
+                choose(count, average, times)
+
     def test_bot_names(self) -> None:
         """A full room of one level has no twins, and names fit."""
         for seconds, (_, names) in zip(
@@ -748,6 +831,23 @@ class TestClient(ClientTestCase):
 
         self.assertEqual(await self.press('q'), [])
         self.assertEqual(self.client.reason, 'left')
+
+    async def test_bots_expected(self) -> None:
+        """Nobody is ready before the bots, unless they do not come."""
+        self.client.board.invite_bots(2, time.perf_counter_ns())
+        self.assertNotIn('Ready', [key.label for key in self.client.keys])
+        self.assertIn('1 of 2 are here', self.client.advice)
+        self.assertEqual(await self.press(' '), [])
+
+        self.client.board.invite_bots(2, time.perf_counter_ns() - BOTS_DELAY)
+        self.assertIn('Ready', [key.label for key in self.client.keys])
+        self.assertEqual(
+            self.client.advice,
+            '1 bot of 2 did not come. Press any key when you are ready.',
+        )
+        self.assertEqual(await self.press(' '), [
+            ('room.ready', {'ready': True}),
+        ])
 
     async def test_solving_keys(self) -> None:
         """Nothing but the stop is taken while the time runs."""

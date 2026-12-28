@@ -202,7 +202,9 @@ class TestBattle(BattleTestCase):
 
     def test_against_a_bot(self) -> None:
         """Matches follow each other, a false start included."""
-        host = self.battle('Ann', *HOSTING, '--matches', '2', '--bots', '2')
+        host = self.battle(
+            'Ann', *HOSTING, '--matches', '2', '--bot-times', '2',
+        )
         host.wait(' 2 bot')
         self.assertIn('Ann you, host', host.text)
         self.press(host, READY, ' ')
@@ -288,10 +290,20 @@ class TestBattle(BattleTestCase):
             [solve.get('flag', '') for solve in self.solves], ['', 'DNF'],
         )
 
+    def test_ready_at_once(self) -> None:
+        """However fast the host is, no bot is left behind."""
+        host = self.battle(
+            'Ann', *HOSTING, '--matches', '1', '--bots', '7',
+        )
+        self.press(host, READY, ' ')
+        self.cubes['Ann'].turn(self.scramble(host, 'Match 1/1'))
+        self.assertEqual(host.wait('Go Go Go:', count=1).count(' bot '), 7)
+
     def test_watched(self) -> None:
         """Someone watches, coming in the middle, and nothing is kept."""
         host = self.battle(
-            'Ann', *HOSTING, '--matches', '2', '--bots', '3', '--free-play',
+            'Ann', *HOSTING, '--matches', '2', '--bot-times', '3',
+            '--free-play',
         )
         host.wait(' 3 bot')
         found = LINK_RE.search(host.text)
@@ -482,7 +494,7 @@ class TestAccidents(BattleTestCase):
 
     def test_cube_lost(self) -> None:
         """A cube lost in the room is looked for again."""
-        host = self.battle('Ann', *HOSTING, '--bots', '30')
+        host = self.battle('Ann', *HOSTING, '--bot-times', '30')
         host.wait(READY)
         self.cubes['Ann'].lose()
         host.wait('The cube is gone.')
@@ -496,7 +508,9 @@ class TestAccidents(BattleTestCase):
 
     def test_cube_lost_in_a_match(self) -> None:
         """Before the GO a cube is waited for, after it the match is lost."""
-        host = self.battle('Ann', *HOSTING, '--matches', '2', '--bots', '2')
+        host = self.battle(
+            'Ann', *HOSTING, '--matches', '2', '--bot-times', '2',
+        )
         host.wait(' 2 bot')
         self.press(host, READY, ' ')
         moves = self.scramble(host, 'Match 1/2')

@@ -83,6 +83,9 @@ SCRAMBLED_STATES: Final = frozenset({'scrambled', 'inspecting'})
 # The steps of a pair, whichever it is, start with it
 PAIRS: Final = 'F2L'
 
+# How long a host waits for their bots: past it, one did not start
+BOTS_DELAY: Final = 5 * SECOND
+
 
 def step_part(name: str) -> str:
     """
@@ -122,6 +125,12 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
         self.doubts: dict[tuple[str, str], dict[str, Any]] = {}
         # Last word on the end of a match, and on the one of a battle
         self.ends: dict[str, dict[str, Any]] = {}
+
+        # The bots a host asked for, how long they are waited for, and those
+        # who came, even if they left since
+        self.invited = 0
+        self.patience = 0
+        self.bots: set[str] = set()
 
         # Of each session
         self.infos: dict[str, dict[str, Any]] = {}
@@ -187,6 +196,10 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             self.known.update({
                 line['player']: line for line in data['players']
             })
+            self.bots.update(
+                line['player'] for line in data['players']
+                if line['kind'] == Kind.BOT
+            )
         elif topic == MATCH_START_TOPIC:
             self.match, self.stand = data, {}
             self.ends.clear()
@@ -207,6 +220,18 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
             self.ends[topic] = data
         else:
             self.take_session(topic, sid, data)
+
+    def invite_bots(self, count: int, now: int) -> None:
+        """
+        Note that bots are on their way.
+
+        Args:
+            count: How many the host asked for.
+            now: The date.
+
+        """
+        self.invited = count
+        self.patience = now + BOTS_DELAY
 
     def take_result(self, data: dict[str, Any]) -> None:
         """
@@ -316,6 +341,45 @@ class BattleBoard:  # ruff: ignore[too-many-public-methods]
     def is_ready(self) -> bool:
         """Tell whether the player wants to play on."""
         return bool(self.mine.get('ready'))
+
+    def expects_bots(self, now: int) -> bool:
+        """
+        Tell whether being ready would start the battle without some bots.
+
+        Args:
+            now: The date.
+
+        Returns:
+            True as long as one is still to come, and may do so.
+
+        """
+        return len(self.bots) < self.invited and now < self.patience
+
+    def spell_bots(self, now: int) -> str:
+        """
+        Tell which bots are not there.
+
+        Args:
+            now: The date.
+
+        Returns:
+            A sentence, empty when they all came.
+
+        """
+        came = len(self.bots)
+        if came >= self.invited:
+            return ''
+        if self.expects_bots(now):
+            return (
+                f'Waiting for the bots, { came } of { self.invited } '
+                'are here.'
+            )
+        missing = self.invited - came
+
+        return (
+            f'{ missing } bot{ "s" if missing > 1 else "" } '
+            f'of { self.invited } did not come.'
+        )
 
     @property
     def is_host(self) -> bool:

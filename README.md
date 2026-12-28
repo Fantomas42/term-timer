@@ -191,8 +191,8 @@ about to forget them.
 - **Battle** — everyone gets the same scramble, the same inspection and the
   same GO, on the local network; the best Ao5 wins, over five matches
 - See where the others are, step by step, while you solve
-- Up to seven bots to train against, each solving around the time you give it
-  and named after its level: `Quantum 10`, `Gizmo 30`, `Floppy 75`
+- Up to seven bots to train against, around the average you give, one being
+  much stronger or much weaker from time to time, each named after its level: `Quantum 10`, `Gizmo 30`, `Floppy 75`
 - Watch a battle without playing, step by step, even without a cube
 - Your solves are kept in `solves/battle/`, apart from your statistics; nothing is
   written with `--free-play`
@@ -366,10 +366,16 @@ Run a ready-made practice routine :
 term-timer routine docs/routines/daily.json
 ```
 
+Battle against seven bots, some faster than 25 seconds and others slower :
+
+```console
+term-timer battle host -b auto --bots 7 --average 25
+```
+
 Battle against two bots, solving around 30 and 40 seconds :
 
 ```console
-term-timer battle host -b auto --bots 30 40
+term-timer battle host -b auto --bot-times 30 40
 ```
 
 Battle on the local network, each on their computer with their Bluetooth cube :
