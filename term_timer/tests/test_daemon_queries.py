@@ -14,6 +14,7 @@ from term_timer.daemon import calculator
 from term_timer.daemon.calculator import spell_answer
 from term_timer.daemon.queries import read_query
 from term_timer.daemon.server import Daemon
+from term_timer.daemon.storage import kind_directory
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import ProtocolError
@@ -175,6 +176,70 @@ class TestAnswers(QueriesTestCase):
 
         self.serve(scenario)
 
+    def test_kinds(self) -> None:
+        """A solve and a diagnosis come from where their kind is kept."""
+        short = test_solve_short.TestSolveShort()
+        short.setUp()
+        for rank, kind in enumerate(('daily', 'ghost', 'match'), 1):
+            directory = kind_directory(self.solves_directory, kind)
+            directory.mkdir()
+            (directory / '3x3x3-same.json').write_text(json.dumps([
+                {**short.solve.as_save, 'date': rank * 1000 + number}
+                for number in range(rank)
+            ]), 'utf-8')
+
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                for rank, kind in enumerate(('daily', 'ghost', 'match'), 1):
+                    for sessions in (['same'], []):
+                        with self.subTest(kind, sessions=sessions):
+                            args = {'kind': kind, 'sessions': sessions}
+                            answer = await term.request(
+                                'solves.get', id=1, **args,
+                            )
+                            self.assertEqual(answer['total'], rank)
+                            self.assertEqual(
+                                answer['solve']['date'], rank * 1000,
+                            )
+                            self.assertEqual(
+                                answer['analysis']['method'], 'cf4op',
+                            )
+                            answer = await term.request('doctor.get', **args)
+                            self.assertEqual(answer['analysable'], rank)
+
+                # The ones of ``solve``, said or not
+                unsaid: dict[str, str] = {}
+                for said in (unsaid, {'kind': 'solve'}):
+                    with self.subTest(said=said):
+                        answer = await term.request(
+                            'solves.get', id=1, **said,
+                        )
+                        self.assertEqual(
+                            (answer['total'], answer['session']),
+                            (7, 'default'),
+                        )
+                        answer = await term.request('doctor.get', **said)
+                        self.assertEqual(answer['analysable'], 0)
+
+        self.serve(scenario)
+
+    def test_kind_without_directory(self) -> None:
+        """A kind never played has no solve, and it is no error."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                for sessions in ([], ['2026-12-29'], ['one', 'two']):
+                    with self.subTest(sessions=sessions):
+                        args = {'kind': 'daily', 'sessions': sessions}
+                        self.assertEqual(
+                            await term.request('solves.get', id=0, **args),
+                            {'total': 0, 'solve': None},
+                        )
+                        answer = await term.request('doctor.get', **args)
+                        self.assertEqual(answer['analysable'], 0)
+                        self.assertIsNone(answer['report'])
+
+        self.serve(scenario)
+
     def test_sessions(self) -> None:
         """Every session tells what it holds, whatever the cube."""
         self.write('2x2x2-petit', 3)
@@ -247,7 +312,9 @@ class TestReading(ServerTestCase):
                 ('solves.find', {'filters': {'min_time': '3'}}),
                 ('solves.get', {}),
                 ('solves.get', {'id': 1, 'method': 'magic'}),
+                ('solves.get', {'id': 1, 'kind': 'train'}),
                 ('doctor.get', {'orientation': 'UD'}),
+                ('doctor.get', {'kind': '../daily'}),
                 ('doctor.get', {'window': 'all'}),
         ):
             with (

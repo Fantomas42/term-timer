@@ -578,11 +578,11 @@ nanoseconds, dates epoch seconds, `0` as an average or a best is a DNF,
 | `sessions.list` | `index` | `cube_size` only, every cube without it |
 | `solves.list` | end of a session | `cube_size`, `kind` (`solve` by default, `daily`, `ghost`, `match`), `session`, `offset`, `limit` only |
 | `solves.find` | `list` | `limit`, `sort`, `filters` |
-| `solves.get` | `detail` | `id`, `method`, `orientation`, `disable_rotations` |
+| `solves.get` | `detail` | `kind`, `id`, `method`, `orientation`, `disable_rotations` |
 | `stats.get` | `stats` | `trim`, `series`, `distribution` |
 | `graph.get` | `graph` | `trim`, `series` |
 | `cfop.get` | `cfop` | `orientation`, `trim` |
-| `doctor.get` | `doctor` | `method`, `orientation`, `window`, `trend` |
+| `doctor.get` | `doctor` | `kind`, `method`, `orientation`, `window`, `trend` |
 | `dailies.list` | `daily --summary` | `cube_size` only |
 | `ghosts.list` | `ghost` | |
 | `ghosts.get` | `ghost --summary` | `reference`, as in `session.open` |
@@ -594,6 +594,12 @@ when `sessions` is empty) and `devices` (names of cubes, any when empty).
 Solves of several sessions are put together, oldest first, two with the
 same `date` counting once. A session without a file has no solve: a
 selection may be empty, `total` is then 0 and it is no error.
+
+The solves are the ones of `solve`. `solves.get` and `doctor.get` take a
+`kind` as well, `solve` by default, `daily`, `ghost` or `match`: the
+selection is then made among the solves of that kind, `sessions` naming
+a day (`YYYY-MM-DD`) for a `daily` and the key of a scramble for a
+`ghost`. The first solve of a `ghost` is its reference.
 
 What is not said is what the daemon is set to: `method`, `orientation`
 (two faces, or `auto`), `trim` (`p5`, `m`, `2`), `series` (`mo3`, `ao5`;
@@ -662,8 +668,9 @@ already written, or adds the one of a battle, with three commands:
 
 An arena keeps nothing: `solves.add` is how a player keeps their own
 solve, `match` being the kind of what is made there. Any other kind is
-`not_allowed`. Those solves stay apart, in a directory of their own, and no
-question reads them but `solves.list`. `solve` holds:
+`not_allowed`. Those solves stay apart, in a directory of their own: only
+the questions that take a `kind` read them, `solves.list`, `solves.get`
+and `doctor.get`. `solve` holds:
 
 - `date`, in epoch seconds, `time`, in nanoseconds from the GO, and the
   `scramble` that was drawn;

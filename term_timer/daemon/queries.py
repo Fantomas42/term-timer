@@ -127,6 +127,22 @@ def read_choice(args: Fields, name: str, default: str,
     return value
 
 
+def read_kind(args: Fields) -> str:
+    """
+    Read where the solves of a question were made.
+
+    Args:
+        args: What the client says.
+
+    Returns:
+        The kind, ``solve`` when missing.
+
+    """
+    return read_choice(
+        args, 'kind', Kind.SOLVE, SOLVED_KINDS.__contains__,
+    )
+
+
 def read_selection(args: Fields) -> dict[str, Any]:
     """
     Read which solves a question is about.
@@ -262,9 +278,7 @@ def read_query(  # ruff: ignore[complex-structure, too-many-return-statements, t
             'cube_size': args.integer(
                 'cube_size', DEFAULT_CUBE_SIZE, *CUBE_SIZES,
             ),
-            'kind': read_choice(
-                args, 'kind', Kind.SOLVE, SOLVED_KINDS.__contains__,
-            ),
+            'kind': read_kind(args),
             'session': session_name(args.text('session', '')),
             'offset': args.integer('offset', 0, 0),
             'limit': args.integer('limit', MAX_PAGE, 1, MAX_PAGE),
@@ -312,7 +326,7 @@ def read_query(  # ruff: ignore[complex-structure, too-many-return-statements, t
 
     if command == 'solves.get':
         return Query(command, {
-            'selection': selection,
+            'selection': {**selection, 'kind': read_kind(args)},
             'number': args.integer('id'),
             'disable_rotations': args.flag('disable_rotations'),
             **read_analysis(args, settings),
@@ -345,7 +359,7 @@ def read_query(  # ruff: ignore[complex-structure, too-many-return-statements, t
         )
 
     return Query(command, {
-        'selection': selection,
+        'selection': {**selection, 'kind': read_kind(args)},
         'window': args.integer('window', DOCTOR_WINDOW),
         'trend': args.flag('trend'),
         **read_analysis(args, settings),
@@ -385,7 +399,8 @@ def select(directory: Path, selection: dict[str, Any]) -> list[Solve]:
 
     Args:
         directory: Where the session files are.
-        selection: The cube, the sessions kept or left out, the devices.
+        selection: The cube, the sessions kept or left out, the devices,
+            and the kind of solves, ``solve`` when missing.
 
     Returns:
         The solves of all these sessions together, oldest first.
@@ -394,6 +409,12 @@ def select(directory: Path, selection: dict[str, Any]) -> list[Solve]:
         StorageError: A file cannot be read.
 
     """
+    kind = selection.get('kind', Kind.SOLVE)
+    directory = kind_directory(directory, kind)
+    # Made by the first solve of its kind
+    if kind != Kind.SOLVE and not directory.exists():
+        return []
+
     try:
         return load_all_solves(
             selection['cube_size'],
