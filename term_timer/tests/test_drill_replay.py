@@ -17,6 +17,7 @@ from typing import Any
 from typing import Final
 from unittest.mock import patch
 
+from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 
 from term_timer.client import drill as client_module
@@ -30,6 +31,7 @@ from term_timer.interface.design.screen import SCREEN
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import Kind
+from term_timer.transform import drop_rotations
 
 FROZEN = Path(__file__).with_name('replays') / 'former_driller.json'
 
@@ -212,6 +214,43 @@ def turn_inputs(inputs: list[Any]) -> list[Any]:
     return told
 
 
+def share_of_moves(scenario: dict[str, Any]) -> float:
+    """
+    Tell how much of an algorithm is moves, its rotations being none.
+
+    The former driller counted them in its speed, which was a mistake.
+
+    Args:
+        scenario: What was frozen.
+
+    Returns:
+        What its speeds are to be multiplied by, 1 without a rotation.
+
+    """
+    algorithm = parse_moves(scenario['options']['algorithm'])
+
+    return len(drop_rotations(algorithm)) / len(algorithm)
+
+
+def expected_drills(scenario: dict[str, Any]) -> list[dict[str, Any]]:
+    """
+    List the reps of the former driller, their speed without rotations.
+
+    Args:
+        scenario: What was frozen.
+
+    Returns:
+        The reps.
+
+    """
+    share = share_of_moves(scenario)
+
+    return [
+        {**drill, 'tps': drill['tps'] * share}
+        for drill in scenario['drills']
+    ]
+
+
 def expected_states(scenario: dict[str, Any]) -> list[str]:
     """
     List the states of the former driller, without what is gone.
@@ -242,8 +281,9 @@ def expected_screen(scenario: dict[str, Any]) -> list[str]:
     """
     Write the screen of the former driller as the client does now.
 
-    Every figure is the one of the time: only the words around them have
-    changed, with the columns saying what they are without.
+    Every figure is the one of the time, but for the speed of an algorithm
+    with rotations: only the words around them have changed, with the columns
+    saying what they are without.
 
     Args:
         scenario: What was frozen.
@@ -253,6 +293,7 @@ def expected_screen(scenario: dict[str, Any]) -> list[str]:
 
     """
     algorithm = scenario['options']['algorithm']
+    share = share_of_moves(scenario)
     lines = []
     for line in scenario['screen']:
         if found := HEADER.fullmatch(line):
@@ -263,7 +304,7 @@ def expected_screen(scenario: dict[str, Any]) -> list[str]:
             ]
         elif found := FIGURES.fullmatch(line):
             name, time, tps, fluency, delta = found.groups()
-            figures = f'{ float(tps):.2f} { fluency or "-" }'
+            figures = f'{ float(tps) * share:.2f} { fluency or "-" }'
             if not name.startswith('#'):
                 if name == 'Mean':
                     lines.append('Rep Time TPS Fluency')
@@ -329,7 +370,7 @@ class TestFormerDriller(unittest.TestCase):
         })
         asyncio.run(replay.play())
 
-        self.assertEqual(replay.of('session.drill'), scenario['drills'])
+        self.assertEqual(replay.of('session.drill'), expected_drills(scenario))
         self.assertEqual(replay.states(), expected_states(scenario))
 
         with patch.object(client_module, 'SOUND_PLAYER') as sounds:

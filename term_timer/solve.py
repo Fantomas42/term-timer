@@ -53,7 +53,8 @@ from term_timer.methods.base import Analyser
 from term_timer.orientation import get_orientation_faces
 from term_timer.orientation import get_orientation_moves
 from term_timer.transform import count_lasting_rotations
-from term_timer.transform import count_opening_rotations
+from term_timer.transform import drop_rotations
+from term_timer.transform import pause_turns
 from term_timer.transform import prettify_moves
 
 
@@ -302,6 +303,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
 
         Fluency measures smoothness of execution - how consistent the timing
         is between moves. Higher scores indicate more rhythmic, fluid solving.
+        A rotation is no move, only time between two of them.
 
         Args:
             algorithm: Algorithm with timing information (timestamps in ms)
@@ -310,7 +312,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             Fluency score (0-100), or 0 if ≤2 moves
 
         """
-        algorithm = algorithm[count_opening_rotations(algorithm):]
+        algorithm = drop_rotations(algorithm)
         if len(algorithm) <= 2:
             return 0
 
@@ -372,7 +374,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
 
         """
         return self.compute_fluency(
-            self.translation(self.solution).transform(
+            self.translation(drop_rotations(self.solution)).transform(
                 optimize_double_moves,
             ),
         )
@@ -745,26 +747,27 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             the moves share one date
 
         """
-        if not self.solution[-1].timed:
+        moves = drop_rotations(self.solution)
+        if not moves or not moves[-1].timed:
             return 100.0
 
         return (
             self.execution_time
             / MS_TO_NS_FACTOR
-            / self.solution[-1].timed
+            / moves[-1].timed
             * 100.0
         )
 
     @cached_property
     def recorded_count(self) -> int:
         """
-        Count what was recorded, the hold the solve opens with aside.
+        Count the moves recorded, a rotation being none.
 
         Returns:
-            Number of moves, and of rotations done between them
+            Number of moves
 
         """
-        return len(self.solution) - count_opening_rotations(self.solution)
+        return len(drop_rotations(self.solution))
 
     @cached_property
     def move_speed(self) -> float:
@@ -772,9 +775,12 @@ class Solve:  # ruff: ignore[too-many-public-methods]
         Calculate average time per move during execution.
 
         Returns:
-            Average nanoseconds per move in the solution
+            Average nanoseconds per move in the solution, 0 without a move
 
         """
+        if not self.recorded_count:
+            return 0.0
+
         return self.execution_time / self.recorded_count
 
     @cached_property
@@ -858,7 +864,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             return ''
 
         source_paused = step['moves_humanized'].transform(
-            pause_moves(
+            pause_turns(
                 self.pause_speed,
                 PAUSE_FACTOR,
                 multiple=multiple,
@@ -1015,6 +1021,8 @@ class Solve:  # ruff: ignore[too-many-public-methods]
         """
         Detect execution pauses based on timing gaps.
 
+        A rotation is a part of the gap between the two moves around it.
+
         Args:
             algorithm: Algorithm with timing information
 
@@ -1023,6 +1031,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             the threshold
 
         """
+        algorithm = drop_rotations(algorithm)
         if not algorithm:
             return 0
 
@@ -1041,7 +1050,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
 
     def pause_time(self, algorithm: Algorithm) -> float:
         """
-        Measure time lost in execution pauses.
+        Measure time lost in execution pauses, rotations included.
 
         Args:
             algorithm: Algorithm with timing information
@@ -1051,6 +1060,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             exceeding the pause threshold
 
         """
+        algorithm = drop_rotations(algorithm)
         if not algorithm:
             return 0.0
 

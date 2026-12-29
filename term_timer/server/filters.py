@@ -14,7 +14,6 @@ from cubing_algs.cases.case import Case
 from cubing_algs.constants import PAUSE_CHAR
 from cubing_algs.transform.auf import remove_auf_moves
 from cubing_algs.transform.optimize import optimize_double_moves
-from cubing_algs.transform.pause import pause_moves
 from cubing_algs.transform.size import compress_moves
 from cubing_algs.transform.timing import untime_moves
 from cubing_algs.triggers import TRIGGER_PATTERNS
@@ -37,6 +36,7 @@ from term_timer.methods.base import Analyser
 from term_timer.methods.base import get_step_config
 from term_timer.solve import Solve
 from term_timer.transform import humanize_moves
+from term_timer.transform import pause_turns
 from term_timer.triggers import DEFAULT_TRIGGERS
 from term_timer.triggers import SLUG_PATTERN
 
@@ -632,7 +632,7 @@ def pauses_markup(step: StepSummary, solve: Solve) -> str:
 
     """
     source_paused = step['moves_humanized'].transform(
-        pause_moves(
+        pause_turns(
             solve.pause_speed,
             PAUSE_FACTOR,
             multiple=True,

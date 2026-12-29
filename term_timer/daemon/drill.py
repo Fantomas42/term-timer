@@ -22,6 +22,7 @@ from term_timer.protocol.frames import DRILL_TOPIC
 from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.solve import Solve
 from term_timer.stats import Statistics
+from term_timer.transform import drop_rotations
 
 
 class DrillSession(HostedSession):
@@ -140,7 +141,7 @@ class DrillSession(HostedSession):
                 'htm': algorithm.metrics.htm,
                 'time': result.time,
                 'tps': (
-                    len(algorithm) / (result.time / SECOND)
+                    len(drop_rotations(algorithm)) / (result.time / SECOND)
                     if result.time else 0
                 ),
                 'fluency': (

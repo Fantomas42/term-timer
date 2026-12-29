@@ -353,6 +353,49 @@ class TestRecordedSolves(unittest.TestCase):
                 solve = Solve(1, 10 ** 10, '', moves=moves)
                 self.assertLess(solve.rotations, len(rotations))
 
+    def test_rotations_are_no_moves(self) -> None:
+        """A rotation is time between two moves, never a move."""
+        solves = self.play([
+            json.loads(line)
+            for line in SESSION.read_text('utf-8').splitlines()
+        ])
+
+        for name, moves in solves.items():
+            turned, still = (
+                Solve(1, 10 ** 10, '', moves=' '.join(kept))
+                for kept in (
+                    moves.split(),
+                    [m for m in moves.split() if m[0] not in 'xyz'],
+                )
+            )
+            for figure in (
+                    'recorded_count', 'move_speed', 'fluency', 'tps',
+                    'recognition_time', 'execution_time', 'execution_percent',
+                    'execution_pauses', 'execution_pause_time',
+                    'step_pauses', 'step_pause_time',
+            ):
+                with self.subTest(solve=name, figure=figure):
+                    self.assertEqual(
+                        getattr(turned, figure), getattr(still, figure),
+                    )
+
+            assert turned.method_applied is not None  # ruff: ignore[assert]
+            assert still.method_applied is not None  # ruff: ignore[assert]
+            for seen, alone in zip(
+                    turned.method_applied.summary,
+                    still.method_applied.summary, strict=True,
+            ):
+                for figure in (
+                        'name', 'qtm', 'total', 'execution', 'recognition',
+                        'post_pause', 'total_percent',
+                ):
+                    with self.subTest(
+                            solve=name, step=alone['name'], figure=figure,
+                    ):
+                        self.assertEqual(
+                            dict(seen)[figure], dict(alone)[figure],
+                        )
+
 
 class TestSteps(unittest.TestCase):
     """Each step is read from the hold the ones before it left."""

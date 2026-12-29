@@ -712,6 +712,45 @@ class TestSolvePauses(unittest.TestCase):
         self.assertEqual(recognition, expected)
         self.assertGreaterEqual(recognition, 0.0)
 
+    def test_rotation_within_a_pause(self) -> None:
+        """A rotation neither splits a pause nor hides it."""
+        still = Solve(
+            1000000000, 10 * SECOND, "R U R' U'",
+            moves="R@0 U@100 R'@200 U'@300 F@400 R@1400 U@1500",
+        )
+        turned = Solve(
+            1000000000, 10 * SECOND, "R U R' U'",
+            moves="R@0 U@100 R'@200 U'@300 F@400 y@900 R@1400 U@1500",
+        )
+
+        self.assertEqual(still.pauses(still.solution), 1)
+        self.assertEqual(turned.pauses(turned.solution), 1)
+        self.assertEqual(
+            turned.pause_time(turned.solution),
+            still.pause_time(still.solution),
+        )
+
+    def test_quick_rotation_is_no_pause(self) -> None:
+        """A rotation done at the pace of the moves is no pause."""
+        solve = Solve(
+            1000000000, 10 * SECOND, "R U R' U'",
+            moves="R@0 U@200 R'@400 y@500 U'@600 F@800 R@1000",
+        )
+
+        self.assertEqual(solve.pauses(solve.solution), 0)
+
+    def test_only_rotations(self) -> None:
+        """Rotations alone have no speed, and no pause."""
+        solve = Solve(
+            1000000000, 10 * SECOND, "R U R' U'", moves='x@0 y@400 z@900',
+        )
+
+        self.assertEqual(solve.recorded_count, 0)
+        self.assertEqual(solve.move_speed, 0)
+        self.assertEqual(solve.pauses(solve.solution), 0)
+        self.assertEqual(solve.fluency, 0)
+        self.assertEqual(solve.execution_percent, 100)
+
 
 class TestSolveSerialization(unittest.TestCase):
     """Tests for as_save property."""

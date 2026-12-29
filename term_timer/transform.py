@@ -1,10 +1,13 @@
 """Algorithm transformation utilities for humanizing and prettifying moves."""
+from collections.abc import Callable
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.transform.degrip import degrip_full_moves
 from cubing_algs.transform.optimize import optimize_double_moves
+from cubing_algs.transform.pause import pause_moves
 from cubing_algs.transform.rotation import compress_ending_rotations
 from cubing_algs.transform.slice import reslice_timed_3x3x3_moves
 from cubing_algs.transform.timing import untime_moves
@@ -16,6 +19,9 @@ from cubing_algs.vcube import VCube
 from term_timer.constants import RESLICE_THRESHOLD
 from term_timer.constants import RESLICE_THRESHOLD_GYROSCOPE
 from term_timer.constants import REWIDE_THRESHOLD_GYROSCOPE
+
+if TYPE_CHECKING:
+    from cubing_algs.move import Move
 
 
 def humanize_moves_without_rotation(
@@ -85,6 +91,69 @@ def count_opening_rotations(algorithm: Algorithm) -> int:
             return count
 
     return 0
+
+
+def drop_rotations(algorithm: Algorithm) -> Algorithm:
+    """
+    Keep the moves only, a rotation of the cube being none.
+
+    The time of a rotation is left between the two moves around it.
+
+    Args:
+        algorithm: What was done, as the cube reports it.
+
+    Returns:
+        The moves, dated as they were.
+
+    """
+    return Algorithm(
+        move for move in algorithm if not move.is_rotation_move
+    )
+
+
+def pause_turns(
+        speed: int, factor: int, *, multiple: bool = False,
+) -> Callable[[Algorithm], Algorithm]:
+    """
+    Mark the pauses between two moves, whatever rotations are between them.
+
+    Args:
+        speed: Milliseconds a move takes.
+        factor: How many times that speed makes a pause.
+        multiple: Whether a long pause is marked several times.
+
+    Returns:
+        A function marking the pauses, the rotations staying in place.
+
+    """
+    mark = pause_moves(speed, factor, multiple=multiple)
+
+    def insert_pauses(algorithm: Algorithm) -> Algorithm:
+        if not algorithm.has_rotations or any(
+                not move.is_timed for move in algorithm
+        ):
+            return mark(algorithm)
+
+        marked = iter(mark(drop_rotations(algorithm)))
+        moves: list[Move] = []
+        between: list[Move] = []
+        for move in algorithm:
+            if move.is_rotation_move:
+                between.append(move)
+                continue
+            # The pauses told ahead of the move, then the move itself
+            pauses = []
+            for told in marked:
+                if not told.is_pause:
+                    break
+                pauses.append(told)
+            moves += sorted([*pauses, *between], key=lambda one: one.timed)
+            moves.append(move)
+            between = []
+
+        return Algorithm([*moves, *between])
+
+    return insert_pauses
 
 
 def ends_with_rotation(algorithm: Algorithm) -> bool:

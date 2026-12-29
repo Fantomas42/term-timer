@@ -8,9 +8,12 @@ from typing import Any
 
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 
+from term_timer.constants import SECOND
 from term_timer.daemon.drill import DrillSession
 from term_timer.daemon.options import read_request
 from term_timer.daemon.settings import Settings
+from term_timer.engine.events import RecordedMove
+from term_timer.engine.events import Result
 from term_timer.hosting.session import Party
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
@@ -75,6 +78,18 @@ class TestDrillSession(unittest.TestCase):
                 await scenario()
 
         asyncio.run(bounded())
+
+    def test_rotation_is_no_move(self) -> None:
+        """The speed of a rep leaves the rotations of its algorithm out."""
+        session = self.build(algorithm="R U y R' U'")
+        kept = session.keep(Result(
+            1, 2 * SECOND, '', '', tuple(
+                RecordedMove(move, index * SECOND // 2)
+                for index, move in enumerate(('R', 'U', 'y', "R'", "U'"))
+            ),
+        ))
+
+        self.assertEqual(kept.extras[-1].data['tps'], 2.0)
 
     def test_events(self) -> None:
         """A rep is a result, its averages, then what is measured."""

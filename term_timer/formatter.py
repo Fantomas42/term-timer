@@ -16,7 +16,6 @@ from cubing_algs.constants import OUTER_WIDE_MOVES
 from cubing_algs.constants import PAUSE_CHAR
 from cubing_algs.constants import ROTATIONS
 from cubing_algs.transform.optimize import optimize_double_moves
-from cubing_algs.transform.pause import pause_moves
 from cubing_algs.transform.timing import untime_moves
 from fsrs import State
 from rich.markup import escape
@@ -32,6 +31,7 @@ from term_timer.constants import PAUSE_FACTOR
 from term_timer.constants import SECOND
 from term_timer.methods.annotations import StepSummary
 from term_timer.methods.base import get_step_config
+from term_timer.transform import pause_turns
 from term_timer.triggers import TRIGGERS_REGEX
 from term_timer.triggers import apply_trigger_outside_blocks
 
@@ -730,7 +730,7 @@ def format_step_moves(
 
     source, compressed = (
         algorithm.transform(
-            pause_moves(
+            pause_turns(
                 solve.pause_speed,
                 PAUSE_FACTOR,
                 multiple=multiple,

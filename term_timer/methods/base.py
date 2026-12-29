@@ -1,8 +1,9 @@
 """Base classes for solving method analysis and step detection."""
+from bisect import bisect_left
+from bisect import bisect_right
 from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Mapping
-from contextlib import suppress
 from functools import cached_property
 from functools import lru_cache
 from typing import TYPE_CHECKING
@@ -48,7 +49,6 @@ from term_timer.methods.annotations import StepSummary
 from term_timer.methods.annotations import TrackedStep
 from term_timer.methods.masks import CASES_MASKS
 from term_timer.methods.masks.encoders import facelets_masked
-from term_timer.transform import count_opening_rotations
 from term_timer.transform import ends_with_rotation
 from term_timer.transform import humanize_moves_unsecured
 from term_timer.transform import prettify_moves
@@ -279,10 +279,12 @@ class Analyser(FaceletAnalyser):
         self.scramble_oriented = self.translation(self.scramble)
         self.solution_oriented = self.translation(self.solution)
 
-        self.duration = (
-            self.get_solution_move_time(-1)
-            - self.get_solution_move_time(0)
-        ) * MS_TO_NS_FACTOR
+        # Places of the moves in the solution, a rotation being none
+        self.turns = [
+            index for index, move in enumerate(self.solution)
+            if not move.is_rotation_move
+        ]
+        self.duration = self.measure(self.turns)[0]
 
         self.steps = self.split_steps()
         self.summary = self.summarize()
@@ -466,6 +468,45 @@ class Analyser(FaceletAnalyser):
         """
         return (time / self.duration) * 100 if self.duration else 0.0
 
+    def measure(self, indexes: list[int]) -> tuple[int, int, int]:
+        """
+        Measure some moves, from the first one to the last one.
+
+        A rotation is time between two moves: it belongs to what is spent
+        before the move following it.
+
+        Args:
+            indexes: The places of the moves in the solution, following
+                each other, without the rotations.
+
+        Returns:
+            The time spent on them, since the move before them, and up to the
+            move after them, in nanoseconds; all 0 without a move.
+
+        """
+        if not indexes:
+            return 0, 0, 0
+
+        first = self.get_solution_move_time(indexes[0])
+        last = self.get_solution_move_time(indexes[-1])
+        before = bisect_left(self.turns, indexes[0])
+        after = bisect_right(self.turns, indexes[-1])
+
+        ante = (
+            self.get_solution_move_time(self.turns[before - 1])
+            if before else 0
+        )
+        post = (
+            self.get_solution_move_time(self.turns[after])
+            if after < len(self.turns) else 0
+        )
+
+        return (
+            (last - first) * MS_TO_NS_FACTOR,
+            (first - ante) * MS_TO_NS_FACTOR,
+            max((post - last) * MS_TO_NS_FACTOR, 0),
+        )
+
     def summarize(self) -> list[StepSummary]:
         """
         Generate comprehensive statistics for each step in the solve.
@@ -493,27 +534,11 @@ class Analyser(FaceletAnalyser):
             moves = parse_moves([self.solution[i] for i in step_moves])
             times = [float(self.get_solution_move_time(i)) for i in step_moves]
 
-            ante_time = 0
-            if step_moves[0]:
-                ante_time = self.get_solution_move_time(step_moves[0] - 1)
-
-            post_time = 0
-            with suppress(IndexError):
-                post_time = self.get_solution_move_time(step_moves[-1] + 1)
-
-            execution = (
-                self.get_solution_move_time(step_moves[-1])
-                - self.get_solution_move_time(step_moves[0])
-            ) * MS_TO_NS_FACTOR
-            recognition = (
-                self.get_solution_move_time(step_moves[0]) - ante_time
-            ) * MS_TO_NS_FACTOR
-            post_pause = max(
-                (post_time - self.get_solution_move_time(step_moves[-1]))
-                * MS_TO_NS_FACTOR,
-                0,
-            )
-
+            turns = [
+                index for index in step_moves
+                if not self.solution[index].is_rotation_move
+            ]
+            execution, recognition, post_pause = self.measure(turns)
             total = execution + recognition
 
             reorientation = self.see(step_moves)
@@ -532,7 +557,7 @@ class Analyser(FaceletAnalyser):
                     'moves_prettified': prettyfication,
                     'times': times,
                     'index': step_moves,
-                    'qtm': len(moves) - count_opening_rotations(moves),
+                    'qtm': len(turns),
                     'total': total,
                     'execution': execution,
                     'recognition': recognition,

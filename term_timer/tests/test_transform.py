@@ -9,6 +9,7 @@ from cubing_algs.vcube import VCube
 from term_timer.transform import humanize_moves
 from term_timer.transform import humanize_moves_unsecured
 from term_timer.transform import humanize_moves_without_rotation
+from term_timer.transform import pause_turns
 from term_timer.transform import prettify_moves
 
 
@@ -272,3 +273,28 @@ class TransformHumanizeTestCase(unittest.TestCase):
             result,
             expect,
         )
+
+
+class TransformPauseTestCase(unittest.TestCase):
+    """Tests for the pauses marked between the moves."""
+
+    def test_pauses(self) -> None:
+        """A rotation stays in place, and splits no pause."""
+        for expected, moves, multiple in (
+                ('R . U', 'R@0 U@1000', False),
+                ('R y . U', 'R@0 y@400 U@1000', False),
+                ('R . y U', 'R@0 y@600 U@1000', False),
+                ('R . . y U', 'R@0 y@900 U@1000', True),
+                ('R y U', 'R@0 y@200 U@300', False),
+                ('x R . U y', 'x@0 R@0 U@1000 y@3000', False),
+                ('x y', 'x@0 y@1000', False),
+                ('R y U', 'R y U', False),
+                ('', '', False),
+        ):
+            with self.subTest(moves=moves, multiple=multiple):
+                paused = pause_turns(200, 2, multiple=multiple)(
+                    parse_moves(moves),
+                )
+                self.assertEqual(
+                    ' '.join(str(move.untimed) for move in paused), expected,
+                )
