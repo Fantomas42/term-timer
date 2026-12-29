@@ -87,6 +87,25 @@ def count_opening_rotations(algorithm: Algorithm) -> int:
     return 0
 
 
+def ends_with_rotation(algorithm: Algorithm) -> bool:
+    """
+    Tell whether the last rotation is a part of the move ahead of it.
+
+    A slice, or a wide move, is told as faces and a rotation.
+
+    Args:
+        algorithm: Timed moves, as the solver sees them, the rotation being
+            the last one.
+
+    Returns:
+        True when they are read as a single move.
+
+    """
+    read = humanize_moves_with_rotation(algorithm)
+
+    return bool(read) and not read[-1].is_rotation_move
+
+
 def humanize_moves(algorithm: Algorithm) -> Algorithm:
     """
     Transform to human-readable format.

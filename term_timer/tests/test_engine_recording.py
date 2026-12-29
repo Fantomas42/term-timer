@@ -4,10 +4,12 @@ import unittest
 from typing import Any
 from typing import ClassVar
 
+from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
+from cubing_algs.transform.invert import invert_moves
 from cubing_algs.transform.timing import untime_moves
 from cubing_algs.transform.translate import translate_moves
 from cubing_algs.vcube import VCube
@@ -18,6 +20,7 @@ from term_timer.engine.events import RecordedMove
 from term_timer.engine.recording import place
 from term_timer.engine.session import SessionEngine
 from term_timer.engine.session import SessionOptions
+from term_timer.methods.annotations import StepSummary
 from term_timer.solve import Solve
 from term_timer.tests.test_engine_session import MS
 from term_timer.tests.test_engine_session import PILOT
@@ -349,3 +352,122 @@ class TestRecordedSolves(unittest.TestCase):
                 rotations = [move for move in moves.split() if move[0] in 'xyz']
                 solve = Solve(1, 10 ** 10, '', moves=moves)
                 self.assertLess(solve.rotations, len(rotations))
+
+
+class TestSteps(unittest.TestCase):
+    """Each step is read from the hold the ones before it left."""
+
+    moves: ClassVar[dict[str, str]]
+    scrambles: ClassVar[dict[str, str]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Play the recorded solves once, with the scramble of each."""
+        entries = [
+            json.loads(line)
+            for line in SESSION.read_text('utf-8').splitlines()
+        ]
+        cls.moves = TestRecordedSolves.play(entries)
+        cls.scrambles = {}
+        cue = ''
+        for entry in entries:
+            if entry['event'] == 'cue':
+                cue = entry['id']
+            elif entry['event'] == 'scramble':
+                # Noted as it was shown, for a cube held in DF
+                cls.scrambles[cue] = str(translate_moves(
+                    parse_moves(ORIENTATION_FACE_MOVES['DF']),
+                )(parse_moves(entry['moves'])))
+
+    @staticmethod
+    def steps(solve: Solve) -> list[StepSummary]:
+        """
+        Analyse a solve.
+
+        Returns:
+            Its steps, without the virtual ones.
+
+        """
+        if solve.method_applied is None:
+            return []
+
+        return [
+            step for step in solve.method_applied.summary
+            if step['type'] in {'step', 'substep'}
+        ]
+
+    def build(self, name: str) -> Solve:
+        """
+        Build a recorded solve.
+
+        Returns:
+            The solve, held in DF as usual.
+
+        """
+        moves = self.moves[name]
+        solve = Solve(
+            1, int(moves.split('@')[-1]) * MS, self.scrambles[name],
+            moves=moves,
+        )
+        solve.orientation_faces = 'DF'
+
+        return solve
+
+    def test_whole_solve(self) -> None:
+        """Put together, the steps are the whole solve as it was done."""
+        for name in self.moves:
+            with self.subTest(solve=name):
+                solve = self.build(name)
+                self.assertGreater(len(self.steps(solve)), 4)
+                self.assertEqual(
+                    ' '.join(
+                        str(step['moves_humanized'].transform(untime_moves))
+                        for step in self.steps(solve)
+                    ),
+                    read(self.moves[name]),
+                )
+
+    def test_slice_ending_a_step(self) -> None:
+        """The rotation of a slice stays with it, not with the next step."""
+        oll = "M L' U U L U L' U L U M'"
+        pll = "R U R' F' R U R' U' R' F R R U' R'"
+        turned = parse_moves(self.record(f'{ oll } { pll }'))
+        solve = Solve(
+            1, 10 ** 10, str(Algorithm(
+                move for move in turned if not move.is_rotation_move
+            ).transform(untime_moves, invert_moves)),
+            moves=str(turned),
+        )
+        solve.orientation_faces = 'UF'
+        steps = [
+            str(step['moves_humanized'].transform(untime_moves))
+            for step in self.steps(solve)
+        ]
+
+        self.assertEqual(steps, [oll, pll])
+
+    @staticmethod
+    def record(moves: str) -> str:
+        """
+        Turn a cube held in UF, seen by its gyroscope.
+
+        Args:
+            moves: What is done, the slices of M included.
+
+        Returns:
+            What the cube tells, a slice being two faces and a rotation.
+
+        """
+        slices = {'M': "R L' x'", "M'": "R' L x"}
+        hold, clock, told = 'UF', 0, []
+        for move in moves.split():
+            clock += 200
+            for index, part in enumerate(slices.get(move, move).split()):
+                if part[0] in 'xyz':
+                    hold = turn_hold(hold, part)
+                    name = part
+                else:
+                    name = TestStartingHold.held(part, hold)
+                told.append(f'{ name }@{ clock + index * 20 }')
+
+        return ' '.join(told)

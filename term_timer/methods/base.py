@@ -49,6 +49,7 @@ from term_timer.methods.annotations import TrackedStep
 from term_timer.methods.masks import CASES_MASKS
 from term_timer.methods.masks.encoders import facelets_masked
 from term_timer.transform import count_opening_rotations
+from term_timer.transform import ends_with_rotation
 from term_timer.transform import humanize_moves_unsecured
 from term_timer.transform import prettify_moves
 from term_timer.triggers import DEFAULT_TRIGGERS
@@ -348,6 +349,13 @@ class Analyser(FaceletAnalyser):
                 cube.state, progress,
             )
 
+            # Done with the last face, but the slice is not without it
+            if current_progress > progress and self.closes_move(
+                    step_moves, move_index,
+            ):
+                step_moves.append(move_index)
+                continue
+
             if current_progress > progress:
                 step_name = self.step_list[current_progress - 1]
                 cleaned_case_infos = sorted(
@@ -378,6 +386,47 @@ class Analyser(FaceletAnalyser):
         }
 
         return steps
+
+    def closes_move(self, step_moves: list[int], index: int) -> bool:
+        """
+        Tell whether a rotation is the end of the move ahead of it.
+
+        Args:
+            step_moves: The moves of the step so far.
+            index: The one coming next.
+
+        Returns:
+            True for the rotation of a slice, or of a wide move.
+
+        """
+        if not step_moves or not self.solution_oriented[index].is_rotation_move:
+            return False
+
+        return ends_with_rotation(self.see([*step_moves[-2:], index]))
+
+    def see(self, indexes: list[int]) -> Algorithm:
+        """
+        Read moves from the hold the rotations before them led to.
+
+        Args:
+            indexes: Their places in the solution, following each other.
+
+        Returns:
+            The moves as the solver sees them, but for the rotations among
+            them, whose effect is left to be read.
+
+        """
+        turned = translate_moves(Algorithm(
+            move.untimed for move in self.solution_oriented[:indexes[0]]
+            if move.is_rotation_move
+        ))
+        moves = Algorithm(self.solution_oriented[i] for i in indexes)
+
+        return Algorithm(
+            # A rotation is always told as the solver does it
+            move if move.is_rotation_move else seen
+            for move, seen in zip(moves, turned(moves), strict=True)
+        )
 
     def compute_progress(
             self,
@@ -467,7 +516,7 @@ class Analyser(FaceletAnalyser):
 
             total = execution + recognition
 
-            reorientation = self.translation(moves)
+            reorientation = self.see(step_moves)
             humanization = humanize_moves_unsecured(reorientation)
             prettyfication = prettify_moves(humanization)
 
