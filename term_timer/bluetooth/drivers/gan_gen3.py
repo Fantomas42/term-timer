@@ -3,7 +3,6 @@ GAN Gen3 Driver.
 
 References :
   - https://github.com/afedotov/gan-web-bluetooth
-  - https://github.com/Fantomas42/gan-protocols
 """
 import logging
 from datetime import datetime

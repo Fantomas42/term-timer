@@ -107,6 +107,8 @@ captured move by move, in real time:
   own label and switch with `-b <label>`, each carrying its own gyroscope and
   rotation settings
 - Built on `bleak`, so it works on Linux, macOS and Windows without a browser
+- [Supported smart cubes](docs/SMART_CUBES.md): the models tested, what each
+  driver can do, and the known limits
 
 Cubes are declared in the `[bluetooth]` section of your configuration file,
 which `term-timer config` also edits:
