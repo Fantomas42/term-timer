@@ -8,5 +8,6 @@ include/
 lib/
 .benchmarks/
 audits/
+design/
 .coverage
 .coverage.*
