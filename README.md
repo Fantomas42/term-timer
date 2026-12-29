@@ -67,7 +67,10 @@ serious training rig — no tab, no login, no telemetry.
 
 ## Short demo
 
-![](docs/solve.gif)
+![A solve on a Bluetooth cube: scramble, live splits, reconstruction and diagnostic](docs/demos/solve.gif)
+
+The same with [two solves in a row](docs/demos/solve-multiple.gif), or
+[without a Bluetooth cube](docs/demos/solve-manual.gif), on the keyboard.
 
 ## Feature highlights
 
@@ -157,6 +160,10 @@ Every recorded solve (especially with a smart cube) gets a full breakdown:
   issue by severity and estimated time impact, and turns the result into
   personalized improvement advice
 
+![The detail of a solve: figures, step by step reconstruction and highlights](docs/demos/detail.gif)
+
+![The Doctor on a solve: what costs time, and the command that trains it](docs/demos/doctor.gif)
+
 ### Training that actually schedules your learning
 
 The trainer is built for smart-cube practice and uses **FSRS** (Free Spaced
@@ -174,6 +181,8 @@ about to forget them.
 - Card state lives inside the same training JSON file, fully backward
   compatible
 
+![Two PLL cases trained, rated and scheduled by FSRS](docs/demos/train.gif)
+
 ### Practice, your way
 
 - **Drill** — repeat a single algorithm (e.g. `R U R' U'`) to build muscle
@@ -185,6 +194,10 @@ about to forget them.
 - **Routine** — script a full practice session in JSON (warm-up drills,
   targeted training, daily and ghost races, timed solves) and run it in one
   command; ready-made routines ship in `docs/routines/`
+
+![Racing a ghost, ahead of it at every split](docs/demos/ghost.gif)
+
+![Six months of daily scrambles: streak, attendance and last days](docs/demos/daily.gif)
 
 ### Battles
 
@@ -202,6 +215,8 @@ about to forget them.
 - No server to rent nor account to make: the host shares a link, and the
   connection is encrypted
 
+![A battle of two matches against three bots](docs/demos/battle.gif)
+
 ### Statistics & visualization
 
 - Session statistics with **best, mean, median, Ao5, Ao12, deviation** and more
@@ -211,6 +226,15 @@ about to forget them.
 - CFOP case statistics across your sessions (`cfop` command)
 - **Browse** sessions and solve details in an interactive Textual TUI
 - **Serve** rich HTML reports of your solves locally
+
+![Statistics of 1700 solves, with their distribution](docs/demos/stats.gif)
+
+![Trend graph of 1700 solves](docs/demos/graph.gif)
+
+![Statistics of the 21 PLL cases](docs/demos/cfop.gif)
+
+Also filmed: [the last solves](docs/demos/list.gif), [the sessions](docs/demos/index.gif) and
+[filtering by session](docs/demos/filters.gif).
 
 ### Colors & output
 
@@ -477,30 +501,21 @@ community have been invaluable to this project.
 [2]: https://github.com/trincaog/magiccube/
 [3]: https://github.com/afedotov/gan-web-bluetooth/
 
-## Demos
-
-![](docs/list.gif)
-
-![](docs/detail.gif)
-
-![](docs/stats.gif)
-
-![](docs/graph.gif)
-
 ## Help
 
 ### General
 
 ```console
 Usage: term-timer [-h]
-                  {daily,solve,train,drill,routine,battle,reset,browse,detail,edit,
-                   delete,list,index,stats,graph,cfop,serve,scramble,import,
-                   merge,config}
+                  {ghost,daily,solve,train,drill,routine,battle,reset,browse,
+                   detail,edit,delete,list,index,stats,graph,cfop,doctor,
+                   serve,scramble,import,merge,config,daemon}
                   ...
 
 Speed cubing timer on your terminal.
 
 Positional Arguments:
+    ghost (gh, p)       Race a recorded solve on the same scramble.
     daily (da, y)       Practice the scramble of the day.
     solve (sw, t)       Start the timer and record solves.
     train (tr, w)       Start training your OLL/PLL skills.
@@ -517,11 +532,13 @@ Positional Arguments:
     stats (st, s)       Display statistics.
     graph (gr, g)       Display trend graph.
     cfop (op, c)        Display CFOP cases.
+    doctor (do, o)      Display aggregated diagnostics.
     serve (se, h)       Serve solves in HTML.
     scramble (sc, z)    Generate scrambles for chill cubing.
     import (im, i)      Import external solves.
     merge (mg, j)       Merge multiple sessions into one.
     config (cf, k)      Edit configuration settings.
+    daemon (dm, a)      Control the daemon holding the solves.
 
 Options:
   -h, --help            Show this help message and exit.
@@ -532,11 +549,11 @@ Have fun cubing !
 ### Timer
 
 ```console
-Usage: term-timer solve [-h] [-p] [-o ORIENTATION] [-b] [-g] [-m METHOD] [-j]
-                        [-s] [-a] [-e] [-t] [-v] [-z] [-w] [-c CUBE]
-                        [-u SESSION] [-f] [-i SECONDS] [-k TEMPO] [-ec] [-eo]
-                        [-xc] [-n ITERATIONS] [-r SEED] [-x SCRAMBLE]
-                        [-l FILE]
+Usage: term-timer solve [-h] [-p] [-o ORIENTATION] [-b [CUBE]] [-g]
+                        [-m METHOD] [-j] [-s] [-a] [-e] [-t] [-v] [-z] [-w]
+                        [-c CUBE] [-u SESSION] [-f] [-i SECONDS] [-k TEMPO]
+                        [-ec] [-eo] [-xc] [-n ITERATIONS] [-r SEED]
+                        [-x SCRAMBLE] [-l FILE]
                         [SOLVES]
 
 Start the speed cubing timer to record and time your solves.
@@ -558,6 +575,8 @@ Bluetooth:
   -g, --enable-gyroscope
                         Enable the cube's gyroscope, whatever the cube
                         configures.
+
+Analysis:
   -m METHOD, --method METHOD
                         Set the method of analyse used. Default: cf4op.
   -j, --hide-steps      Hide completed steps during the solve.
@@ -603,7 +622,7 @@ Scramble:
 ### Trainer
 
 ```console
-Usage: term-timer train [-h] [-s STEP] [-l] [-v] [-m N]
+Usage: term-timer train [-h] [-s STEP] [-l] [-v] [-x] [-m N]
                         [-i FILTER [FILTER ...]] [-e STATE [STATE ...]]
                         [-c [CASES ...] | -d [N] | -t [N] | -n [N]] [-p]
                         [-o ORIENTATION] [-b [CUBE]] [-g] [-f] [-k TEMPO]
@@ -624,6 +643,8 @@ Options:
   -v, --solution        Always show the main solution of the case. Without
                         this flag, it is still shown when the FSRS card of the
                         case is in Learning or Relearning state.
+  -x, --explain         Detail how the FSRS rating was computed after each
+                        automatically rated attempt.
 
 Case Selection:
   By default, cases are selected by FSRS.
