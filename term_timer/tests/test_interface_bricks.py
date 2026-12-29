@@ -8,6 +8,7 @@ from contextlib import redirect_stderr
 from contextlib import redirect_stdout
 from functools import partial
 from io import StringIO
+from unittest.mock import patch
 
 from rich.style import Style
 from rich.text import Text
@@ -706,6 +707,7 @@ class TestCataloguePapier(TestCatalogueNuit):
 class TestCatalogue(BrickTestCase):
     """The page showing every brick."""
 
+    @patch('cubing_algs.display.vcube.USE_COLORS', new=True)
     def test_backgrounds(self) -> None:
         """Only the cube and the status bar paint a background."""
         painting = set()
