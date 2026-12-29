@@ -439,6 +439,23 @@ class TestSolve(SolveTestCase):
             self.held_moves(), ["y' U R U' R'", "z2 U R U' R'"],
         )
 
+    def test_flip(self) -> None:
+        """The cube turned upside down and back saves the solve."""
+        terminal, cube = self.held_cube()
+        cube.hold('DF')
+        self.scramble(terminal, cube, 1)
+        cube.turn("U R U' R'")
+        terminal.wait(RESULT)
+        time.sleep(0.2)
+        cube.hold('UB')
+        cube.hold('DF')
+        terminal.wait('Solve #1 saved')
+        terminal.wait('#2   scrambling')
+        time.sleep(0.1)
+        terminal.press('q')
+        self.end(terminal)
+        self.assertEqual(self.held_moves(), ["U R U' R'"])
+
     def test_former_daemon(self) -> None:
         """A daemon that knows no hold keeps the session going."""
         self.start_daemon(FORMER_DAEMON)

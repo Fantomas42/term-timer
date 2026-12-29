@@ -117,8 +117,14 @@ not as a verdict on the model.
   move is lost for good, and the reconstruction of the solve is incomplete.
 - **GAN**: when the missing moves cannot be recovered, Term Timer closes the
   connection rather than record a wrong solve.
-- **Gyroscope axes** were checked against real recordings on Gen2 only. They are
-  assumed to be the same on Gen4 and MoYu.
+- **Gyroscope axes** were checked against real recordings on Gen2 and on the
+  GAN i4. They are assumed to be the same on the MoYu. To check a cube, run
+  `bt-info -g`, hold it in a few ways, and compare with the `Hold` told: the
+  face above must always be the right one.
+- **GAN i4**: its gyroscope tells the hold eleven times a second. A turn and
+  back faster than that may be missed.
+- **The face in front is not measured** by any gyroscope: it is supposed to be
+  the usual one, until a scramble done as shown proves it.
 
 ## Check your cube
 

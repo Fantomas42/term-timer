@@ -101,8 +101,10 @@ captured move by move, in real time:
 - Live cube state and move tracking while you solve
 - Automatic, accurate **solve reconstruction** — no manual entry
 - Optional **gyroscope** support (`-g`): when your cube reports orientation,
-  Term Timer tracks how you physically hold and rotate it during the solve,
-  for an even more faithful reconstruction
+  Term Timer tracks how you physically hold and rotate it: start a solve in
+  any hold, it is read the way you did it. The hold shows in the status bar,
+  drills follow the rotations of an algorithm, and turning the cube upside
+  down and back at once saves the solve
 - **Several cubes, one configuration**: declare each of your cubes under its
   own label and switch with `-b <label>`, each carrying its own gyroscope and
   rotation settings

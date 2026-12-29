@@ -97,6 +97,24 @@ class TestDrill(DrillTestCase):
             (self.home / 'trainings').rglob('*.json'),
         ))
 
+    def test_rotation(self) -> None:
+        """The faces are read from the hold a rotation leads to."""
+        self.cube = CubeFile(self.home)
+        terminal = self.open_terminal(
+            'drill', 'R x U', '-t', '2', '-o', 'UF', '-b',
+            program=self.cube.program,
+        )
+        terminal.wait(READY)
+        time.sleep(0.1)
+        self.cube.hold('UF')
+        for number, (above, hold) in enumerate((('F', 'FD'), ('D', 'DB')), 1):
+            self.cube.turn('R')
+            self.cube.hold(hold)
+            self.cube.turn(above)
+            terminal.wait(f'#{ number:03d}  00:')
+        terminal.wait('Drill summary')
+        self.end(terminal)
+
     def test_on_a_cube(self) -> None:
         """The reps follow each other without a key."""
         terminal = self.drill_on_cube('-t', '2')
