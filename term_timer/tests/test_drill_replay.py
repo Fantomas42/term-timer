@@ -184,6 +184,34 @@ class Replay:
         return states
 
 
+def turn_inputs(inputs: list[Any]) -> list[Any]:
+    """
+    Name the moves done after a ``y`` as a cube does.
+
+    The former driller went on with the faces of before the rotation, which
+    was its mistake: the face on the right is then the one that was behind.
+
+    Args:
+        inputs: The script, as it was frozen.
+
+    Returns:
+        The same moves of the solver, told by a real cube.
+
+    """
+    turned = False
+    told = []
+    for given in inputs:
+        if isinstance(given, str):
+            told.append(
+                given.replace('R', 'B') if turned else given,
+            )
+            turned = turned or given.startswith('y')
+        else:
+            told.append(given)
+
+    return told
+
+
 def expected_states(scenario: dict[str, Any]) -> list[str]:
     """
     List the states of the former driller, without what is gone.
@@ -296,7 +324,9 @@ class TestFormerDriller(unittest.TestCase):
             scenario: What was frozen.
 
         """
-        replay = Replay(scenario)
+        replay = Replay({
+            **scenario, 'inputs': turn_inputs(scenario['inputs']),
+        })
         asyncio.run(replay.play())
 
         self.assertEqual(replay.of('session.drill'), scenario['drills'])

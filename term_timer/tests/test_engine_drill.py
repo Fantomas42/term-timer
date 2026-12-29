@@ -121,6 +121,90 @@ class TestMoves(DrillTestCase):
                 )
 
 
+class TestRotations(DrillTestCase):
+    """A rotation in the algorithm, read by a gyroscope."""
+
+    ALGORITHM = 'R x U R'
+
+    def follow(
+            self, algorithm: str = ALGORITHM, solves: int = 0,
+    ) -> DrillEngine:
+        """
+        Open a drill on a cube whose gyroscope tells its hold.
+
+        Returns:
+            The engine.
+
+        """
+        engine = self.drill(algorithm, solves=solves)
+        engine.take_hold('UF', 0)
+
+        return engine
+
+    def test_moves_after_a_rotation(self) -> None:
+        """The faces are the ones of the solver, once it is turned."""
+        # x brings the face in front above
+        engine = self.follow()
+        self.turn(engine, 'R x F R')
+        self.assertIs(engine.state, State.STOP)
+
+        engine = self.follow()
+        cancel = self.turn(engine, 'R x U')[-2]
+        self.assertEqual(cancel.data['expected'], 'U')
+        self.assertNotEqual(cancel.data['move'], 'U')
+
+    def test_next_rep(self) -> None:
+        """The next rep starts from the hold the last one left."""
+        engine = self.follow(solves=2)
+        self.turn(engine, 'R x F R')
+        engine.kept([], saved=False)
+        self.turn(engine, 'R x D R', 1000)
+        self.assertIs(engine.state, State.STOP)
+        self.assertEqual(engine.result.time, 300 * MS)
+
+    def test_late_rotation(self) -> None:
+        """The moves done before it is known wait for it."""
+        engine = self.follow()
+        engine.move('R', 0)
+        self.assertEqual(engine.move('F', 200 * MS), [])
+        self.assertEqual(engine.move('R', 300 * MS), [])
+        engine.rotation('x', 100 * MS)
+        self.assertIs(engine.state, State.STOP)
+        self.assertEqual(engine.result.time, 300 * MS)
+        self.assertEqual(
+            [entry.move for entry in engine.result.moves],
+            ['R', 'x', 'F', 'R'],
+        )
+
+    def test_late_last_rotation(self) -> None:
+        """A move of the next rep waits for the end of this one."""
+        engine = self.follow('R x', solves=2)
+        engine.move('R', 0)
+        engine.move('R', 300 * MS)
+        engine.rotation('x', 100 * MS)
+        self.assertIs(engine.state, State.STOP)
+        self.assertEqual(engine.result.time, 100 * MS)
+        engine.kept([], saved=False)
+        self.assertIs(engine.state, State.SOLVING)
+
+    def test_missing_rotation(self) -> None:
+        """A rotation never done ends the session, a while later."""
+        engine = self.follow()
+        engine.move('R', 0)
+        engine.move('F', 200 * MS)
+        events = engine.move('R', 900 * MS)
+        self.assertEqual(events[-2].data['expected'], 'x')
+        self.assertEqual(events[-1].topic, 'session.end')
+
+    def test_without_a_gyroscope(self) -> None:
+        """Nothing is waited for from a cube which tells no rotation."""
+        engine = self.drill(self.ALGORITHM)
+        engine.move('R', 0)
+        self.assertEqual(
+            engine.move('U', 100 * MS)[-1].topic, 'session.end',
+        )
+
+
 class TestReps(DrillTestCase):
     """From one rep to the next."""
 

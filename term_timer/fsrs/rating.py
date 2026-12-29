@@ -153,8 +153,10 @@ class PerformanceRater:
         on U) so the AUF is expressed as ``U``; without this the recorded
         moves keep the cube frame (last layer often on D) and the trim would
         match nothing. Only the trailing AUF is trimmed; the leading edge is
-        kept intact. TPS is the solve's canonical ``solve.tps`` (full,
-        untrimmed move count) so hand speed is not deflated.
+        kept intact. The rotations are left out: the faces are named in the
+        frame of the cube, and one done after the AUF would hide it. TPS is
+        the solve's canonical ``solve.tps`` (full, untrimmed move count) so
+        hand speed is not deflated.
 
         The executed QTM compared to the reference solution is measured after
         stripping fumbles (do-undo, triples, repeats) so a small slip does not
@@ -173,7 +175,9 @@ class PerformanceRater:
 
         """
         time_s = solve.time / SECOND
-        oriented = solve.translation(solve.solution)
+        oriented = solve.translation(Algorithm([
+            move for move in solve.solution if not move.is_rotation_move
+        ]))
         algorithm = oriented.transform(
             trim_moves(AUF_CHAR, start=False, end=True),
         )

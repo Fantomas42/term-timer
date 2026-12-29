@@ -316,6 +316,25 @@ class TestRateWithBluetooth(unittest.TestCase):
             )
 
 
+class TestRotations(unittest.TestCase):
+    """The rotations a gyroscope tells change nothing of a rating."""
+
+    def test_metrics(self) -> None:
+        """An AUF is one with the cube turned before, during or after it."""
+        rate = PerformanceRater.execution_metrics
+        moves = "F@0 R@200 F'@400 R'@600 {}D@1000 {}D@1200{}"
+        still = rate(make_solve(2 * SECOND, moves.format('', '', '')))
+        self.assertEqual(still[1], 4)
+        for turned in (
+                ('y@900 ', '', ''), ('', 'y@1100 ', ''), ('', '', ' x@1300'),
+        ):
+            with self.subTest(turned):
+                self.assertEqual(
+                    rate(make_solve(2 * SECOND, moves.format(*turned)))[1:3],
+                    still[1:3],
+                )
+
+
 class TestForcingDetection(unittest.TestCase):
     """
     Forcing is detected by comparing executed QTM to the reference solution.

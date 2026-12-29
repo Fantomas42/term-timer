@@ -422,8 +422,7 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
         if self.cube is None:
             return []
 
-        turned = str(self.reorient(parse_moves(move)))
-        self.remember(Held(clock, turn_hold(self.held, turned), move))
+        self.turn(move, clock)
 
         if self.attempt is None or not self.attempt.cubed:
             return []
@@ -452,7 +451,11 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
         """
         self.require_no_demand()
 
-        if self.cube is not None and orientation != self.held:
+        # The first one is remembered all the same: it tells that there is
+        # a gyroscope
+        if self.cube is not None and (
+                not self.holds or orientation != self.held
+        ):
             self.remember(Held(clock, orientation))
 
         return []
@@ -891,6 +894,18 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
 
         """
         self.holds = [*self.holds[1 - HOLDS_KEPT:], held]
+
+    def turn(self, move: str, clock: int) -> None:
+        """
+        Remember the hold a rotation leads to.
+
+        Args:
+            move: The rotation, as the source tells it.
+            clock: Its date.
+
+        """
+        turned = str(self.reorient(parse_moves(move)))
+        self.remember(Held(clock, turn_hold(self.held, turned), move))
 
     def find_lead(self, clock: int | None = None) -> list[str]:
         """

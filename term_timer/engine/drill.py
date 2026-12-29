@@ -1,15 +1,22 @@
 """Rules of a drill, one algorithm executed over and over."""
 from typing import TYPE_CHECKING
+from typing import Final
+from typing import NamedTuple
 from typing import override
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.move import Move
+from cubing_algs.parsing import parse_moves
+from cubing_algs.transform.translate import translate_moves
 
+from term_timer.constants import SECOND
 from term_timer.engine.events import CANCEL_TOPIC
 from term_timer.engine.events import Cancel
 from term_timer.engine.events import End
 from term_timer.engine.events import Event
 from term_timer.engine.events import State
+from term_timer.engine.recording import is_rotation
 from term_timer.engine.session import READY_STATES
 from term_timer.engine.session import Attempt
 from term_timer.engine.session import SessionEngine
@@ -17,6 +24,23 @@ from term_timer.engine.session import SessionOptions
 
 if TYPE_CHECKING:
     from term_timer.constants import SolveFlag
+
+
+# States in which a move belongs to the rep
+FOLLOWED_STATES: Final = READY_STATES | {State.SOLVING}
+
+# Time left to a gyroscope to tell a rotation, once the next move is done:
+# the longest one of the recorded session came 0.6 s late
+ROTATION_DELAY: Final = 6 * SECOND // 10
+
+
+class DrillMove(NamedTuple):
+    """A move or a rotation, as the cube told it."""
+
+    move: str
+    clock: int
+    serial: int | None = None
+    arrival: int | None = None
 
 
 class DrillProgress:
@@ -107,6 +131,8 @@ class DrillEngine(SessionEngine):
 
         self.algorithm = algorithm
         self.progress = DrillProgress(algorithm)
+        # Moves waiting for the rotation done before them
+        self.queued: list[DrillMove] = []
 
     @property
     def deciding(self) -> bool:
@@ -131,7 +157,11 @@ class DrillEngine(SessionEngine):
         self.attempt = Attempt(Algorithm(), cubed=self.cube is not None)
         self.progress = DrillProgress(self.algorithm)
 
-        return [self.enter(State.SCRAMBLED)]
+        # Moves of this rep, done while the last one waited for a rotation
+        if self.cube is None:
+            self.queued = []
+
+        return [self.enter(State.SCRAMBLED), *self.catch_up()]
 
     def attach(
             self, client: str, facelets: str, device: str = '',
@@ -216,7 +246,7 @@ class DrillEngine(SessionEngine):
 
         self.cube.follow(move)
 
-        return self.execute(move, clock, serial, arrival)
+        return self.execute(DrillMove(move, clock, serial, arrival))
 
     @override
     def find_lead(self, clock: int | None = None) -> list[str]:
@@ -246,39 +276,100 @@ class DrillEngine(SessionEngine):
         """
         self.require_no_demand()
 
-        return self.execute(move, clock, None, None)
+        if self.cube is None:
+            return []
 
-    def execute(
-            self,
-            move: str,
-            clock: int,
-            serial: int | None,
-            arrival: int | None,
-    ) -> list[Event]:
+        self.turn(move, clock)
+
+        return self.execute(DrillMove(move, clock))
+
+    def execute(self, entry: DrillMove) -> list[Event]:
+        """
+        Compare a move, unless the rotation ahead of it is not known yet.
+
+        Args:
+            entry: The move or the rotation.
+
+        Returns:
+            What it changed, and what waited for it.
+
+        """
+        if self.attempt is None or not self.attempt.cubed:
+            return []
+        if self.state not in FOLLOWED_STATES:
+            return []
+
+        if not is_rotation(entry.move) and (
+                self.queued or self.turning
+        ):
+            self.queued.append(entry)
+            if entry.clock - self.queued[0].clock <= ROTATION_DELAY:
+                return []
+            # Never done: the move is compared to it, and is a wrong one
+            entry = self.queued.pop(0)
+
+        return [*self.compare(entry), *self.catch_up()]
+
+    @property
+    def turning(self) -> bool:
+        """Tell whether a rotation comes next, that a gyroscope will tell."""
+        return bool(self.holds) and self.progress.expected.is_rotation_move
+
+    def catch_up(self) -> list[Event]:
+        """
+        Compare the moves which waited for a rotation.
+
+        Returns:
+            What they changed.
+
+        """
+        events: list[Event] = []
+        while (
+                self.queued
+                and self.state in FOLLOWED_STATES
+                and not self.turning
+        ):
+            events += self.compare(self.queued.pop(0))
+
+        return events
+
+    def read(self, move: str) -> Move:
+        """
+        Read a move as the solver does it.
+
+        Args:
+            move: The move, as the cube reports it.
+
+        Returns:
+            The move, a face being named by where it is by now.
+
+        """
+        algorithm = Algorithm([Move(move)])
+        if is_rotation(move):
+            return self.reorient(algorithm)[0]
+
+        return translate_moves(
+            parse_moves(ORIENTATION_FACE_MOVES[self.held]),
+        )(algorithm)[0]
+
+    def compare(self, entry: DrillMove) -> list[Event]:
         """
         Compare a move to the one expected.
 
         Args:
-            move: The move, as the cube reports it.
-            clock: Its date, on the clock of the source.
-            serial: Counter of the cube, None when it did not say.
-            arrival: Date the host received it at.
+            entry: The move or the rotation.
 
         Returns:
             The start of the rep, its stop, or the end of the session.
 
         """
-        if self.attempt is None or not self.attempt.cubed:
-            return []
-
+        move, clock, serial, arrival = entry
         events = self.run(clock) if self.state in READY_STATES else []
-        if self.state is not State.SOLVING:
-            return []
 
         self.record_move(move, clock, serial, arrival)
 
         expected = self.progress.expected
-        executed = self.reorient(Algorithm([Move(move)]))[0]
+        executed = self.read(move)
 
         if not self.progress.follow(executed):
             return [
@@ -293,6 +384,9 @@ class DrillEngine(SessionEngine):
             ]
 
         if self.progress.complete:
-            events.append(self.finish(clock))
+            # A rotation may be told after a move done during it
+            events.append(self.finish(
+                max(clock, self.current.moves[-1].clock),
+            ))
 
         return events
