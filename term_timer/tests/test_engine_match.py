@@ -302,6 +302,21 @@ class TestEnds(MatchTestCase):
         self.assertEqual(self.engine.state, 'init')
         self.assertEqual(self.turn('R'), [])
 
+    def test_starting_hold(self) -> None:
+        """The moves open with the hold, the observation left out."""
+        self.start()
+        self.engine.rotation('y', AT + MS)
+        self.engine.rotation('x', AT + 2 * MS)
+        self.engine.rotation("x'", AT + 3 * MS)
+        self.turn('U R', AT + SECOND)
+        self.engine.rotation('x', AT + SECOND + 50 * MS)
+        self.engine.fail(Cause.LOST)
+
+        self.assertEqual(
+            [entry.move for entry in self.outcome.moves],
+            ['y', 'U', 'x', 'R'],
+        )
+
     def test_moves_published(self) -> None:
         """Anybody may check the result again from what is published."""
         self.start()

@@ -1,5 +1,6 @@
 """Rules of a drill, one algorithm executed over and over."""
 from typing import TYPE_CHECKING
+from typing import override
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.move import Move
@@ -216,6 +217,20 @@ class DrillEngine(SessionEngine):
         self.cube.follow(move)
 
         return self.execute(move, clock, serial, arrival)
+
+    @override
+    def find_lead(self, clock: int | None = None) -> list[str]:
+        """
+        Find nothing: only the moves of the algorithm are compared.
+
+        Args:
+            clock: The date to look at, None for now.
+
+        Returns:
+            No rotation.
+
+        """
+        return []
 
     def rotation(self, move: str, clock: int) -> list[Event]:
         """

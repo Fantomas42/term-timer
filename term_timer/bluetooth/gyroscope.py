@@ -512,7 +512,10 @@ class HoldTracker:
             )
             return False
 
-        self.yaw = turned.find_yaw()
+        # A hold known already keeps its front: the cube may be tilted by
+        # the move being done, and a calm one tells it better
+        if orientation != self.hold:
+            self.yaw = turned.find_yaw()
         self.orientation = self.hold = orientation
         self.sure = True
         self.trail.clear()

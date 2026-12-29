@@ -567,6 +567,9 @@ class TestSolvingSession(unittest.TestCase):  # ruff: ignore[too-many-public-met
                     ('cube.move', {'move': 'R', 'clock': 1, 'serial': 'a'}),
                     ('cube.move', {'move': 'x', 'clock': 1}),
                     ('cube.rotation', {'move': 'R', 'clock': 1}),
+                    ('cube.hold', {'up': 'U', 'front': 'D', 'clock': 1}),
+                    ('cube.hold', {'up': 'U', 'clock': 1}),
+                    ('cube.hold', {'up': 'U', 'front': 'F'}),
             ):
                 with (
                         self.subTest(topic=topic, data=data),
@@ -575,6 +578,24 @@ class TestSolvingSession(unittest.TestCase):  # ruff: ignore[too-many-public-met
                     await session.feed(TERM.cid, topic, Fields(data))
 
             self.assertEqual(self.told, [])
+
+        self.run_in_loop(scenario())
+
+    def test_hold(self) -> None:
+        """The last hold is told to who comes later, until the cube goes."""
+        async def scenario() -> None:
+            session = self.build()
+            await session.open(TERM)
+            await session.attach(TERM, {}, SOLVED_FACELETS_3x3x3)
+            hold = {'up': 'U', 'front': 'R', 'sure': True, 'clock': 1}
+            await session.feed(TERM.cid, 'cube.hold', Fields(hold))
+
+            self.assertEqual(session.engine.held, 'UR')
+            self.assertEqual(session.summary['snapshot']['cube.hold'], hold)
+
+            await session.lose_source('lost')
+            self.assertNotIn('cube.hold', session.summary['snapshot'])
+            self.assertEqual(session.engine.held, 'DF')
 
         self.run_in_loop(scenario())
 

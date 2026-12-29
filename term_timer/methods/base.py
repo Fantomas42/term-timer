@@ -48,6 +48,7 @@ from term_timer.methods.annotations import StepSummary
 from term_timer.methods.annotations import TrackedStep
 from term_timer.methods.masks import CASES_MASKS
 from term_timer.methods.masks.encoders import facelets_masked
+from term_timer.transform import count_opening_rotations
 from term_timer.transform import humanize_moves_unsecured
 from term_timer.transform import prettify_moves
 from term_timer.triggers import DEFAULT_TRIGGERS
@@ -482,7 +483,7 @@ class Analyser(FaceletAnalyser):
                     'moves_prettified': prettyfication,
                     'times': times,
                     'index': step_moves,
-                    'qtm': len(moves),
+                    'qtm': len(moves) - count_opening_rotations(moves),
                     'total': total,
                     'execution': execution,
                     'recognition': recognition,

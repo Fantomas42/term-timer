@@ -8,6 +8,8 @@ from typing import Any
 from typing import Final
 from typing import NoReturn
 
+from cubing_algs.constants import ORIENTATION_FACE_MOVES
+
 VERSION: Final = 2
 
 # A frame over this size closes the connection
@@ -25,6 +27,7 @@ GYRO_TOPIC: Final = 'cube.gyro'
 MOVE_TOPIC: Final = 'cube.move'
 HISTORY_TOPIC: Final = 'cube.history'
 ROTATION_TOPIC: Final = 'cube.rotation'
+HOLD_TOPIC: Final = 'cube.hold'
 
 INFO_TOPIC: Final = 'session.info'
 RECORD_TOPIC: Final = 'session.record'
@@ -50,6 +53,7 @@ CUBE_TOPICS: Final = frozenset({
     MOVE_TOPIC,
     HISTORY_TOPIC,
     ROTATION_TOPIC,
+    HOLD_TOPIC,
     GYRO_TOPIC,
     'cube.solved',
     'cube.reset',
@@ -62,6 +66,7 @@ STICKY_TOPICS: Final = frozenset({
     'cube.battery',
     'cube.config',
     FACELETS_TOPIC,
+    HOLD_TOPIC,
     INFO_TOPIC,
     'session.state',
     'session.scramble',
@@ -75,6 +80,9 @@ MERGED_TOPICS: Final = frozenset({GYRO_TOPIC, FACELETS_TOPIC})
 
 FACE_MOVE_RE: Final = re.compile(r"[URFDLB](?:2'?|')?")
 CUBE_ROTATION_RE: Final = re.compile(r"[xyz](?:2'?|')?")
+
+# The 24 ways to hold a cube, by the faces above and in front
+CUBE_HOLDS: Final = frozenset(ORIENTATION_FACE_MOVES)
 
 
 class CloseCode(IntEnum):

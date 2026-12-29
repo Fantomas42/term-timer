@@ -33,17 +33,23 @@ GESTURES: Final[dict[str, Decision]] = {
 class GestureReader:
     """Reader of the moves made while a decision is waited for."""
 
-    def __init__(self, reorient: Callable[[Algorithm], Algorithm]) -> None:
+    def __init__(
+            self,
+            reorient: Callable[[Algorithm], Algorithm],
+            held: Algorithm | None = None,
+    ) -> None:
         """
         Start with no move read.
 
         Args:
             reorient: Translation from the frame of the cube to the one
                 of the solver, the one gestures are named in.
+            held: The rotations leading from the usual hold to the one
+                of the cube, in its frame, None when it is the usual one.
 
         """
         self.reorient = reorient
-        self.moves = Algorithm()
+        self.moves = reorient(held or Algorithm())
 
     def read(self, move: Move) -> Decision | None:
         """

@@ -9,6 +9,7 @@ from cubing_algs.transform.optimize import optimize_double_moves
 from cubing_algs.vcube import VCube
 
 from term_timer.engine.events import RecordedMove
+from term_timer.engine.recording import is_rotation
 from term_timer.methods import get_method_analyser
 from term_timer.methods.annotations import TrackedStep
 from term_timer.methods.base import FaceletAnalyser
@@ -154,7 +155,10 @@ class StepTracker:
 
         """
         htm = parse_moves(
-            [move for move, _ in moves[self.previous_moves:]],
+            [
+                move for move, _ in
+                self.faces(moves)[self.previous_moves:]
+            ],
         ).transform(optimize_double_moves).metrics.htm
 
         payload = {
@@ -169,6 +173,21 @@ class StepTracker:
         self.done.add(step.name)
         self.index += 1
         self.previous_time = elapsed
-        self.previous_moves = len(moves)
+        # Not the rotations: one may still be written ahead of these moves
+        self.previous_moves = len(self.faces(moves))
 
         return payload
+
+    @staticmethod
+    def faces(moves: Sequence[RecordedMove]) -> list[RecordedMove]:
+        """
+        Leave the rotations out.
+
+        Args:
+            moves: Every move of the solve so far.
+
+        Returns:
+            The moves of a face.
+
+        """
+        return [entry for entry in moves if not is_rotation(entry.move)]

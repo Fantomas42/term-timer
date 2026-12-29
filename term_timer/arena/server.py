@@ -36,7 +36,6 @@ from term_timer.arena.options import read_rules
 from term_timer.arena.options import read_ruling
 from term_timer.arena.options import readable
 from term_timer.arena.session import HELD_TOPICS
-from term_timer.arena.session import LATEST_CLOCK
 from term_timer.arena.session import MatchSession
 from term_timer.constants import SECOND
 from term_timer.engine.events import EngineError
@@ -51,6 +50,7 @@ from term_timer.engine.room import RoomPhase
 from term_timer.hosting.clients import Client
 from term_timer.hosting.server import ServerOptions
 from term_timer.hosting.server import SessionServer
+from term_timer.hosting.session import LATEST_CLOCK
 from term_timer.hosting.session import HostedSession
 from term_timer.hosting.session import Party
 from term_timer.logger import spawn

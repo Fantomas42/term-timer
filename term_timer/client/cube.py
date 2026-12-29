@@ -21,6 +21,7 @@ from term_timer.panic import beat
 from term_timer.protocol.frames import FACELETS_TOPIC
 from term_timer.protocol.frames import GYRO_TOPIC
 from term_timer.protocol.frames import HISTORY_TOPIC
+from term_timer.protocol.frames import HOLD_TOPIC
 from term_timer.protocol.frames import LINK_TOPIC
 from term_timer.protocol.frames import MOVE_TOPIC
 from term_timer.protocol.frames import ROTATION_TOPIC
@@ -42,6 +43,11 @@ EVENT_TOPICS: Final[dict[str, str]] = {
     'battery': 'cube.battery',
     'gyro-config': 'cube.config',
     'reset': 'cube.reset',
+}
+
+# The axis each face turns around
+AXES: Final[dict[str, str]] = {
+    'U': 'y', 'D': 'y', 'R': 'x', 'L': 'x', 'F': 'z', 'B': 'z',
 }
 
 Sender = Callable[..., Awaitable[None]]
@@ -97,6 +103,7 @@ class CubeSource(Bluetooth):
         self.free_play = False
         # The usual hold, the one the session reads the moves in
         self.orientation: CubeOrientation = CUBE_ORIENTATION
+        self.tracker = HoldTracker()
         self.send: Sender | None = None
         self.followed: FollowedCube | None = None
         # Last event of the topics describing the cube, for a daemon
@@ -196,7 +203,7 @@ class CubeSource(Bluetooth):
         if self.bluetooth_queue is None:
             return
 
-        tracker = HoldTracker(
+        self.tracker = HoldTracker(
             self.orientation, self.bluetooth_device.rotation_threshold,
         )
 
@@ -214,15 +221,14 @@ class CubeSource(Bluetooth):
                     self.lost()
                     return
 
-                await self.take(event, tracker)
+                await self.take(event)
 
-    async def take(self, event: EventDict, tracker: HoldTracker) -> None:
+    async def take(self, event: EventDict) -> None:
         """
         Take an event of the cube.
 
         Args:
             event: The event.
-            tracker: What follows its hold in the gyroscope.
 
         """
         name = event['event']
@@ -244,7 +250,7 @@ class CubeSource(Bluetooth):
         await self.tell(topic, data)
 
         if name == 'gyro':
-            await self.follow_hold(data, tracker)
+            await self.follow_hold(data)
         elif name == 'hardware':
             self.described[topic] = data
             self.handle_hardware_event(event)
@@ -262,27 +268,66 @@ class CubeSource(Bluetooth):
         elif name == 'facelets' and not self.facelets_received_event.is_set():
             self.meet(data['facelets'])
 
-    async def follow_hold(
-            self, data: dict[str, Any], tracker: HoldTracker,
-    ) -> None:
+    async def follow_hold(self, data: dict[str, Any]) -> None:
         """
-        Tell the rotations of the whole cube.
+        Tell the rotations of the whole cube, and how it is held then.
 
-        They are dated by the sample telling them, and not by the tracker:
-        the engine takes the moves in the order they come.
+        A rotation is dated when it was done, before the sample telling it.
 
         Args:
             data: The sample of the gyroscope.
-            tracker: What follows the hold of the cube in it.
 
         """
-        for rotation in tracker.take(data['quaternion'], data['clock']):
+        for rotation in self.tracker.take(data['quaternion'], data['clock']):
             if self.connected:
                 await self.tell(ROTATION_TOPIC, {
                     'move': rotation.move,
-                    'clock': data['clock'],
+                    'clock': rotation.clock,
                     'timestamp': data['timestamp'],
                 })
+
+        await self.tell_hold(data['clock'])
+
+    async def tell_hold(self, clock: int) -> None:
+        """
+        Tell how the cube is held, when it is not what was told last.
+
+        Args:
+            clock: The date of what told it.
+
+        """
+        tracker = self.tracker
+        hold = {
+            'up': tracker.hold[0], 'front': tracker.hold[1],
+            'sure': tracker.sure,
+        }
+        told = self.described.get(HOLD_TOPIC, {})
+        if hold.items() <= told.items():
+            return
+
+        self.described[HOLD_TOPIC] = {**hold, 'clock': clock}
+        if self.connected:
+            await self.tell(HOLD_TOPIC, self.described[HOLD_TOPIC])
+
+    async def learn_hold(self, applied: str) -> None:
+        """
+        Learn how the cube is held from the moves of a scramble.
+
+        They are read on the screen and done on the cube: when they are
+        the right ones, whoever does them holds it in the usual way. Two
+        axes are needed, a single one being the same from several holds.
+
+        Args:
+            applied: The moves done, all of them as expected.
+
+        """
+        moves = applied.split()
+        axes = {AXES.get(move[0]) for move in moves}
+        if len(axes) < 2 or None in axes:
+            return
+
+        if self.tracker.anchor(self.orientation) and self.tracker.former:
+            await self.tell_hold(self.tracker.former[1])
 
     def meet(self, facelets: str) -> None:
         """

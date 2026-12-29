@@ -48,6 +48,7 @@ from term_timer.constants import DNF
 from term_timer.constants import ESCAPE_CHAR
 from term_timer.constants import HELP_CHAR
 from term_timer.constants import SECOND
+from term_timer.engine.progress import Status
 from term_timer.formatter import format_delta
 from term_timer.formatter import format_time
 from term_timer.interface.design.bricks.message import MessageKind
@@ -1115,6 +1116,8 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
 
         """
         self.screen.progress_line(data)
+        if data['status'] == Status.ON_TRACK:
+            await self.cube.learn_hold(data['applied'])
 
     async def on_step(self, data: dict[str, Any]) -> None:
         """

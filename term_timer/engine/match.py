@@ -20,6 +20,7 @@ from term_timer.engine.events import Reason
 from term_timer.engine.events import Result
 from term_timer.engine.events import State
 from term_timer.engine.events import WrongStateError
+from term_timer.engine.recording import place
 from term_timer.engine.session import READY_STATES
 from term_timer.engine.session import SessionEngine
 from term_timer.engine.session import SessionOptions
@@ -333,11 +334,19 @@ class MatchEngine(SessionEngine):  # ruff: ignore[too-many-public-methods]
             events = self.go()
 
         if self.state is State.SOLVING:
-            self.trace.append(
+            first = not self.trace
+            if first:
+                self.trace.extend(
+                    MatchMove(turn, clock) for turn in self.find_lead(clock)
+                )
+            place(
+                self.trace,
                 MatchMove(
                     move, clock, cube_timestamp, serial, history, arrival,
                 ),
             )
+            for held in self.find_overtaken(clock) if first else ():
+                place(self.trace, MatchMove(held.rotation, held.clock))
 
         events += super().move(
             move, clock, serial=serial, arrival=arrival, history=history,
@@ -385,8 +394,8 @@ class MatchEngine(SessionEngine):  # ruff: ignore[too-many-public-methods]
         """
         events = super().rotation(move, clock)
 
-        if self.state is State.SOLVING:
-            self.trace.append(MatchMove(move, clock))
+        if self.state is State.SOLVING and self.current.turned:
+            place(self.trace, MatchMove(move, clock))
 
         return events
 

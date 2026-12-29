@@ -10,6 +10,7 @@ from term_timer.arena.options import readable
 from term_timer.engine.events import Event
 from term_timer.engine.match import MatchEngine
 from term_timer.engine.room import RoomEvent
+from term_timer.hosting.session import LATEST_CLOCK
 from term_timer.hosting.session import HostedSession
 from term_timer.hosting.session import Party
 from term_timer.protocol.frames import CUBE_ROTATION_RE
@@ -23,9 +24,6 @@ from term_timer.protocol.frames import Fields
 # Of a cube, the others only know whether it is there: they have the
 # same scramble, and its moves would be a solution
 HELD_TOPICS: Final = CUBE_TOPICS - {LINK_TOPIC}
-
-# Nanoseconds a clock may count: three centuries
-LATEST_CLOCK: Final = 2 ** 63 - 1
 
 # Gives an input to the engine of a player, through the room
 Conductor = Callable[

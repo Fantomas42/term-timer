@@ -4,12 +4,14 @@ from pathlib import Path
 from typing import Final
 
 # Runs a command whose cube is the file named first: a line is moves
-# with their milliseconds, or `lost`
+# with their milliseconds, `lost`, or `hold` and how it is held from there
 CUBE_PROGRAM: Final = """
 import asyncio
 import json
 import sys
+import time
 from pathlib import Path
+from term_timer.bluetooth.gyroscope import HOLDS
 from term_timer.bluetooth.replay import BaseReplayInterface
 from term_timer.bluetooth.replay import parse_timed_moves
 from term_timer.interface import bluetooth
@@ -37,6 +39,14 @@ class Cube(BaseReplayInterface):
                     self.client.is_connected = False
                     self.handle_disconnection(self.client)
                     return
+                if line.startswith('hold '):
+                    await self.emit([{
+                        'event': 'gyro', 'clock': time.perf_counter_ns(),
+                        'timestamp': 0.0,
+                        'quaternion': HOLDS[line[5:]].to_dict(),
+                        'velocity': {'x': 0, 'y': 0, 'z': 0},
+                    }])
+                    continue
                 await self.play_moves(parse_timed_moves(line))
             await asyncio.sleep(0.005)
 
@@ -79,6 +89,16 @@ class CubeFile:
             f'{ move }@{ index * pace }'
             for index, move in enumerate(moves.split())
         ))
+
+    def hold(self, hold: str) -> None:
+        """
+        Turn the whole cube, whose gyroscope sees it.
+
+        Args:
+            hold: The faces above and in front then.
+
+        """
+        self.say(f'hold { hold }')
 
     def lose(self) -> None:
         """Take the cube out of reach."""

@@ -4,6 +4,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
+from typing import NamedTuple
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
@@ -13,6 +14,7 @@ from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.solver import facelets_to_facelets_algorithm
+from cubing_algs.transform.invert import invert_moves
 from cubing_algs.transform.translate import translate_moves
 from cubing_algs.vcube import VCube
 
@@ -45,8 +47,12 @@ from term_timer.engine.events import Verdict
 from term_timer.engine.events import WrongStateError
 from term_timer.engine.gesture import GestureReader
 from term_timer.engine.progress import ScrambleProgress
+from term_timer.engine.recording import is_rotation
+from term_timer.engine.recording import place
 from term_timer.engine.steps import GhostSplits
 from term_timer.engine.steps import StepTracker
+from term_timer.transform import find_turn
+from term_timer.transform import turn_hold
 
 if TYPE_CHECKING:
     from cubing_algs.annotations import CubeOrientation
@@ -62,6 +68,22 @@ FLAGS: Final[dict[Verdict, 'SolveFlag']] = {
 READY_STATES: Final = frozenset({State.SCRAMBLED, State.INSPECTING})
 
 UNSTARTED_STATES: Final = READY_STATES | {State.SCRAMBLING}
+
+# Holds remembered: a move may be told after a rotation that followed it
+HOLDS_KEPT: Final = 16
+
+
+class Held(NamedTuple):
+    """
+    How the cube is held since a date, its faces above and in front.
+
+    The rotation leading there is the one the source told, empty when it
+    told the hold itself.
+    """
+
+    clock: int
+    hold: str
+    rotation: str = ''
 
 
 @dataclass(frozen=True)
@@ -153,10 +175,14 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
             ORIENTATION_FACE_MOVES[options.orientation],
         )
         self.reorient = translate_moves(self.orientation_moves)
+        self.unorient = translate_moves(
+            self.orientation_moves.transform(invert_moves),
+        )
 
         self.source = ''
         self.device = ''
         self.cube: FollowedCube | None = None
+        self.holds: list[Held] = []
         # A lost source is waited for, a detached one is not
         self.waiting = False
 
@@ -363,10 +389,10 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
         if self.state in READY_STATES:
             events = self.run(clock)
             self.record_move(move, clock, serial, arrival, history=history)
-            return [*events, *self.watch_steps()]
+            return [*events, *self.watch_steps(clock)]
         if self.state is State.SOLVING:
             self.record_move(move, clock, serial, arrival, history=history)
-            events = self.watch_steps()
+            events = self.watch_steps(clock)
             if self.at_goal:
                 events.append(self.finish(clock))
             return events
@@ -380,7 +406,8 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
         Follow a rotation of the whole cube.
 
         It is part of what is read, a scramble, a solve or a gesture,
-        and decides of nothing: neither a start, nor a stop.
+        and decides of nothing: neither a start, nor a stop. Before the
+        first move, it only changes the way the cube is held.
 
         Args:
             move: The rotation, found by the source.
@@ -395,15 +422,38 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
         if self.cube is None:
             return []
 
+        turned = str(self.reorient(parse_moves(move)))
+        self.remember(Held(clock, turn_hold(self.held, turned), move))
+
         if self.attempt is None or not self.attempt.cubed:
             return []
 
         if self.state is State.SCRAMBLING:
             return self.follow_scramble(move, clock)
         if self.state is State.SOLVING:
-            self.attempt.moves.append(RecordedMove(move, clock))
+            if self.attempt.turned:
+                place(self.attempt.moves, RecordedMove(move, clock))
         elif self.state is State.SAVING:
             self.read_gesture(move, clock)
+
+        return []
+
+    def take_hold(self, orientation: str, clock: int) -> list[Event]:
+        """
+        Learn how the cube is held, the source having found it.
+
+        Args:
+            orientation: Its faces above and in front.
+            clock: Since when, on the clock of the source.
+
+        Returns:
+            Nothing: it is only used by what follows.
+
+        """
+        self.require_no_demand()
+
+        if self.cube is not None and orientation != self.held:
+            self.remember(Held(clock, orientation))
 
         return []
 
@@ -612,7 +662,10 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
             self.attempts += 1
             return [*events, *self.next_attempt()]
 
-        self.current.gestures = GestureReader(self.reorient)
+        held = ' '.join(f'{ turn }@0' for turn in self.find_lead())
+        self.current.gestures = GestureReader(
+            self.reorient, parse_moves(held) if held else None,
+        )
 
         return [*events, self.enter(State.SAVING)]
 
@@ -822,6 +875,62 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
         self.cube = None
         self.source = ''
         self.device = ''
+        self.holds = []
+
+    @property
+    def held(self) -> str:
+        """How the cube is held, in the usual way until told otherwise."""
+        return self.holds[-1].hold if self.holds else self.options.orientation
+
+    def remember(self, held: Held) -> None:
+        """
+        Remember a change of hold.
+
+        Args:
+            held: The new one.
+
+        """
+        self.holds = [*self.holds[1 - HOLDS_KEPT:], held]
+
+    def find_lead(self, clock: int | None = None) -> list[str]:
+        """
+        Find what leads from the usual hold to the one of the cube.
+
+        Args:
+            clock: The date to look at, None for now.
+
+        Returns:
+            The rotations, in the frame of the cube.
+
+        """
+        hold = self.held
+        if clock is not None:
+            hold = next(
+                (
+                    held.hold for held in reversed(self.holds)
+                    if held.clock <= clock
+                ),
+                self.options.orientation,
+            )
+        turn = find_turn(self.options.orientation, hold)
+
+        return str(self.unorient(parse_moves(turn))).split() if turn else []
+
+    def find_overtaken(self, clock: int) -> list[Held]:
+        """
+        Find the rotations heard before a move, and done after it.
+
+        Args:
+            clock: The date of the move.
+
+        Returns:
+            What the cube went through since.
+
+        """
+        return [
+            held for held in self.holds
+            if held.rotation and held.clock > clock
+        ]
 
     def next_attempt(self) -> list[Event]:
         """
@@ -1043,13 +1152,26 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
         if attempt.start_clock is None:
             attempt.start_clock = clock
 
-        attempt.turned = True
-        attempt.moves.append(RecordedMove(move, clock))
-        attempt.checks.follow(clock, serial, arrival, history=history)
+        first, attempt.turned = not attempt.turned, True
+        if first:
+            attempt.moves.extend(
+                RecordedMove(turn, clock) for turn in self.find_lead(clock)
+            )
+        place(attempt.moves, RecordedMove(move, clock))
+        if first:
+            for held in self.find_overtaken(clock):
+                place(
+                    attempt.moves, RecordedMove(held.rotation, held.clock),
+                )
+        if not is_rotation(move):
+            attempt.checks.follow(clock, serial, arrival, history=history)
 
-    def watch_steps(self) -> list[Event]:
+    def watch_steps(self, clock: int) -> list[Event]:
         """
         Look for the steps the last move completed.
+
+        Args:
+            clock: The date of that move.
 
         Returns:
             One event per step.
@@ -1059,7 +1181,7 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
         if attempt.steps is None or self.cube is None:
             return []
 
-        elapsed = attempt.moves[-1].clock - (attempt.start_clock or 0)
+        elapsed = clock - (attempt.start_clock or 0)
 
         return [
             Event(STEP_TOPIC, step)

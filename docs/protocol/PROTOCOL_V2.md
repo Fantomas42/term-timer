@@ -347,7 +347,8 @@ nothing changes and nothing is wrong. **✕** is the error `wrong_state`,
 | | `init` | `scrambling` | `scrambled` | `inspecting` | `solving` | `saving` |
 |---|---|---|---|---|---|---|
 | `cube.move`, `cube.history` | — | `session.progress`; state reached → `scrambled` | → `solving`, at the date of the move | → `solving`, at the date of the move | recorded; goal reached → `stop`, at the date of the move | two moves undoing each other settle the attempt |
-| `cube.rotation` | — | `session.progress` | — | — | recorded | — |
+| `cube.rotation` | — | `session.progress` | — | — | recorded, at its date | — |
+| `cube.hold` | — | — | — | — | — | — |
 | `attempt.scrambled` | ✕ | manual: → `scrambled`; cube: ⊘ | ✕ | ✕ | ✕ | ✕ |
 | `attempt.skip` | ✕ | cancelled `skipped` → `init`, new scramble | ✕ | ✕ | ✕ | ✕ |
 | `attempt.start` | ✕ | ✕ | → `solving` | → `solving` | ✕ | ✕ |
@@ -868,6 +869,7 @@ absent.
 | `cube.move` | | `move`, `serial`, `face`, `direction`, `cube_timestamp`, `local_timestamp` |
 | `cube.history` | | Same: a move the cube reports after the fact, to fill a gap |
 | `cube.rotation` | | `move`: `x`, `y`, `z` and their inverses, found by the source in its gyroscope |
+| `cube.hold` | ● | `up`, `front`: the faces above and in front, `sure`, `clock` |
 | `cube.gyro` | | `quaternion` `{w,x,y,z}`, `velocity` `{x,y,z}` |
 | `cube.solved` | | `cube_timestamp` |
 | `cube.reset` | | `result` |
@@ -902,6 +904,21 @@ source, its pilot may send `cube.link` too, for `scanning`, `failed` or
 `opened`. When a source leaves without a word, the server publishes
 `cube.link` itself, `connected: false`, and the snapshot forgets all it
 knew of that cube.
+
+`cube.hold` tells how the cube is held, found by the source in the same
+gyroscope: `DF` is `up` `D` and `front` `F`. The gravity gives the face
+above. The one in front is supposed, and `sure` is false, until the moves
+of a scramble prove it. It comes at each change, and once the cube is
+attached.
+
+A rotation is found once the cube has turned enough, hence told late, and
+its `clock` is the date it was done at: earlier than the moves told just
+before. The server writes it down at that date, behind the two moves of a
+slice when it is the one of a slice. **What is done before the first move
+is not recorded**: it is the inspection going on. The rotations leading
+from the `orientation` of the session to the hold of the cube open the
+moves of the solve instead, dated like its first move. The gestures of
+`saving` are read from the real hold too.
 
 Finding rotations stays with the source, which knows the settings of its
 cube. A client drawing the cube applies `cube.gyro` **or**

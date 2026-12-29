@@ -20,6 +20,7 @@ from typing import Final
 from term_timer.protocol.discovery import DaemonAddress
 from term_timer.protocol.discovery import DaemonLock
 from term_timer.protocol.discovery import read_address
+from term_timer.tests.cube import CubeFile
 from term_timer.tests.terminal import PROGRAM
 from term_timer.tests.terminal import ROOT
 from term_timer.tests.terminal import PseudoTerminal
@@ -67,6 +68,16 @@ OLDER_DAEMON: Final = """
 import sys
 import term_timer.hosting.server as server
 server.fingerprint = lambda: 'older'
+from term_timer.daemon.__main__ import main
+sys.exit(main())
+"""
+
+
+# A daemon of before the holds: it refuses what it does not know
+FORMER_DAEMON: Final = """
+import sys
+import term_timer.hosting.server as server
+server.CUBE_TOPICS = server.CUBE_TOPICS - {'cube.hold'}
 from term_timer.daemon.__main__ import main
 sys.exit(main())
 """
@@ -317,8 +328,24 @@ class TestSolve(SolveTestCase):
 
     def test_older_daemon(self) -> None:
         """A daemon left on an older code is told, with what to do."""
+        self.start_daemon(OLDER_DAEMON)
+        terminal = self.run_client()
+        terminal.wait('term-timer daemon restart')
+        terminal.wait('any key Scrambled')
+        time.sleep(0.1)
+        terminal.press('q')
+        self.end(terminal)
+
+    def start_daemon(self, program: str) -> None:
+        """
+        Run a daemon that is not the usual one.
+
+        Args:
+            program: Its code.
+
+        """
         daemon = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
-            [sys.executable, '-c', OLDER_DAEMON],
+            [sys.executable, '-c', program],
             env={**os.environ, 'TERM_TIMER_HOME': str(self.home)},
             cwd=ROOT, stdin=subprocess.DEVNULL,
         )
@@ -329,12 +356,104 @@ class TestSolve(SolveTestCase):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.01)
 
-        terminal = self.run_client()
-        terminal.wait('term-timer daemon restart')
-        terminal.wait('any key Scrambled')
+    def held_cube(self) -> tuple[PseudoTerminal, CubeFile]:
+        """
+        Solve with a cube whose gyroscope is followed.
+
+        Returns:
+            The terminal, and the cube.
+
+        """
+        (self.home / 'list.txt').write_text(f'{ SCRAMBLE }\n' * 3, 'utf-8')
+        cube = CubeFile(self.home)
+        terminal = self.run_client(
+            '-l', str(self.home / 'list.txt'), '-o', 'DF', '-b',
+            program=cube.program,
+        )
+        terminal.wait('scrambling')
+        time.sleep(0.2)
+
+        return terminal, cube
+
+    @staticmethod
+    def scramble(
+            terminal: PseudoTerminal, cube: CubeFile, number: int,
+    ) -> None:
+        """Scramble that cube."""
+        terminal.wait(f'#{ number }   scrambling')
+        time.sleep(0.1)
+        cube.turn(SCRAMBLE)
+        time.sleep(0.3)
+
+    def held_moves(self) -> list[str]:
+        """
+        Read the solves of that cube.
+
+        Returns:
+            Their moves, without a date.
+
+        """
+        path = self.home / 'solves' / '3x3x3-scrambles-list.json'
+
+        return [
+            ' '.join(
+                move.split('@')[0] for move in solve['moves'].split()
+            )
+            for solve in json.loads(path.read_text('utf-8'))
+        ]
+
+    def test_holds(self) -> None:
+        """Each solve opens with the hold the cube has, and no other."""
+        terminal, cube = self.held_cube()
+        cube.hold('DF')
+        self.scramble(terminal, cube, 1)
+        # Looked at, and kept a quarter turn away
+        for hold in ('DR', 'DF', 'DL'):
+            cube.hold(hold)
+        cube.turn("U R U' R'")
+        terminal.wait(RESULT)
+        time.sleep(0.2)
+        cube.turn("R R'")
+        terminal.wait('Solve #1 saved')
+
+        # Put down upside down: a U of the cube is above, and goes on
+        cube.hold('UF')
+        self.scramble(terminal, cube, 2)
+        cube.turn("U R U' R'")
+        terminal.wait(RESULT, count=2)
+        time.sleep(0.2)
+        cube.turn("U U'")
+        terminal.wait('Solve #2 saved')
+
+        cube.hold('DF')
+        self.scramble(terminal, cube, 3)
+        cube.turn('U R')
+        time.sleep(0.2)
+        cube.lose()
+        terminal.wait('The cube is gone')
+        time.sleep(0.2)
+        terminal.press('q')
+        self.end(terminal)
+
+        self.assertEqual(
+            self.held_moves(), ["y' U R U' R'", "z2 U R U' R'"],
+        )
+
+    def test_former_daemon(self) -> None:
+        """A daemon that knows no hold keeps the session going."""
+        self.start_daemon(FORMER_DAEMON)
+        terminal, cube = self.held_cube()
+        cube.hold('DF')
+        self.scramble(terminal, cube, 1)
+        cube.turn("U R U' R'")
+        terminal.wait('Save & next')
+        time.sleep(0.1)
+        cube.turn("R R'")
+        terminal.wait('Solve #1 saved')
         time.sleep(0.1)
         terminal.press('q')
         self.end(terminal)
+        self.assertEqual(self.held_moves(), ["U R U' R'"])
 
 
 class TestLostCube(SolveTestCase):

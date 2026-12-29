@@ -27,17 +27,20 @@ from term_timer.engine.events import State
 from term_timer.engine.session import SessionEngine
 from term_timer.engine.session import SessionOptions
 from term_timer.logger import spawn
+from term_timer.protocol.frames import CUBE_HOLDS
 from term_timer.protocol.frames import CUBE_ROTATION_RE
 from term_timer.protocol.frames import CUBE_TOPICS
 from term_timer.protocol.frames import FACE_MOVE_RE
 from term_timer.protocol.frames import FACELETS_TOPIC
 from term_timer.protocol.frames import HISTORY_TOPIC
+from term_timer.protocol.frames import HOLD_TOPIC
 from term_timer.protocol.frames import INFO_TOPIC
 from term_timer.protocol.frames import LINK_TOPIC
 from term_timer.protocol.frames import MOVE_TOPIC
 from term_timer.protocol.frames import ROTATION_TOPIC
 from term_timer.protocol.frames import STATS_TOPIC
 from term_timer.protocol.frames import STICKY_TOPICS
+from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import ProtocolError
@@ -46,6 +49,9 @@ if TYPE_CHECKING:
     from term_timer.solve import SolveData
 
 logger = logging.getLogger(__name__)
+
+# Nanoseconds a clock may count: three centuries
+LATEST_CLOCK: Final = 2 ** 63 - 1
 
 # Time left to a client to take back a session without a pilot
 PILOT_DELAY: Final = 60.0
@@ -411,7 +417,33 @@ class HostedSession:  # ruff: ignore[too-many-public-methods]
             await self.follow(cid, topic, data)
             return
 
+        if topic == HOLD_TOPIC:
+            await self.take_hold(cid, data)
+            return
+
         self.tell(Event(topic, data.data), origin=cid)
+
+    async def take_hold(self, cid: str, data: Fields) -> None:
+        """
+        Learn how the cube is held.
+
+        Args:
+            cid: The client.
+            data: What it says of it.
+
+        Raises:
+            BadRequestError: No cube can be held so.
+
+        """
+        clock = data.integer('clock', minimum=0, maximum=LATEST_CLOCK)
+        hold = data.text('up') + data.text('front')
+        data.flag('sure')
+        if hold not in CUBE_HOLDS:
+            msg = 'up and front are two adjacent faces'
+            raise BadRequestError(msg)
+
+        self.tell(Event(HOLD_TOPIC, data.data), origin=cid)
+        await self.act(lambda: self.engine.take_hold(hold, clock))
 
     async def follow(self, cid: str, topic: str, data: Fields) -> None:
         """

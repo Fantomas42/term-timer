@@ -21,6 +21,7 @@ from cubing_algs.vcube import VCube
 from rich.console import Console
 
 from term_timer.arguments import get_arguments
+from term_timer.bluetooth.gyroscope import HOLDS
 from term_timer.bluetooth.gyroscope import HoldTracker
 from term_timer.client.connection import DaemonGoneError
 from term_timer.client.cube import CubeSource
@@ -185,7 +186,7 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.cube = CubeSource()
         self.cube.lost = self.fail
-        self.tracker = HoldTracker('UF')
+        self.cube.tracker = HoldTracker('UF')
 
     async def send(self, topic: str, **data: Any) -> None:  # ruff: ignore[any-type]
         """Note what is sent."""
@@ -194,7 +195,7 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
     async def take(self, **event: Any) -> None:  # ruff: ignore[any-type]
         """Give an event to the cube."""
         taken: EventDict = event  # type: ignore[assignment]
-        await self.cube.take(taken, self.tracker)
+        await self.cube.take(taken)
 
     async def test_moves(self) -> None:
         """A move is followed even when nobody hears it."""
@@ -237,7 +238,8 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
 
         for connected in (False, True):
             with self.subTest(connected=connected):
-                self.tracker = HoldTracker('UF')
+                self.cube.tracker = HoldTracker('UF')
+                self.cube.described = {}
                 self.sent.clear()
                 if connected:
                     self.cube.meet(SOLVED)
@@ -256,9 +258,53 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
                     [data['move'] for data in rotations],
                     ['y'] if connected else [],
                 )
-                # Dated by the gyroscope, to fall among the moves
+                # Dated when it was done, ahead of the sample telling it
                 for data in rotations:
-                    self.assertIn(data['clock'], gyroscope)
+                    self.assertGreater(data['clock'], gyroscope[0])
+                    self.assertLess(data['clock'], gyroscope[-1])
+
+    async def test_holds(self) -> None:
+        """A hold is told when it changes, and to who comes later."""
+        self.cube.meet(SOLVED)
+        self.cube.send = self.send
+        for index, hold in enumerate(('UF', 'UF', 'UR', 'UR')):
+            await self.take(
+                event='gyro', quaternion=HOLDS[hold].to_dict(),
+                clock=index * SECOND, timestamp=0.0,
+            )
+
+        def told() -> list[dict[str, Any]]:
+            return [
+                data for topic, data in self.sent if topic == 'cube.hold'
+            ]
+
+        first = {'up': 'U', 'front': 'F', 'sure': False, 'clock': 0}
+        last = {**first, 'front': 'R', 'clock': 2 * SECOND}
+        self.assertEqual(told(), [first, last])
+
+        self.sent.clear()
+        await self.cube.describe()
+        self.assertEqual(told(), [last])
+
+    async def test_learnt_hold(self) -> None:
+        """Right moves on two axes prove the usual hold."""
+        self.cube.meet(SOLVED)
+        self.cube.send = self.send
+        self.cube.orientation = 'UF'
+        for index, hold in enumerate(('UF', 'UR')):
+            await self.take(
+                event='gyro', quaternion=HOLDS[hold].to_dict(),
+                clock=index * SECOND, timestamp=0.0,
+            )
+        for applied in ('', 'R', 'R L2', 'R y'):
+            await self.cube.learn_hold(applied)
+            self.assertFalse(self.cube.tracker.sure, applied)
+
+        await self.cube.learn_hold('R U2')
+        self.assertEqual(self.cube.tracker.hold, 'UF')
+        self.assertEqual(self.sent[-1], ('cube.hold', {
+            'up': 'U', 'front': 'F', 'sure': True, 'clock': SECOND,
+        }))
 
     async def test_battery(self) -> None:
         """The level told last is the one of the device."""

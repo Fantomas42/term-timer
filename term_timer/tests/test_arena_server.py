@@ -816,6 +816,9 @@ class TestArenaBattle(ArenaTestCase):
                     cube_timestamp=12.6,
                 )
                 await host.send('cube.rotation', move='y', clock=2)
+                await host.send(
+                    'cube.hold', up='U', front='F', sure=True, clock=3,
+                )
                 await host.request('room.ready')
                 self.assertEqual(
                     [frame['error']['code'] for frame in host.refusals],

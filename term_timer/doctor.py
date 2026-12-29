@@ -318,7 +318,7 @@ def check_global_execution(solve: 'Solve') -> list[Diagnostic]:
 
     if solve.tps < TPS_LOW_THRESHOLD:
         estimated_impact = (
-            (1 / solve.tps - 1 / TPS_EXPECTED_MIN) * len(solve.solution)
+            (1 / solve.tps - 1 / TPS_EXPECTED_MIN) * solve.recorded_count
             if solve.tps > 0 else 0
         )
         issues.append(
@@ -345,7 +345,7 @@ def check_global_execution(solve: 'Solve') -> list[Diagnostic]:
         )
     elif solve.tps < TPS_MEDIUM_THRESHOLD:
         estimated_impact = (
-            (1 / solve.tps - 1 / TPS_EXPECTED_MIN) * len(solve.solution)
+            (1 / solve.tps - 1 / TPS_EXPECTED_MIN) * solve.recorded_count
             if solve.tps > 0 else 0
         )
         issues.append(

@@ -52,6 +52,8 @@ from term_timer.methods.annotations import TrackedStep
 from term_timer.methods.base import Analyser
 from term_timer.orientation import get_orientation_faces
 from term_timer.orientation import get_orientation_moves
+from term_timer.transform import count_lasting_rotations
+from term_timer.transform import count_opening_rotations
 from term_timer.transform import prettify_moves
 
 
@@ -308,6 +310,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             Fluency score (0-100), or 0 if ≤2 moves
 
         """
+        algorithm = algorithm[count_opening_rotations(algorithm):]
         if len(algorithm) <= 2:
             return 0
 
@@ -753,6 +756,17 @@ class Solve:  # ruff: ignore[too-many-public-methods]
         )
 
     @cached_property
+    def recorded_count(self) -> int:
+        """
+        Count what was recorded, the hold the solve opens with aside.
+
+        Returns:
+            Number of moves, and of rotations done between them
+
+        """
+        return len(self.solution) - count_opening_rotations(self.solution)
+
+    @cached_property
     def move_speed(self) -> float:
         """
         Calculate average time per move during execution.
@@ -761,7 +775,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             Average nanoseconds per move in the solution
 
         """
-        return self.execution_time / len(self.solution)
+        return self.execution_time / self.recorded_count
 
     @cached_property
     def pause_threshold(self) -> float:
@@ -1058,16 +1072,19 @@ class Solve:  # ruff: ignore[too-many-public-methods]
     @cached_property
     def rotations(self) -> int:
         """
-        Count cube rotations in the solution.
+        Count the cube rotations of the solve.
+
+        Every one is in the moves. A look around the cube is not counted,
+        nor what precedes the first move.
 
         Returns:
-            Number of x, y, z rotation moves used during the solve
+            Number of rotations done between two moves, and kept.
 
         """
         if not self.advanced:
             return 0
 
-        return self.solution.metrics.rotations
+        return count_lasting_rotations(self.solution)
 
     @cached_property
     def score(self) -> float | None:

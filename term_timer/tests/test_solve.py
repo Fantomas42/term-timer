@@ -332,12 +332,23 @@ class TestSolveCachedProperties(unittest.TestCase):
         self.assertFalse(solve.analysable)
 
     def test_rotations_with_moves(self) -> None:
-        """Test rotations counting."""
-        solve = Solve(
-            1000000000, 1012345678, "R U R'",
-            moves="x R U R' x' y",
-        )
-        self.assertEqual(solve.rotations, 3)
+        """Test rotations counting, only between two moves, once kept."""
+        for expected, moves in (
+                # The inspection going on, and the cube put down
+                (0, "x@0 R@0 U@400 R'@800 x'@1200 y@1600"),
+                (0, "R@0 y@400 y'@800 U@1200"),
+                (1, 'R@0 y@400 U@800'),
+                (1, 'R@0 y@400 y@600 U@1000'),
+                (2, 'R@0 y@400 x@600 U@1000'),
+                (2, 'R@0 y@400 U@800 y@1200 R@1600'),
+                # The rotation of a slice
+                (0, "R@0 L'@30 x'@60 U@800"),
+        ):
+            with self.subTest(moves=moves):
+                solve = Solve(
+                    1000000000, 1012345678, "R U R'", moves=moves,
+                )
+                self.assertEqual(solve.rotations, expected)
 
     def test_rotations_without_moves(self) -> None:
         """Test rotations without moves."""

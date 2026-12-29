@@ -1,5 +1,8 @@
 """Algorithm transformation utilities for humanizing and prettifying moves."""
+from functools import lru_cache
+
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.transform.degrip import degrip_full_moves
 from cubing_algs.transform.optimize import optimize_double_moves
 from cubing_algs.transform.rotation import compress_ending_rotations
@@ -8,6 +11,7 @@ from cubing_algs.transform.timing import untime_moves
 from cubing_algs.transform.translate import translate_pov_moves
 from cubing_algs.transform.wide import rewide_3x3x3_moves
 from cubing_algs.transform.wide import rewide_timed_3x3x3_moves
+from cubing_algs.vcube import VCube
 
 from term_timer.constants import RESLICE_THRESHOLD
 from term_timer.constants import RESLICE_THRESHOLD_GYROSCOPE
@@ -51,11 +55,36 @@ def humanize_moves_with_rotation(algorithm: Algorithm) -> Algorithm:
         Humanized algorithm with POV translations and gyroscope timing.
 
     """
-    return algorithm.transform(
-        translate_pov_moves,
+    seen = algorithm.transform(translate_pov_moves)
+    count = count_opening_rotations(seen)
+
+    return seen[:count] + seen[count:].transform(
         reslice_timed_3x3x3_moves(RESLICE_THRESHOLD_GYROSCOPE, (3,)),
         rewide_timed_3x3x3_moves(REWIDE_THRESHOLD_GYROSCOPE),
     )
+
+
+def count_opening_rotations(algorithm: Algorithm) -> int:
+    """
+    Count the rotations a solve opens with.
+
+    They tell how the cube was held, and are dated like the first move:
+    read with it, they would make a wide move nobody did.
+
+    Args:
+        algorithm: The timed moves.
+
+    Returns:
+        The rotations dated from the very start, ahead of a move.
+
+    """
+    for count, move in enumerate(algorithm):
+        if move.timed != 0:
+            return 0
+        if not move.is_rotation_move:
+            return count
+
+    return 0
 
 
 def humanize_moves(algorithm: Algorithm) -> Algorithm:
@@ -107,3 +136,78 @@ def prettify_moves(algorithm: Algorithm) -> Algorithm:
         untime_moves,
         optimize_double_moves,
     )
+
+
+# Every hold, turned by every rotation leading to another one
+@lru_cache(maxsize=24 * 24)
+def turn_hold(hold: str, rotations: str) -> str:
+    """
+    Turn the whole cube.
+
+    Args:
+        hold: How it is held, its faces above and in front.
+        rotations: What is done, for whoever holds it.
+
+    Returns:
+        How it is held then.
+
+    """
+    cube = VCube()
+    for moves in (ORIENTATION_FACE_MOVES[hold], rotations):
+        if moves:
+            cube.rotate(moves)
+
+    # The centers of the faces above and in front
+    return cube.state[4] + cube.state[22]
+
+
+@lru_cache(maxsize=24 * 24)
+def find_turn(origin: str, target: str) -> str:
+    """
+    Find the rotations leading from a hold to another one.
+
+    Args:
+        origin: How the cube is held.
+        target: How it has to be.
+
+    Returns:
+        Two rotations at most, for whoever holds it, a half turn being one.
+
+    """
+    return next(
+        moves for moves in ORIENTATION_FACE_MOVES.values()
+        if turn_hold(origin, moves) == target
+    )
+
+
+def count_lasting_rotations(algorithm: Algorithm) -> int:
+    """
+    Count the rotations a solver did between two moves, and kept.
+
+    Turning the cube to look at it, then back, is no rotation of the
+    solve. What comes before the first move is the inspection going on,
+    and what comes after the last one is the cube being put down. The
+    rotation of a slice or of a wide move belongs to that move.
+
+    Args:
+        algorithm: What was done, as the cube reports it.
+
+    Returns:
+        The rotations, a half turn being one.
+
+    """
+    if not algorithm.has_rotations:
+        return 0
+
+    count = 0
+    started = False
+    hold = 'UF'
+    for move in humanize_moves(algorithm):
+        if move.is_rotation_move:
+            hold = turn_hold(hold, str(move.untimed))
+            continue
+        if started:
+            count += len(find_turn('UF', hold).split())
+        started, hold = True, 'UF'
+
+    return count
