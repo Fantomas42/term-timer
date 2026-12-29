@@ -12,6 +12,7 @@ from term_timer.constants import SolveFlag
 from term_timer.interface.design.bricks.text import HARD_SPACE
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.screens.notice import remark
+from term_timer.interface.screens.result import GESTURES
 from term_timer.interface.screens.result import Figures
 from term_timer.interface.screens.result import Projection
 from term_timer.interface.screens.result import Record
@@ -208,7 +209,7 @@ class TestCommandsScreen(ScreenTestCase):
                 'Command             Keyboard  Cube',
                 'Set DNF & continue  d         -',
                 'Save & continue     any key   U R F L B',
-                'Cube commands are two moves that undo each other.',
+                GESTURES,
             ],
         )
 

@@ -347,7 +347,7 @@ nothing changes and nothing is wrong. **✕** is the error `wrong_state`,
 | | `init` | `scrambling` | `scrambled` | `inspecting` | `solving` | `saving` |
 |---|---|---|---|---|---|---|
 | `cube.move`, `cube.history` | — | `session.progress`; state reached → `scrambled` | → `solving`, at the date of the move | → `solving`, at the date of the move | recorded; goal reached → `stop`, at the date of the move | two moves undoing each other settle the attempt |
-| `cube.rotation` | — | `session.progress` | — | — | recorded, at its date | — |
+| `cube.rotation` | — | `session.progress` | — | — | recorded, at its date | the cube turned upside down and back settles the attempt |
 | `cube.hold` | — | — | — | — | — | — |
 | `attempt.scrambled` | ✕ | manual: → `scrambled`; cube: ⊘ | ✕ | ✕ | ✕ | ✕ |
 | `attempt.skip` | ✕ | cancelled `skipped` → `init`, new scramble | ✕ | ✕ | ✕ | ✕ |
@@ -429,11 +429,13 @@ When the session rates nothing there is nothing to decide of: the next
 attempt comes without a `saving`.
 
 The keys and the gestures of term-timer translate one to one. A gesture
-is settled by the server itself, from the moves it receives.
+is settled by the server itself, from the moves it receives: two moves of
+a face undoing each other, or a flip, the cube turned upside down and back
+in less than 1.2 seconds, that its rotations tell.
 
 | Decision | Key | Gesture | `verdict`, `then` |
 |---|---|---|---|
-| `save` | any | `U` `R` `F` `L` `B` | `save`, `next` |
+| `save` | any | `U` `R` `F` `L` `B`, or a flip | `save`, `next` |
 | `save_quit` | `q`, Esc | `D` | `save`, `close` |
 | `discard` | `z` | `M` `S` | `discard`, `next` |
 | `quit` | `k` | `E` | `discard`, `close` |

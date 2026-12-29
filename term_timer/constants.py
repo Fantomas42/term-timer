@@ -184,7 +184,7 @@ class Command(NamedTuple):
 # the screen, the other fields make the block the help key unfolds. An
 # empty `short` means that any key does it, an empty `cube` that no gesture
 # triggers it. Cube gestures are two moves of the same face undoing each
-# other, see engine/gesture.py.
+# other, or the cube turned upside down and back, see engine/gesture.py.
 COMMANDS: Final[dict[str, Command]] = {
     'rate': Command(
         '1-4', 'Rate', '1/2/3/4', '',

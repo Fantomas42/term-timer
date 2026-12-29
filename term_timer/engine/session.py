@@ -667,7 +667,7 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
 
         held = ' '.join(f'{ turn }@0' for turn in self.find_lead())
         self.current.gestures = GestureReader(
-            self.reorient, parse_moves(held) if held else None,
+            self.reorient, parse_moves(held) if held else None, self.held,
         )
 
         return [*events, self.enter(State.SAVING)]
@@ -1283,6 +1283,8 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
             return
 
         decision = gestures.read(self.timed(move, clock))
+        if is_rotation(move):
+            decision = gestures.turn(self.held, clock) or decision
         if decision is not None:
             self.demand_settlement(
                 decision.verdict, closing=decision.closing,

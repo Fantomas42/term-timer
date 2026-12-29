@@ -214,6 +214,23 @@ class TestStartingHold(unittest.TestCase):
         self.assertEqual(self.host.settled[0].verdict, 'save')
         self.assertFalse(self.host.settled[0].ending)
 
+    def test_flip(self) -> None:
+        """The cube turned over and back saves, in front of a decision only."""
+        for move in ('U', 'R', "U'", "R'"):
+            for turn in ('x2', 'x2'):
+                self.host.clock += 200 * MS
+                self.engine.rotation(turn, self.host.clock)
+            self.host.turn(move, step=400 * MS)
+        self.assertEqual(self.engine.state, 'saving')
+        self.assertEqual(self.host.settled, [])
+        for turn in ('x2', 'x2'):
+            self.host.clock += 300 * MS
+            self.engine.rotation(turn, self.host.clock)
+        self.assertIsNotNone(self.engine.demand)
+        self.host.play([])
+        self.assertEqual(self.host.settled[0].verdict, 'save')
+        self.assertFalse(self.host.settled[0].ending)
+
     def test_source_lost(self) -> None:
         """Another cube is not held like the one before it."""
         self.engine.take_hold('UF', self.host.clock)

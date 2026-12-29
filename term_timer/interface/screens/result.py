@@ -35,7 +35,10 @@ GAP: Final = '  '
 
 NOTHING: Final = '—'
 
-GESTURES: Final = 'Cube commands are two moves that undo each other.'
+GESTURES: Final = (
+    'Cube commands are two moves that undo each other. With the gyroscope, '
+    'turning the cube upside down and back at once saves too.'
+)
 
 # A value, in parts of one colour each
 type Parts = list[tuple[str, str]]

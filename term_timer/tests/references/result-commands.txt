@@ -6,7 +6,9 @@ Set DNF & continue  d         —
 Discard & retry     r         —
 Save & quit         q/Esc     D
 Save & continue     any key   U R F L B
-Cube commands are two moves that undo each other.
+Cube commands are two moves that undo each other. With the
+gyroscope, turning the cube upside down and back at once
+saves too.
 === 100 columns
 ╭─ ● Commands #7 ──────────────────────────────────────────────────────────────────────────────────╮
 │ Command             Keyboard  Cube                                                               │
@@ -15,7 +17,8 @@ Cube commands are two moves that undo each other.
 │ Discard & retry     r         —                                                                  │
 │ Save & quit         q/Esc     D                                                                  │
 │ Save & continue     any key   U R F L B                                                          │
-│ Cube commands are two moves that undo each other.                                                │
+│ Cube commands are two moves that undo each other. With the gyroscope, turning the cube upside    │
+│ down and back at once saves too.                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === 140 columns
 ╭─ ● Commands #7 ──────────────────────────────────────────────────────────────────────────────────╮
@@ -25,7 +28,8 @@ Cube commands are two moves that undo each other.
 │ Discard & retry     r         —                                                                  │
 │ Save & quit         q/Esc     D                                                                  │
 │ Save & continue     any key   U R F L B                                                          │
-│ Cube commands are two moves that undo each other.                                                │
+│ Cube commands are two moves that undo each other. With the gyroscope, turning the cube upside    │
+│ down and back at once saves too.                                                                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 === styles, 100 columns
   1 line[╭─] accent[●] bold text[Commands #7] line[─╮]
@@ -35,5 +39,6 @@ Cube commands are two moves that undo each other.
   5 line[│] text[Discard & retry] bold key[r] dim[—] line[│]
   6 line[│] text[Save & quit] bold key[q/Esc] bold step[D] line[│]
   7 line[│] text[Save & continue] bold key[any key] bold step[U R F L B] line[│]
-  8 line[│] comment[Cube commands are two moves that undo each other.] line[│]
-  9 line[╰─╯]
+  8 line[│] comment[Cube commands are two moves that undo each other. With the gyroscope, turning the cube upside] line[│]
+  9 line[│] comment[down and back at once saves too.] line[│]
+ 10 line[╰─╯]
