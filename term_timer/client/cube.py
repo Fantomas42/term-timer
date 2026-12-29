@@ -252,11 +252,13 @@ class CubeSource(Bluetooth):
             await self.tell(topic, data)
             return
 
-        await self.tell(topic, data)
-
         if name == 'gyro':
             await self.follow_hold(data)
-        elif name == 'hardware':
+            return
+
+        await self.tell(topic, data)
+
+        if name == 'hardware':
             self.described[topic] = data
             self.handle_hardware_event(event)
             self.changed()
@@ -275,15 +277,22 @@ class CubeSource(Bluetooth):
 
     async def follow_hold(self, data: dict[str, Any]) -> None:
         """
-        Tell the rotations of the whole cube, and how it is held then.
+        Tell a sample, the rotations it ends, and how the cube is held then.
 
-        A rotation is dated when it was done, before the sample telling it.
+        The sample goes with where the front is, which nobody else can tell
+        from it: the tracker takes it first. A rotation is dated when it was
+        done, before the sample telling it.
 
         Args:
             data: The sample of the gyroscope.
 
         """
-        for rotation in self.tracker.take(data['quaternion'], data['clock']):
+        rotations = self.tracker.take(data['quaternion'], data['clock'])
+        await self.tell(
+            GYRO_TOPIC, {**data, 'yaw': round(self.tracker.yaw, 2)},
+        )
+
+        for rotation in rotations:
             if self.connected:
                 await self.tell(ROTATION_TOPIC, {
                     'move': rotation.move,

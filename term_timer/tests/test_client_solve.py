@@ -1,5 +1,6 @@
 """Tests for the parts of the terminal client, without a process."""
 import json
+import math
 import os
 import pty
 import termios
@@ -23,6 +24,7 @@ from rich.console import Console
 from term_timer.arguments import get_arguments
 from term_timer.bluetooth.gyroscope import HOLDS
 from term_timer.bluetooth.gyroscope import HoldTracker
+from term_timer.bluetooth.gyroscope import Quaternion
 from term_timer.client.connection import DaemonGoneError
 from term_timer.client.cube import CubeSource
 from term_timer.client.keyboard import Key
@@ -285,6 +287,60 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
         self.sent.clear()
         await self.cube.describe()
         self.assertEqual(told(), [last])
+
+    async def test_yaw(self) -> None:
+        """A sample tells where the front is, and brings it back there."""
+        self.cube.meet(SOLVED)
+        self.cube.send = self.send
+        # The sensor has its own idea of the front
+        sensor = Quaternion.from_axis_angle(
+            (0.0, 1.0, 0.0), math.radians(30.0),
+        )
+        for index, hold in enumerate(('UF', 'UR')):
+            await self.take(
+                event='gyro',
+                quaternion=sensor.multiply(HOLDS[hold]).to_dict(),
+                clock=index * SECOND, timestamp=0.0,
+            )
+
+        for (topic, data), hold in zip(
+                [sent for sent in self.sent if sent[0] == 'cube.gyro'],
+                ('UF', 'UR'), strict=True,
+        ):
+            with self.subTest(hold=hold):
+                self.assertAlmostEqual(data['yaw'], 30.0)
+                seen = Quaternion.from_axis_angle(
+                    (0.0, 1.0, 0.0), -math.radians(data['yaw']),
+                ).multiply(Quaternion.from_dict_raw(data['quaternion']))
+                self.assertLess(seen.angle_to(HOLDS[hold]), 0.1, topic)
+
+        # The sample telling a rotation comes ahead of it
+        self.assertEqual(
+            [topic for topic, _ in self.sent[-3:]],
+            ['cube.gyro', 'cube.rotation', 'cube.hold'],
+        )
+
+    async def test_yaw_learnt(self) -> None:
+        """The front proven by a scramble goes with the next sample."""
+        self.cube.meet(SOLVED)
+        self.cube.send = self.send
+        self.cube.orientation = 'UF'
+        for index, hold in enumerate(('UF', 'UR')):
+            await self.take(
+                event='gyro', quaternion=HOLDS[hold].to_dict(),
+                clock=index * SECOND, timestamp=0.0,
+            )
+        await self.cube.learn_hold('R U2')
+        await self.take(
+            event='gyro', quaternion=HOLDS['UR'].to_dict(),
+            clock=2 * SECOND, timestamp=0.0,
+        )
+
+        yaws = [
+            data['yaw'] for topic, data in self.sent if topic == 'cube.gyro'
+        ]
+        self.assertAlmostEqual(yaws[0], 0.0)
+        self.assertAlmostEqual(abs(yaws[-1]), 90.0)
 
     async def test_learnt_hold(self) -> None:
         """Right moves on two axes prove the usual hold."""

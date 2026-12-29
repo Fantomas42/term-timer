@@ -872,7 +872,7 @@ absent.
 | `cube.history` | | Same: a move the cube reports after the fact, to fill a gap |
 | `cube.rotation` | | `move`: `x`, `y`, `z` and their inverses, found by the source in its gyroscope |
 | `cube.hold` | ● | `up`, `front`: the faces above and in front, `sure`, `clock` |
-| `cube.gyro` | | `quaternion` `{w,x,y,z}`, `velocity` `{x,y,z}` |
+| `cube.gyro` | | `quaternion` `{w,x,y,z}`, `velocity` `{x,y,z}`, `yaw` |
 | `cube.solved` | | `cube_timestamp` |
 | `cube.reset` | | `result` |
 
@@ -880,8 +880,14 @@ absent.
 back to 0.
 
 `cube.gyro` is already in the frame of a renderer, right-handed, `+X = R`,
-`+Y = U`, `+Z = F`, whatever the sensor of the cube: no client has a
-correction left to make.
+`+Y = U`, `+Z = F`, whatever the sensor of the cube: no client has an axis
+left to correct. The vertical is the real one, thanks to gravity, but the
+front is the one of the sensor, which is anywhere. `yaw` tells where, in
+degrees around `+Y`, from the front of the sensor to the one of whoever
+holds the cube: turning the `quaternion` by `-yaw` around `+Y`, on its left,
+gives the cube as they see it. It is found by the source like the front of
+`cube.hold`, supposed as long as that one is not `sure`, and follows the
+drift of the sensor. A source that does not find it leaves it out.
 
 `cube.solved` tells a state, not the end of a solve: a GAN cube says it
 whenever it comes back to solved, while scrambling or in idle hands too,
