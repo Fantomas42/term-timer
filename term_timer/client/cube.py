@@ -176,6 +176,11 @@ class CubeSource(Bluetooth):
 
         return False
 
+    @property
+    def hold(self) -> str:
+        """How the cube is held, empty while the gyroscope says nothing."""
+        return self.tracker.hold if HOLD_TOPIC in self.described else ''
+
     async def describe(self) -> None:
         """Say all there is to know of the cube."""
         await self.tell(LINK_TOPIC, {'connected': True, 'reason': 'opened'})
@@ -306,6 +311,7 @@ class CubeSource(Bluetooth):
             return
 
         self.described[HOLD_TOPIC] = {**hold, 'clock': clock}
+        self.changed()
         if self.connected:
             await self.tell(HOLD_TOPIC, self.described[HOLD_TOPIC])
 

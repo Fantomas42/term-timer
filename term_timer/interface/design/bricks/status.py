@@ -71,6 +71,10 @@ class Status:
     cube_lost: bool = False
     battery: int | None = None
     gyroscope: bool = False
+    # How the gyroscope sees the cube held, "DF?" when its front is only
+    # supposed, and whether it is another hold than the usual one
+    hold: str = ''
+    turned: bool = False
     daemon: Literal['', 'outdated', 'gone'] = ''
 
     @property
@@ -128,6 +132,27 @@ def tag(theme: TerminalTheme, text: str, name: str) -> Text:
 
     """
     return piece(f' { text } ', theme.label(name) + Style(bold=True))
+
+
+def hold_text(theme: TerminalTheme, state: Status) -> Text:
+    """
+    Tell that the gyroscope is followed, and the hold it sees.
+
+    No alert: turning the cube is part of a solve. The sign and the colour
+    only say that it is not where a scramble is read from.
+
+    Returns:
+        The text.
+
+    """
+    if not state.hold:
+        return told(theme, 'gyro')
+    if not state.turned:
+        return told(theme, f'gyro { state.hold }')
+
+    return Text.assemble(
+        told(theme, 'gyro '), told(theme, f'▲ { state.hold }', 'caution'),
+    )
 
 
 def session_items(theme: TerminalTheme, state: Status) -> Iterator[Item]:
@@ -216,7 +241,7 @@ def device_items(theme: TerminalTheme, state: Status) -> Iterator[Item]:
                 'bad' if critical else 'caution',
             ))
     if state.gyroscope:
-        yield Item('gyroscope', told(theme, 'gyro'))
+        yield Item('gyroscope', hold_text(theme, state))
 
 
 def status(theme: TerminalTheme, state: Status, width: int) -> list[Text]:

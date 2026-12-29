@@ -546,6 +546,14 @@ class TestConsumerGyroscope(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(
             any('Rotation:' in message for message in messages),
         )
+        # The hold is told from the first sample, then when it changes
+        holds = [
+            message.split('Hold: ')[1] for message in messages
+            if 'Hold: ' in message
+        ]
+        self.assertEqual(len(holds), 2)
+        self.assertNotIn('usual', holds[0])
+        self.assertIn('(usual one: UF)', holds[1])
 
     async def test_rotations_are_ignored(self) -> None:
         """Test that an unused gyroscope reports nothing at all."""

@@ -420,11 +420,15 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         there = (
             self.cube.connected and self.options.cube == DEFAULT_CUBE_SIZE
         )
+        hold = self.cube.hold if there else ''
         self.footer.tell(
             cube=self.cube.bluetooth_name if there else '',
             cube_lost=self.waiting,
             battery=self.cube.bluetooth_battery if there else None,
             gyroscope=there and bool(self.cube.bluetooth_gyroscope),
+            hold=f'{ hold }{ "" if self.cube.tracker.sure else "?" }'
+            if hold else '',
+            turned=bool(hold) and hold != self.cube.orientation,
         )
 
     def offer_keys(self) -> None:

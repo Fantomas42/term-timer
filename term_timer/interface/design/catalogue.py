@@ -75,7 +75,7 @@ SPLITS: Final = tuple(
 
 CONNECTED: Final = Status(
     kind='solve', name='reprise-lent', count='7/10',
-    cube='GANi4_FB22', battery=87, gyroscope=True,
+    cube='GANi4_FB22', battery=87, gyroscope=True, hold='DF',
 )
 
 # Every state of the status bar worth a look
@@ -85,6 +85,8 @@ BARS: Final = (
         CONNECTED, name=LONG_NAME, routine='3/4', count='12/50',
         metronome=0.5,
     )),
+    ('front supposed', replace(CONNECTED, hold='DF?')),
+    ('held otherwise', replace(CONNECTED, hold='UR', turned=True)),
     ('free play', replace(CONNECTED, free_play=True)),
     ('battery low', replace(CONNECTED, battery=24)),
     ('battery critical, older code', replace(

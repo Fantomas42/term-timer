@@ -311,6 +311,16 @@ class TestBar(unittest.TestCase):
         }
         self.assertIn('● GAN12 · ▲ 12% · gyro', self.bar(client))
 
+        tracker = client.cube.tracker
+        client.cube.orientation = 'DF'
+        client.cube.described = {'cube.hold': {}}
+        for hold, sure, told in (
+                ('DF', False, 'gyro DF?'), ('DF', True, 'gyro DF'),
+                ('UR', True, 'gyro ▲ UR'), ('DR', False, 'gyro ▲ DR?'),
+        ):
+            tracker.hold, tracker.sure = hold, sure
+            self.assertEqual(self.bar(client).split(' · ')[-1].strip(), told)
+
         interface.driver.use_gyroscope = False
         self.assertNotIn('gyro', self.bar(client))
 

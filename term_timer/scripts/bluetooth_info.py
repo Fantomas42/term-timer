@@ -407,6 +407,44 @@ def check_state(
     return True
 
 
+def name_window(hardware: str, battery: str, hold: str) -> str:
+    """
+    Sum up the cube in the title of the terminal.
+
+    Args:
+        hardware: Its name and its versions.
+        battery: Its level.
+        hold: How it is held, empty while unknown.
+
+    Returns:
+        The title.
+
+    """
+    title = f'{ hardware } - { battery }'
+
+    return f'{ title } - { hold }' if hold else title
+
+
+def describe_hold(hold: str, usual: str) -> str:
+    """
+    Tell how the gyroscope sees the cube held.
+
+    The face in front is the one of the usual hold until the cube turns:
+    nothing in a gyroscope tells it.
+
+    Args:
+        hold: The faces above and in front.
+        usual: The ones of the usual hold.
+
+    Returns:
+        The sentence.
+
+    """
+    told = f'Hold: { hold }, { hold[0] } above and { hold[1] } in front'
+
+    return told if hold == usual else f'{ told } (usual one: { usual })'
+
+
 async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too-many-parameters, too-many-statements]
         queue: asyncio.Queue[list[EventDict] | None],
         report: SessionReport,
@@ -438,6 +476,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
     hardware_info: dict[str, Any] = {}
     hardware = ''
     battery = ''
+    hold = ''
 
     tracker: HoldTracker | None = None
     orientation_moves = get_orientation_moves(orientation_faces)
@@ -495,7 +534,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
                     )
                     if key in hardware_info
                 )
-                SCREEN.title(f'{ hardware } - { battery }')
+                SCREEN.title(name_window(hardware, battery, hold))
 
             elif event_name == 'battery':
                 event = cast('BatteryEventDict', event)
@@ -505,7 +544,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
                     ' (charging)' if event['charging_state'] else '',
                 )
                 battery = f'{ event["level"] }%'
-                SCREEN.title(f'{ hardware } - { battery }')
+                SCREEN.title(name_window(hardware, battery, hold))
 
             elif event_name == 'facelets':
                 event = cast('FaceletsEventDict', event)
@@ -538,12 +577,15 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
 
                 rotations = tracker.take(event['quaternion'], event['clock'])
                 for rotation in rotations:
-                    logger.info(
-                        'CONSUMER: Rotation: %s, Hold: %s',
-                        rotation.move,
-                        tracker.hold,
-                    )
+                    logger.info('CONSUMER: Rotation: %s', rotation.move)
                     moves.append(f'{ rotation.move }@{ time }')
+
+                if tracker.hold != hold:
+                    hold = tracker.hold
+                    logger.info(
+                        'CONSUMER: %s', describe_hold(hold, orientation_faces),
+                    )
+                    SCREEN.title(name_window(hardware, battery, hold))
 
                 if rotations:
                     show_state(moves, orientation_moves, virtual_cube)
