@@ -116,12 +116,39 @@ class TestApplying(ScreenTestCase):
             '# Daily 2026-12-21 attempt #2, to beat 00:33.000',
         )
 
+    def test_held_wrong(self) -> None:
+        """The rotation takes the place of the advice, on as many lines."""
+        view = Applying(
+            'Solve #1', MOVES, 'z2', 'Apply the scramble', picture(),
+            followed=True, applied='[bold bad]B[/bold bad]',
+        )
+        wrong = view._replace(correction="y'")
+        former = self.draw_all(partial(draw_applying, view, None))
+        for width, text in self.draw_all(
+                partial(draw_applying, wrong, None),
+        ).items():
+            with self.subTest(width=width):
+                self.assertIn(
+                    "Cube held wrong? Undo, then turn it: y'", text,
+                )
+                self.assertNotIn('Apply the scramble', text)
+                self.assertEqual(
+                    len(text.splitlines()), len(former[width].splitlines()),
+                )
+        theme = current_theme()
+        style = style_of(draw_applying(wrong, None, theme, 100), "y'")
+        self.assertEqual(style.color, theme.style('caution').color)
+        self.assertTrue(style.bold)
+
     def test_next_move(self) -> None:
         """What is done fades, the next move stands out, with a cube only."""
         theme = current_theme()
         view = Applying('Solve #1', MOVES, followed=True, done=2)
         lines = draw_applying(view, None, theme, 100)
         self.assertTrue(style_of(lines, "F'").underline)
+        self.assertEqual(
+            style_of(lines, "F'").color, theme.style('next-move').color,
+        )
         self.assertEqual(style_of(lines, 'R U').color, theme.style('dim').color)
         lines = draw_applying(
             view._replace(followed=False), None, theme, 100,

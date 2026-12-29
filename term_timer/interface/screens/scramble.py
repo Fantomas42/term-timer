@@ -312,6 +312,8 @@ class Applying(NamedTuple):
         target: The time to beat, None when nothing is raced.
         case: The case the scramble leads to, None for a whole solve.
         sequel: What is said once the cube is scrambled, and what to do.
+        correction: The rotation giving its hold back to a cube which seems
+            held wrong, told instead of the advice; empty for none.
 
     """
 
@@ -328,6 +330,7 @@ class Applying(NamedTuple):
     target: int | None = None
     case: CaseView | None = None
     sequel: tuple[str, str] = SOLVE_IT
+    correction: str = ''
 
 
 def draw_moves(theme: TerminalTheme, view: Applying) -> Text:
@@ -348,12 +351,35 @@ def draw_moves(theme: TerminalTheme, view: Applying) -> Text:
         if view.followed and (view.complete or index < view.done):
             style = 'dim'
         elif view.followed and index == view.done:
-            style = 'bold underline accent'
+            style = 'bold underline next-move'
         if index:
             parts.append((' ', 'dim'))
         parts.append((move, style))
 
     return paint(theme, *parts)
+
+
+def draw_advice(theme: TerminalTheme, view: Applying) -> Text:
+    """
+    Write what to do, a cube held wrong being turned first.
+
+    Nothing tells it from the wrong face turned, hence a question.
+
+    Args:
+        theme: The theme to take the colours from.
+        view: The scramble.
+
+    Returns:
+        A single text.
+
+    """
+    if view.correction:
+        return paint(
+            theme, ('Cube held wrong? Undo, then turn it: ', 'caution'),
+            (view.correction, 'bold caution'),
+        )
+
+    return paint(theme, (view.advice, 'consign'))
 
 
 def draw_applied(  # ruff: ignore[too-many-parameters]
@@ -441,7 +467,7 @@ def draw_applying(
         def draw(block: tuple[Text, ...]) -> list[Text]:
             return living_frame(
                 theme, title,
-                [*block, *body, paint(theme, (view.advice, 'consign'))],
+                [*block, *body, draw_advice(theme, view)],
                 width,
                 state=draw_target(theme, view.target, 'scrambling', 'dim'),
             )

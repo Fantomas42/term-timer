@@ -41,6 +41,8 @@ from term_timer.interface.screens.result import Figures
 from term_timer.interface.screens.running import draw_running
 from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import ProtocolError
+from term_timer.tests.test_interface_design_session import Window
+from term_timer.tests.test_interface_scrambler import pinned
 
 if TYPE_CHECKING:
     from term_timer.bluetooth.annotations import EventDict
@@ -475,6 +477,60 @@ class TestScreen(unittest.TestCase):
                     ),
                     (misoriented, missed, scrambled),
                 )
+
+    def test_cube_held_wrong(self) -> None:
+        """The rotation stays once undone, until the move asked is done."""
+        scramble = "U F2 R D'"
+        cube = VCube()
+        cube.rotate(scramble)
+        data = {
+            'scramble': scramble, 'oriented': scramble, 'index': 1,
+            'facelets': cube.state, 'cube_size': 3,
+        }
+        screen = SolveScreen(parse('-o', 'UF'))
+        screen.bluetooth_interface = Mock()
+        window = Window(columns=100)
+
+        def corrections(*moves: str) -> list[str]:
+            """
+            Apply moves on a new scramble.
+
+            Returns:
+                What is suggested after each of them, on the screen.
+
+            """
+            progress = ScrambleProgress(
+                parse_moves(scramble), lambda algorithm: algorithm,
+            )
+            screen.scramble_line(data)
+            found = []
+            for index, move in enumerate(moves):
+                progress.follow(Move(f'{ move }@{ index * 1000 }'))
+                screen.progress_line(progress.report(complete=False))
+                if screen.applying is None:
+                    self.fail('the scramble left the screen')
+                correction = screen.applying.correction
+                shown = '\n'.join(window.emulator.visible)
+                self.assertIs('Cube held wrong?' in shown, bool(correction))
+                self.assertIs('Apply the scramble' in shown, not correction)
+                found.append(correction)
+            screen.close_scramble('skipped')
+
+            return found
+
+        with patch('term_timer.client.screen.SOUND_PLAYER'), pinned(window):
+            for moves, expected in (
+                    # Undone, then right from the first half of a double move
+                    ("U L L' F F", ['', 'y', 'y', '', '']),
+                    # Another mistake after it, taken back
+                    ("U L B B'", ['', 'y', '', 'y']),
+                    # The wrong way is no wrong hold
+                    ("U F F R'", ['', '', '', '']),
+                    # The next scramble starts without the former rotation
+                    ('L', ["z'"]), ('U', ['']),
+            ):
+                with self.subTest(moves):
+                    self.assertEqual(corrections(*moves.split()), expected)
 
     def test_failed_analysis(self) -> None:
         """A solve that cannot be analysed still has its time."""

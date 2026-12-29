@@ -2,9 +2,15 @@
 import unittest
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.constants import FACE_ORDER
+from cubing_algs.constants import OPPOSITE_FACES
+from cubing_algs.constants import ORIENTATION_FACE_MOVES
+from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.degrip import degrip_full_moves
 from cubing_algs.transform.rotation import remove_ending_rotations
+from cubing_algs.vcube import VCube
 
+from term_timer.orientation import find_hold_correction
 from term_timer.orientation import get_orientation_faces
 
 
@@ -202,3 +208,101 @@ class TestOrientationDetection(unittest.TestCase):
             f"Expected 'DB' but got '{result}'. "
             "Face B complete at move 45 but first layer invalid.",
         )
+
+
+class TestHoldCorrection(unittest.TestCase):
+    """The rotation giving its hold back to a cube held wrong."""
+
+    @staticmethod
+    def find(applied: str, expected: str) -> str:
+        """
+        Find the rotation, from moves as text.
+
+        Returns:
+            The rotation, empty for none.
+
+        """
+        return find_hold_correction(
+            parse_moves(applied), parse_moves(expected),
+        )
+
+    def test_every_face(self) -> None:
+        """Once turned, the cube shows the face turned as the one asked."""
+        for expected in FACE_ORDER:
+            for turned in FACE_ORDER:
+                with self.subTest(expected=expected, turned=turned):
+                    rotation = self.find(turned, expected)
+                    if turned == expected:
+                        self.assertEqual(rotation, '')
+                        continue
+
+                    # Held wrong, the face turned is where the one asked
+                    # should be, until the cube is turned
+                    cube = VCube()
+                    cube.rotate(str(parse_moves(rotation)[0].inverted))
+                    place = FACE_ORDER.index(expected)
+                    self.assertEqual(cube.state[4::9][place], turned)
+                    cube.rotate(rotation)
+                    self.assertEqual(cube.state[4::9][place], expected)
+                    self.assertEqual(
+                        rotation.endswith('2'),
+                        OPPOSITE_FACES[expected] == turned,
+                    )
+
+    def test_hold(self) -> None:
+        """A cube held in DR is held in DF after the rotation."""
+        cube = VCube()
+        cube.rotate("z2 y'")
+        self.assertEqual(cube.state[4::9][0], 'D')
+        self.assertEqual(cube.state[4::9][2], 'R')
+        # The solver reads F, and turns the red face
+        rotation = self.find('L', 'F')
+        self.assertEqual(rotation, 'y')
+        cube.rotate(rotation)
+        self.assertEqual(cube.state[4::9][0], 'D')
+        self.assertEqual(cube.state[4::9][2], 'F')
+
+    def test_moves(self) -> None:
+        """Only what a wrong hold explains gives a rotation."""
+        for applied, expected, rotation in (
+                ("L'", "F' U", 'y'), ('B', 'R', "y'"), ('R', 'L', 'y2'),
+                # No rotation changes the direction of a move
+                ("L'", 'F', ''), ("F'", 'F', ''), ('L2', 'F', ''),
+                # The first half of a double move comes alone
+                ('L', 'F2', 'y'), ("L'", 'F2', 'y'), ('L2', 'F2', 'y'),
+                ('F', 'F2', ''),
+                # A single move is wrong, the last one
+                ('L D', 'F R', ''), ('F R', 'F R', ''), ('', 'F', ''),
+                ('F R U', 'F R', ''),
+                # What was done right leaves the rotations around its axis
+                ('U L', 'U F', 'y'), ('U D2 R', 'U D2 L', 'y2'),
+                ('R U', 'R F', 'x'), ('U D', 'U F', ''),
+                # Nothing turns around two axes
+                ('U F R', 'U F L', ''),
+        ):
+            with self.subTest(applied=applied, expected=expected):
+                self.assertEqual(self.find(applied, expected), rotation)
+
+    def test_every_hold(self) -> None:
+        """A first guess that is wrong is corrected by the next mistakes."""
+        asked = ('F', 'U')
+        for hold, moves in ORIENTATION_FACE_MOVES.items():
+            with self.subTest(hold=hold):
+                cube = VCube()
+                cube.rotate(moves)
+                turned, rank = 0, 0
+                while rank < len(asked):
+                    place = FACE_ORDER.index(asked[rank])
+                    rotation = self.find(
+                        ' '.join((*asked[:rank], cube.state[4::9][place])),
+                        ' '.join(asked),
+                    )
+                    if rotation:
+                        cube.rotate(rotation)
+                        turned += 1
+                        self.assertLessEqual(turned, 3)
+                    else:
+                        rank += 1
+                self.assertEqual(
+                    cube.state[4::9], VCube().state[4::9],
+                )

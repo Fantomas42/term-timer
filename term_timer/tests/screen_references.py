@@ -370,6 +370,12 @@ def attempt_cases() -> dict[str, Draw]:
             CubeReport('GAN12 v1.2', 14, charging=True, gyroscope=True),
         ),
         'scramble-applying': partial(draw_applying, applying, None),
+        'scramble-held-wrong': partial(
+            draw_applying,
+            applying._replace(
+                done=0, applied='[bold bad]B[/bold bad]', correction='y',
+            ), None,
+        ),
         'scramble-applied': partial(
             draw_applying,
             applying._replace(complete=True, outcome='scrambled'), None,

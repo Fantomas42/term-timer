@@ -34,7 +34,7 @@ FORMER_STYLES = Path(__file__).parent / 'replays' / 'former_styles.json'
 NEW_KEYS = {
     'accent', 'bad', 'dim', 'text', 'link', 'line', 'faint', 'solve',
     'step-cross', 'step-f2l', 'step-f2l-even', 'step-oll', 'step-pll',
-    'battle',
+    'battle', 'next-move',
 }
 
 THEMES = ('nuit', 'dracula', 'papier')
@@ -109,6 +109,22 @@ class TestThemes(unittest.TestCase):
                         ),
                         MINIMUM_CONTRAST,
                     )
+
+    def test_next_move(self) -> None:
+        """The most read of all stands out, as the accent where it did."""
+        nuit = TerminalTheme('nuit', {})
+        self.assertGreaterEqual(
+            DesignTheme.contrast_ratio(
+                text_colour(nuit, 'next-move'), nuit.background,
+            ), 7,
+        )
+        for key in ('dracula', 'papier'):
+            with self.subTest(theme=key):
+                theme = TerminalTheme(key, {})
+                self.assertEqual(
+                    text_colour(theme, 'next-move'),
+                    text_colour(theme, 'accent'),
+                )
 
     def test_label_contrast(self) -> None:
         """Every tag can be read, whatever the theme."""

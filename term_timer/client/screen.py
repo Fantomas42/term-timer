@@ -41,6 +41,7 @@ from term_timer.interface.sounds import SOUND_PLAYER
 from term_timer.interface.stopwatch import StopWatch
 from term_timer.logger import spawn
 from term_timer.methods import get_method_analyser
+from term_timer.orientation import find_hold_correction
 
 if TYPE_CHECKING:
     import asyncio
@@ -335,11 +336,19 @@ class SolveScreen(  # ruff: ignore[too-many-public-methods]
             self.misoriented_signaled = True
             SOUND_PLAYER.cube_move_misoriented()
 
+        applied = parse_moves(self.applied)
         if self.applying:
-            self.applying = self.applying._replace(done=data['done'])
+            done = data['done']
+            # Kept once the mistake is undone, for the cube to be turned
+            if not len(applied) == done <= self.applying.done:
+                self.applying = self.applying._replace(
+                    correction=find_hold_correction(
+                        applied, self.scramble_oriented,
+                    ),
+                )
+            self.applying = self.applying._replace(done=done)
         self.print_scramble_frame(
-            self.color_applied(parse_moves(self.applied)),
-            is_complete=complete,
+            self.color_applied(applied), is_complete=complete,
         )
 
     def color_applied(self, applied: Algorithm) -> str:

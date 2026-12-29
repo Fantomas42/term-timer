@@ -1,6 +1,7 @@
 """Cube orientation calculation and management for optimal viewing angles."""
 import operator
 from functools import lru_cache
+from typing import Final
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeOrientation
@@ -22,6 +23,13 @@ PREFERRED_FACES: dict[str, int] = (
     if CUBE_RIGHT_HANDED else
     {'U': 3, 'L': 2, 'F': 1, 'M': 1}
 )
+
+# Rotations giving its hold back to a cube, the simplest first, and how each
+# one rewrites the moves
+HOLD_CORRECTIONS: Final = {
+    rotation: translate_moves(parse_moves(rotation))
+    for rotation in ('y', "y'", 'y2', 'x', "x'", 'z', "z'", 'z2', 'x2')
+}
 
 
 def is_face_complete(cube: VCube, face: str) -> bool:
@@ -228,3 +236,45 @@ def get_orientation_moves(orientation: CubeOrientation) -> Algorithm:
     except KeyError as error:
         msg = f'Invalid orientation "{ orientation }"'
         raise InvalidOrientationError(msg) from error
+
+
+def find_hold_correction(applied: Algorithm, expected: Algorithm) -> str:
+    """
+    Find the rotation giving its hold back to a cube held wrong.
+
+    A cube held in DR instead of DF turns L when F is read. Only a first
+    mistake tells it, the last move applied. Several holds explain it, the
+    simplest one is given: a wrong guess still brings back the face turned,
+    and the next mistake tells the rest. The moves done right before it only
+    leave the rotations around their axis.
+
+    Args:
+        applied: The moves applied, in the frame of the solver.
+        expected: The scramble, in the same frame.
+
+    Returns:
+        The rotation to do once the mistake is undone, empty when no hold
+        explains it.
+
+    """
+    count = len(applied)
+    if (
+            not count or count > len(expected)
+            or applied[:-1] != expected[:count - 1]
+    ):
+        return ''
+
+    asked, turned = expected[count - 1], applied[-1]
+    if asked.base_move == turned.base_move:
+        return ''
+
+    for rotation, translate in HOLD_CORRECTIONS.items():
+        *before, move = translate(expected[:count])
+        if before == [*applied[:-1]] and (
+                move == turned
+                # The first half of a double move comes alone
+                or (asked.is_double and move.base_move == turned.base_move)
+        ):
+            return rotation
+
+    return ''
