@@ -45,7 +45,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from term_timer.bluetooth.annotations import EventDict
-from term_timer.bluetooth.gyroscope import RotationDetector
+from term_timer.bluetooth.gyroscope import HoldTracker
 from term_timer.bluetooth.interface import BluetoothInterface
 from term_timer.client.cube import CubeSource
 from term_timer.client.solve import SolveClient
@@ -171,7 +171,7 @@ class Probes:
         async def timed_take(
                 cube: CubeSource,
                 event: EventDict,
-                detector: RotationDetector,
+                tracker: HoldTracker,
         ) -> None:
             sent = self.emitted.pop(id(event), None)
             if event['event'] == 'move' and sent is not None and (
@@ -180,7 +180,7 @@ class Probes:
                 latency = time.perf_counter_ns() - sent
                 self.latencies.append(latency)
                 self.last_move = time.monotonic() - latency / 1e9
-            await take(cube, event, detector)
+            await take(cube, event, tracker)
 
         patch.object(BluetoothInterface, 'emit', stamped_emit).start()
         patch.object(CubeSource, 'take', timed_take).start()

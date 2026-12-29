@@ -3,6 +3,7 @@ How well the gyroscope is followed, on the recorded session and the logs.
 
     python -m benchmarks.gyroscope_holds              # Corpus, then logs
     python -m benchmarks.gyroscope_holds --reserved   # What tunes nothing
+    python -m benchmarks.gyroscope_holds --threshold 60
     python -m benchmarks.gyroscope_holds SESSION.jsonl LOG…
 
 In a session every rotation asked for is known: those found, missed and made
@@ -24,6 +25,7 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from typing import ClassVar
 from typing import Final
 from typing import NamedTuple
 from typing import Protocol
@@ -37,10 +39,10 @@ from benchmarks.gyroscope_geometry import expected_rotations
 from benchmarks.gyroscope_geometry import find_up
 from benchmarks.gyroscope_geometry import held_after
 from benchmarks.gyroscope_geometry import measure_angle
-from benchmarks.gyroscope_geometry import quarters_of
 from benchmarks.gyroscope_geometry import turn_vector
+from term_timer.bluetooth.gyroscope import HoldTracker
 from term_timer.bluetooth.gyroscope import Quaternion
-from term_timer.bluetooth.gyroscope import RotationDetector
+from term_timer.config import ROTATION_THRESHOLD
 from term_timer.constants import LOGGING_DIRECTORY
 from term_timer.constants import SECOND
 
@@ -49,6 +51,9 @@ CALM_STEP: Final = 6.0
 CALM_TILT: Final = 25.0
 
 FEWEST_SAMPLES: Final = 100
+
+# The first cue of all: moves done in the usual hold, like a scramble
+LEARNT: Final = 'T-moves'
 
 # Day from which the logs have the quaternions in the frame of the cube
 CANONICAL_DAY: Final = '2026-09-07'
@@ -63,8 +68,9 @@ BASIS: Final = Quaternion.from_axis_angle((1.0, 0.0, 0.0), -math.pi / 2)
 class Detector(Protocol):
     """What is judged."""
 
-    # How it says the cube is held
-    hold: str
+    @property
+    def hold(self) -> str:
+        """How it says the cube is held."""
 
     @property
     def above(self) -> str:
@@ -83,15 +89,24 @@ class Detector(Protocol):
 
         """
 
+    def anchor(self) -> None:
+        """Learn that the cube is held the usual way, a scramble proving it."""
+
 
 class FormerDetector:
-    """The detector of before the holds, one sum of rotations."""
+    """
+    The detector of before the holds, kept to compare with.
+
+    It summed rotations, measured from wherever the last one was noticed.
+    """
+
+    THRESHOLD: Final = 75.0
 
     def __init__(self) -> None:
         """Start, the first sample being taken for the usual hold."""
-        self.detector = RotationDetector()
         self.hold = HOME
         self.first: Quaternion | None = None
+        self.last = HOLDS['UF']
 
     @property
     def above(self) -> str:
@@ -115,23 +130,91 @@ class FormerDetector:
 
         """
         self.first = self.first or quaternion
-        found = self.detector.process_gyro_event(quaternion.to_dict())
-        if not found:
+        current = self.first.conjugate().multiply(quaternion).normalize()
+        axis, turned = current.multiply(
+            self.last.conjugate(),
+        ).normalize().to_axis_angle()
+        angle = math.degrees(turned)
+        if angle < self.THRESHOLD:
             return []
 
+        self.last = current
         # Told in the frame the cube had at first, which nothing turns
-        move = found['rotation']
-        seen = turn_vector(HOLDS[HOME], AXES[move[0]])
-        name = max(AXES, key=lambda axis: abs(seen['xyz'.index(axis)]))
-        if seen['xyz'.index(name)] < 0 and not move.endswith('2'):
-            move = move[0] if move.endswith("'") else f"{ move }'"
-        rotations = quarters_of(name + move[1:])
+        seen = turn_vector(HOLDS[HOME], axis)
+        index = max(range(3), key=lambda place: abs(seen[place]))
+        move = 'xyz'[index] + ("'" if seen[index] > 0 else '')
+        rotations = [move] * (2 if abs(angle - 180) < 30 else 1)
         self.hold = held_after(' '.join(rotations), self.hold)
 
         return rotations
 
+    def anchor(self) -> None:
+        """Learn nothing: it had no way to."""
 
-DETECTORS: Final[dict[str, type[Detector]]] = {'former': FormerDetector}
+
+class HoldDetector:
+    """The holds, as they are followed since."""
+
+    # Degrees over which a cube is in another hold
+    threshold: ClassVar[float] = ROTATION_THRESHOLD
+
+    def __init__(self) -> None:
+        """Start, before the first sample."""
+        self.tracker = HoldTracker(HOME, self.threshold)
+
+    @property
+    def hold(self) -> str:
+        """How it says the cube is held."""
+        return self.tracker.hold
+
+    @property
+    def above(self) -> str:
+        """The face it says to be above."""
+        return self.hold[0]
+
+    def feed(self, quaternion: Quaternion, clock: int) -> list[str]:
+        """
+        Take a sample.
+
+        Args:
+            quaternion: The orientation of the cube.
+            clock: Its date.
+
+        Returns:
+            The quarter turns found, as whoever holds the cube sees them.
+
+        """
+        return [
+            show_rotation(rotation.move)
+            for rotation in self.tracker.take(quaternion.to_dict(), clock)
+        ]
+
+    def anchor(self) -> None:
+        """Learn that the cube is held the usual way."""
+        self.tracker.anchor(HOME)
+
+
+def show_rotation(move: str) -> str:
+    """
+    Name a rotation as whoever holds the cube does.
+
+    Args:
+        move: A quarter turn, in the frame of a cube held the usual way.
+
+    Returns:
+        The same one, for them.
+
+    """
+    seen = turn_vector(HOLDS[HOME], AXES[move[0]])
+    name = max(AXES, key=lambda axis: abs(seen['xyz'.index(axis)]))
+    turned = move.endswith("'") != (seen['xyz'.index(name)] < 0)
+
+    return name + ("'" if turned else '')
+
+
+DETECTORS: Final[dict[str, type[Detector]]] = {
+    'former': FormerDetector, 'holds': HoldDetector,
+}
 
 
 class Score(NamedTuple):
@@ -310,6 +393,8 @@ def judge_session(
             found, begun, doing = [], detector.hold, True
         elif event == 'result':
             doing = False
+            if entry['id'] == LEARNT:
+                detector.anchor()
             if index in kept:
                 score = judge_cue(cue, begun, detector.hold, found)
                 scores[cue['block']] = scores.get(
@@ -524,7 +609,11 @@ def main(arguments: list[str]) -> int:
     )
     parser.add_argument('paths', nargs='*', type=Path)
     parser.add_argument('--reserved', action='store_true')
+    parser.add_argument(
+        '--threshold', type=float, default=ROTATION_THRESHOLD,
+    )
     options = parser.parse_args(arguments)
+    HoldDetector.threshold = options.threshold
     paths = options.paths or [
         *([CORPUS] if CORPUS.exists() else []),
         *sorted(LOGGING_DIRECTORY.glob('term-timer-*.log')),

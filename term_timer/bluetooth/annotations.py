@@ -21,13 +21,6 @@ if TYPE_CHECKING:
     ]
 
 
-class RotationResult(TypedDict):
-    """Result of rotation detection."""
-
-    rotation: str
-    angle_deg: float
-
-
 class QuaternionDict(TypedDict):
     """Quaternion orientation data."""
 

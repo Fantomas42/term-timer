@@ -77,7 +77,7 @@ recognition_graph = true
 [bluetooth]
 default = ""
 use_gyroscope = true
-rotation_threshold = 75.0
+rotation_threshold = 60.0
 
 # Declare one table per cube, then select one with -b <label>
 # [bluetooth.cubes.gan12]
@@ -301,7 +301,7 @@ CUBE_RIGHT_HANDED: bool = CUBE_CONFIG.get('right-handed', True)
 
 USE_GYROSCOPE: bool = BLUETOOTH_CONFIG.get('use_gyroscope', True)
 
-ROTATION_THRESHOLD: float = BLUETOOTH_CONFIG.get('rotation_threshold', 75.0)
+ROTATION_THRESHOLD: float = BLUETOOTH_CONFIG.get('rotation_threshold', 60.0)
 
 
 def is_cube_address(value: str) -> bool:
@@ -348,7 +348,7 @@ class CubeDevice:
     name: str = ''
     address: str = ''
     use_gyroscope: bool = True
-    rotation_threshold: float = 75.0
+    rotation_threshold: float = 60.0
     prefer_known: bool = True
 
     @classmethod

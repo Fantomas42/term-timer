@@ -117,7 +117,7 @@ which `term-timer config` also edits:
 [bluetooth]
 default = "gan12"           # cube used when none is asked for
 use_gyroscope = true        # global settings, overridable per cube
-rotation_threshold = 75.0
+rotation_threshold = 60.0
 
 [bluetooth.cubes.gan12]
 name = "GAN 12 ui FreePlay"  # display name, yours to choose
@@ -127,7 +127,7 @@ address = "AA:BB:CC:DD:EE:FF"
 name = "MoYu WeiLong v10 AI"
 address = "11:22:33:44:55:77"
 use_gyroscope = false       # this cube alone ignores its gyroscope
-rotation_threshold = 60.0
+rotation_threshold = 70.0
 ```
 
 `-b` then selects a cube for one session: `-b weilong` takes that cube,

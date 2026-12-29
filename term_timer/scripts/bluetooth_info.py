@@ -35,7 +35,7 @@ from term_timer.bluetooth.annotations import GyroConfigEventDict
 from term_timer.bluetooth.annotations import GyroEventDict
 from term_timer.bluetooth.annotations import MoveEventDict
 from term_timer.bluetooth.annotations import SolvedEventDict
-from term_timer.bluetooth.gyroscope import RotationDetector
+from term_timer.bluetooth.gyroscope import HoldTracker
 from term_timer.bluetooth.interface import BluetoothInterface
 from term_timer.config import CUBE_ORIENTATION
 from term_timer.config import ROTATION_THRESHOLD
@@ -413,7 +413,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
         *, show_cube: bool,
         use_gyroscope: bool,
         orientation_faces: CubeOrientation,
-        rotation_threshold: float = 75.0) -> None:
+        rotation_threshold: float = ROTATION_THRESHOLD) -> None:
     """
     Consumes Bluetooth events and processes cube state updates.
 
@@ -430,7 +430,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
         use_gyroscope: Whether the gyroscope events are processed.
         orientation_faces: Two-character orientation specification (e.g., "UF").
         rotation_threshold: Minimum rotation angle in degrees for detection.
-            Defaults to 75.0.
+            Defaults to the one of the configuration.
 
     """
     virtual_cube: VCube | None = None
@@ -439,7 +439,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
     hardware = ''
     battery = ''
 
-    rotation_detector: RotationDetector | None = None
+    tracker: HoldTracker | None = None
     orientation_moves = get_orientation_moves(orientation_faces)
 
     logger.info(
@@ -448,9 +448,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
         orientation_moves,
     )
     if use_gyroscope:
-        rotation_detector = RotationDetector(
-            rotation_threshold=rotation_threshold,
-        )
+        tracker = HoldTracker(orientation_faces, rotation_threshold)
         logger.info(
             'CONSUMER: Use %.1f° threshold for rotation detection',
             rotation_threshold,
@@ -533,23 +531,21 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
                     show_state(moves, orientation_moves, virtual_cube)
 
             elif event_name == 'gyro':
-                if not rotation_detector:
+                if not tracker:
                     continue
 
                 event = cast('GyroEventDict', event)
 
-                rotation_result = rotation_detector.process_gyro_event(
-                    event['quaternion'],
-                )
-
-                if rotation_result:
+                rotations = tracker.take(event['quaternion'], event['clock'])
+                for rotation in rotations:
                     logger.info(
-                        'CONSUMER: Rotation: %s, Angle: %.1f°',
-                        rotation_result['rotation'],
-                        rotation_result['angle_deg'],
+                        'CONSUMER: Rotation: %s, Hold: %s',
+                        rotation.move,
+                        tracker.hold,
                     )
-                    moves.append(f"{ rotation_result['rotation'] }@{ time }")
+                    moves.append(f'{ rotation.move }@{ time }')
 
+                if rotations:
                     show_state(moves, orientation_moves, virtual_cube)
 
             elif event_name in {'move', 'move_history'}:
@@ -672,9 +668,7 @@ def replay(options: Namespace, *, use_gyroscope: bool) -> None:
 
     show_cube = options.show_cube
     orientation_moves = get_orientation_moves(options.orientation)
-    rotation_detector = RotationDetector(
-        rotation_threshold=options.rotation_threshold,
-    )
+    tracker = HoldTracker(options.orientation, options.rotation_threshold)
 
     logger.info(
         'REPLAY: Use "%s" as orientation faces and "%s" as orientation moves',
@@ -698,18 +692,16 @@ def replay(options: Namespace, *, use_gyroscope: bool) -> None:
 
             event = cast('GyroEventDict', event)
 
-            rotation_result = rotation_detector.process_gyro_event(
-                event['quaternion'],
-            )
-
-            if rotation_result:
+            rotations = tracker.take(event['quaternion'], event['clock'])
+            for rotation in rotations:
                 logger.info(
-                    'REPLAY: Rotation: %s, Angle: %.1f°',
-                    rotation_result['rotation'],
-                    rotation_result['angle_deg'],
+                    'REPLAY: Rotation: %s, Hold: %s',
+                    rotation.move,
+                    tracker.hold,
                 )
-                moves.append(f"{ rotation_result['rotation'] }@{ time }")
+                moves.append(f'{ rotation.move }@{ time }')
 
+            if rotations:
                 show_state(moves, orientation_moves, virtual_cube)
 
         elif event_name == 'move':

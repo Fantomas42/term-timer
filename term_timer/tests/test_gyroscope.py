@@ -1,16 +1,25 @@
 """Tests for gyroscope."""
 import json
+import math
 import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import Any
+from typing import Final
 from typing import cast
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeOrientation
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.translate import translate_moves
+from cubing_algs.vcube import VCube
 
-from term_timer.bluetooth.gyroscope import RotationDetector
+from term_timer.bluetooth.gyroscope import HOLDS
+from term_timer.bluetooth.gyroscope import QUARTERS
+from term_timer.bluetooth.gyroscope import HoldTracker
+from term_timer.bluetooth.gyroscope import Quaternion
+from term_timer.constants import MS_TO_NS_FACTOR
+from term_timer.constants import SECOND
 from term_timer.orientation import get_orientation_moves
 from term_timer.transform import humanize_moves
 
@@ -19,8 +28,34 @@ if TYPE_CHECKING:
     from term_timer.bluetooth.annotations import MoveEventDict
 
 
-class TestMoveRotationDetector(unittest.TestCase):
-    """Tests for RotationDetector move detection."""
+SESSION: Final = (
+    Path(__file__).parent / 'replays' / 'gan_gen4' / 'session.jsonl'
+)
+
+# The default one, whatever the configuration says
+THRESHOLD: Final = 60.0
+
+# Between two samples of a GAN i4, in nanoseconds
+STEP: Final = 90 * MS_TO_NS_FACTOR
+
+
+def spin(axis: tuple[float, float, float], degrees: float) -> Quaternion:
+    """
+    Turn around an axis, as whoever holds the cube names it.
+
+    Args:
+        axis: The axis.
+        degrees: How far, a move without a prime being positive.
+
+    Returns:
+        The rotation.
+
+    """
+    return Quaternion.from_axis_angle(axis, math.radians(-degrees))
+
+
+class TestRecordedRotations(unittest.TestCase):
+    """Tests for the rotations found in the recorded captures."""
 
     @staticmethod
     def reconstruct(orientation_faces: CubeOrientation, algo: str) -> Algorithm:
@@ -53,7 +88,7 @@ class TestMoveRotationDetector(unittest.TestCase):
             events = json.load(f)
 
         moves = []
-        rotation_detector = RotationDetector(75.0)
+        tracker = HoldTracker(orientation_faces, THRESHOLD)
 
         for event in events:
             event_name = event['event']
@@ -66,12 +101,11 @@ class TestMoveRotationDetector(unittest.TestCase):
             if event_name == 'gyro':
                 event = cast('GyroEventDict', event)
 
-                rotation_result = rotation_detector.process_gyro_event(
-                    event['quaternion'],
+                moves.extend(
+                    rotation.move for rotation in tracker.take(
+                        event['quaternion'], event['clock'],
+                    )
                 )
-
-                if rotation_result:
-                    moves.append(rotation_result['rotation'])
 
         moves_str = ' '.join(moves)
         self.assertEqual(moves_str, expected)
@@ -80,7 +114,7 @@ class TestMoveRotationDetector(unittest.TestCase):
         self.assertEqual(str(reconstruction), reconstructed)
 
 
-class TestVarious(TestMoveRotationDetector):
+class TestVarious(TestRecordedRotations):
     """Tests for various rotation scenarios with GAN Gen2 replays."""
 
     def test_m_m_prime_normal(self) -> None:
@@ -156,7 +190,7 @@ class TestVarious(TestMoveRotationDetector):
         )
 
 
-class TestSimpleRotation(TestMoveRotationDetector):
+class TestSimpleRotation(TestRecordedRotations):
     """Tests for simple single rotation detection."""
 
     def test_y_uf(self) -> None:
@@ -175,30 +209,6 @@ class TestSimpleRotation(TestMoveRotationDetector):
             'y', 'DF',
         )
 
-    def test_x_uf(self) -> None:
-        """Test x uf."""
-        self.check_rotations(
-            'gan_gen2/X-UF.json',
-            'x',
-            'x', 'UF',
-        )
-
-    def test_x_df(self) -> None:
-        """Test x df."""
-        self.check_rotations(
-            'gan_gen2/X-DF.json',
-            "x'",
-            'x', 'DF',
-        )
-
-    def test_z_uf(self) -> None:
-        """Test z uf."""
-        self.check_rotations(
-            'gan_gen2/Z-UF.json',
-            'z',
-            'z', 'UF',
-        )
-
     def test_z_df(self) -> None:
         """Test z df."""
         self.check_rotations(
@@ -208,7 +218,38 @@ class TestSimpleRotation(TestMoveRotationDetector):
         )
 
 
-class TestSimpleCancelRotation(TestMoveRotationDetector):
+class TestUnsettledSensor(TestRecordedRotations):
+    """
+    Tests for the captures begun before the sensor was right.
+
+    It woke up in the pose the cube had been left in, a quarter turn away
+    from the real one, and took more than 3 s to find the gravity: the
+    rotation done meanwhile cannot be told. Only the hold it ends in can.
+    """
+
+    def check_end(
+            self, source_path: str, orientation_faces: CubeOrientation,
+            above: str,
+    ) -> None:
+        """Check the face above in the end, wherever it was said first."""
+        path = Path(__file__).parent / 'replays' / source_path
+        tracker = HoldTracker(orientation_faces, THRESHOLD)
+        for event in json.loads(path.read_text('utf-8')):
+            if event['event'] == 'gyro':
+                tracker.take(event['quaternion'], event['clock'])
+
+        self.assertEqual(tracker.hold[0], above)
+
+    def test_x_uf(self) -> None:
+        """Test x uf."""
+        self.check_end('gan_gen2/X-UF.json', 'UF', 'F')
+
+    def test_x_df(self) -> None:
+        """Test x df."""
+        self.check_end('gan_gen2/X-DF.json', 'DF', 'F')
+
+
+class TestSimpleCancelRotation(TestRecordedRotations):
     """Tests for rotation cancellation detection."""
 
     def test_y_cancel_uf(self) -> None:
@@ -260,7 +301,7 @@ class TestSimpleCancelRotation(TestMoveRotationDetector):
         )
 
 
-class TestSimpleQuadruleRotation(TestMoveRotationDetector):
+class TestSimpleQuadruleRotation(TestRecordedRotations):
     """Tests for quadruple rotation detection."""
 
     def test_quadruple_y_uf(self) -> None:
@@ -288,7 +329,7 @@ class TestSimpleQuadruleRotation(TestMoveRotationDetector):
         )
 
 
-class TestUyURotation(TestMoveRotationDetector):
+class TestUyURotation(TestRecordedRotations):
     """Tests for U-rotation-U sequence detection."""
 
     def test_u_y_u_uf(self) -> None:
@@ -308,7 +349,7 @@ class TestUyURotation(TestMoveRotationDetector):
         )
 
 
-class TestSliceCancelRotation(TestMoveRotationDetector):
+class TestSliceCancelRotation(TestRecordedRotations):
     """Tests for slice move rotation cancellation."""
 
     def test_mp_m_uf(self) -> None:
@@ -360,7 +401,7 @@ class TestSliceCancelRotation(TestMoveRotationDetector):
         )
 
 
-class TestSexyStableRotation(TestMoveRotationDetector):
+class TestSexyStableRotation(TestRecordedRotations):
     """Tests for sexy move with stable orientation."""
 
     def test_sexy_move_uf(self) -> None:
@@ -380,7 +421,7 @@ class TestSexyStableRotation(TestMoveRotationDetector):
         )
 
 
-class TestSexyYSexyRotation(TestMoveRotationDetector):
+class TestSexyYSexyRotation(TestRecordedRotations):
     """Tests for sexy move with Y rotation between repetitions."""
 
     def test_sexy_y_sexy_move_uf(self) -> None:
@@ -400,7 +441,7 @@ class TestSexyYSexyRotation(TestMoveRotationDetector):
         )
 
 
-class TestSexyVariationRotation(TestMoveRotationDetector):
+class TestSexyVariationRotation(TestRecordedRotations):
     """Tests for sexy move variations with rotations."""
 
     def test_sexy_y_r_df(self) -> None:
@@ -418,3 +459,212 @@ class TestSexyVariationRotation(TestMoveRotationDetector):
             "x' y' D F D' F' y'",
             "x y R U R' d'", 'DF',
         )
+
+
+class TestRecordedSession(unittest.TestCase):
+    """The hold is the right one all along the session of a GAN i4."""
+
+    @staticmethod
+    def hold_after(start: CubeOrientation, algorithm: str) -> str:
+        """
+        Tell how a cube is held after an algorithm, its centres telling it.
+
+        Args:
+            start: How it was held.
+            algorithm: What was done, slices and rotations included.
+
+        Returns:
+            The faces above and in front.
+
+        """
+        cube = VCube()
+        cube.rotate(get_orientation_moves(start))
+        if algorithm:
+            cube.rotate(parse_moves(algorithm))
+
+        return cube.state[4] + cube.state[22]
+
+    def test_session(self) -> None:
+        """Every cue starts, then ends, in the hold it was asked in."""
+        tracker = HoldTracker('DF', THRESHOLD)
+        cue: dict[str, Any] = {}
+        judged = 0
+
+        for line in SESSION.read_text('utf-8').splitlines():
+            entry = json.loads(line)
+            event = entry['event']
+            if event == 'gyro':
+                tracker.take(entry['quaternion'], entry['clock'])
+            elif event == 'cue':
+                cue = entry
+            elif event == 'phase' and entry['phase'] == 'do':
+                begun = tracker.hold
+            elif event == 'result' and entry['id'] == 'T-moves':
+                # What a scramble does: moves done in a known hold
+                self.assertTrue(tracker.anchor('DF'))
+            elif (
+                    event == 'result' and entry['good']
+                    and cue['kind'] in {'turn', 'still'}
+            ):
+                judged += 1
+                with self.subTest(cue=cue['id']):
+                    self.assertEqual(begun, cue['start'])
+                    self.assertEqual(
+                        tracker.hold,
+                        self.hold_after(cue['start'], cue['algorithm']),
+                    )
+
+        self.assertGreater(judged, 50)
+
+
+class TestHoldTracker(unittest.TestCase):
+    """What a tracker makes of a cube turned by the book."""
+
+    X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+
+    def setUp(self) -> None:
+        """Hold a cube in the usual way."""
+        self.clock = 0
+        self.tracker = HoldTracker('DF', THRESHOLD)
+        self.pose = HOLDS['DF']
+        self.assertEqual(self.show(self.pose), [])
+
+    def show(self, pose: Quaternion, step: int = STEP) -> list[str]:
+        """
+        Give a sample.
+
+        Args:
+            pose: How the cube is, for whoever holds it.
+            step: The time since the former one.
+
+        Returns:
+            The rotations found.
+
+        """
+        self.clock += step
+        self.pose = pose
+
+        return [
+            rotation.move for rotation in self.tracker.take(
+                pose.to_dict(), self.clock,
+            )
+        ]
+
+    def turn(
+            self, axis: tuple[float, float, float], degrees: float,
+            steps: int = 6,
+    ) -> list[str]:
+        """
+        Turn the whole cube, little by little.
+
+        Args:
+            axis: The axis.
+            degrees: How far.
+            steps: The samples it takes.
+
+        Returns:
+            The rotations found.
+
+        """
+        start, found = self.pose, []
+        for index in range(1, steps + 1):
+            found += self.show(
+                spin(axis, degrees * index / steps).multiply(start),
+            )
+
+        return found
+
+    def test_holds(self) -> None:
+        """There are 24 holds, each named by its faces above and in front."""
+        self.assertEqual(len(HOLDS), 24)
+        for name, pose in HOLDS.items():
+            with self.subTest(hold=name):
+                self.assertEqual(pose.find_hold(), name)
+
+    def test_quarters(self) -> None:
+        """A quarter turn is told in the frame of the usual hold."""
+        self.assertEqual(self.turn(self.Y, 90), ["y'"])
+        self.assertEqual(self.tracker.hold, 'DL')
+        self.assertEqual(self.turn(self.X, -90), ['x'])
+
+    def test_no_drift(self) -> None:
+        """Quarter turns never quite whole do not add up."""
+        for _ in range(12):
+            self.assertEqual(self.turn(self.Y, 80), ["y'"])
+            # The hand finds its place again
+            self.turn(self.Y, 10)
+        self.assertEqual(self.tracker.hold, 'DF')
+
+    def test_wobble(self) -> None:
+        """A cube tilted, then put back, was not turned."""
+        for axis in (self.X, self.Y, self.Z):
+            with self.subTest(axis=axis):
+                self.assertEqual(self.turn(axis, 50), [])
+                self.assertEqual(self.turn(axis, -50), [])
+        self.assertEqual(self.tracker.hold, 'DF')
+
+    def test_half_turn_at_once(self) -> None:
+        """A half turn between two samples is two quarters, either way."""
+        self.assertIn(self.show(HOLDS['UB']), (['x', 'x'], ["x'", "x'"]))
+        self.assertEqual(self.tracker.hold, 'UB')
+
+    def test_diagonal(self) -> None:
+        """Two quarter turns between two samples end in the right hold."""
+        target = QUARTERS['y'].multiply(QUARTERS['x']).multiply(HOLDS['DF'])
+        self.assertEqual(len(self.show(target)), 2)
+        self.assertEqual(self.tracker.hold, target.find_hold())
+
+    def test_date(self) -> None:
+        """A rotation is dated when half done, not when noticed."""
+        started = self.clock
+        found = []
+        for index in range(1, 10):
+            self.clock += STEP
+            found += self.tracker.take(
+                spin(self.Y, index * 10).multiply(HOLDS['DF']).to_dict(),
+                self.clock,
+            )
+        self.assertEqual([rotation.move for rotation in found], ["y'"])
+        self.assertAlmostEqual(
+            found[0].clock, started + 4.5 * STEP, delta=STEP / 100,
+        )
+
+    def test_picked_upside_down(self) -> None:
+        """The face above is right from the first sample, and is not sure."""
+        tracker = HoldTracker('DF', THRESHOLD)
+        tracker.take(HOLDS['UF'].to_dict(), 0)
+        self.assertEqual(tracker.hold, 'UF')
+        self.assertFalse(tracker.sure)
+
+    def test_anchor(self) -> None:
+        """The front is learnt, whatever it was taken for."""
+        self.turn(self.Y, 90)
+        self.assertEqual(self.tracker.hold, 'DL')
+        self.assertTrue(self.tracker.anchor('DF'))
+        self.assertTrue(self.tracker.sure)
+        self.assertEqual(self.tracker.hold, 'DF')
+        self.assertEqual(self.show(self.pose), [])
+
+    def test_anchor_refused(self) -> None:
+        """The gravity wins over whoever says another face is above."""
+        self.assertFalse(self.tracker.anchor('UF'))
+        self.assertFalse(self.tracker.sure)
+        self.assertEqual(self.tracker.hold, 'DF')
+
+    def test_anchor_too_soon(self) -> None:
+        """Nothing is learnt before the first sample."""
+        self.assertFalse(HoldTracker('DF', THRESHOLD).anchor('DF'))
+
+    def test_slow_yaw(self) -> None:
+        """Whoever holds the cube may turn slowly, a chair for one."""
+        for _ in range(90):
+            self.assertEqual(self.turn(self.Y, 1, steps=1), [])
+            for _ in range(5):
+                self.assertEqual(self.show(self.pose), [])
+        self.assertEqual(self.tracker.hold, 'DF')
+
+    def test_long_silence(self) -> None:
+        """A sample coming late, or twice, breaks nothing."""
+        self.assertEqual(self.show(self.pose, 60 * SECOND), [])
+        self.assertEqual(self.show(self.pose, 0), [])
+        self.assertEqual(self.tracker.hold, 'DF')

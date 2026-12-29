@@ -26,7 +26,7 @@ from benchmarks.harness import build_screen
 from benchmarks.harness import build_solve
 from benchmarks.harness import session_terminal
 from term_timer.bluetooth.annotations import QuaternionDict
-from term_timer.bluetooth.gyroscope import RotationDetector
+from term_timer.bluetooth.gyroscope import HoldTracker
 from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.engine.events import PROGRESS_TOPIC
 from term_timer.engine.events import Event
@@ -37,6 +37,8 @@ from term_timer.engine.steps import tracked_groups
 ROUNDS = 50
 
 GYRO_EVENTS = 1_000
+# A GAN12 gives its orientation every 40 ms
+GYRO_PERIOD = 40 * MS_TO_NS_FACTOR
 
 # A move of the scramble every 300ms
 SCRAMBLE_MOVES = [
@@ -167,8 +169,8 @@ def test_gyroscope_events(benchmark: BenchmarkFixture) -> None:
     samples = [spread_quaternion(index) for index in range(GYRO_EVENTS)]
 
     def detect() -> None:
-        detector = RotationDetector()
-        for sample in samples:
-            detector.process_gyro_event(sample)
+        tracker = HoldTracker()
+        for index, sample in enumerate(samples):
+            tracker.take(sample, index * GYRO_PERIOD)
 
     benchmark(detect)

@@ -1087,7 +1087,7 @@ class BluetoothSection(ConfigSection):
                 yield Input(
                     id='rotation_threshold',
                     type='number',
-                    placeholder='75.0',
+                    placeholder='60.0',
                 )
                 yield Static(
                     'Gyroscope rotation detection threshold (degrees), '
@@ -1113,7 +1113,7 @@ class BluetoothSection(ConfigSection):
 
         rotation_threshold = self.query_one('#rotation_threshold', Input)
         rotation_threshold.value = str(
-            bluetooth_config.get('rotation_threshold', 75.0),
+            bluetooth_config.get('rotation_threshold', 60.0),
         )
 
         cubes = self.query_one('#cubes', Vertical)
@@ -1231,7 +1231,7 @@ class BluetoothSection(ConfigSection):
                 'default': chosen if chosen in cubes else '',
                 'use_gyroscope': use_gyroscope.value,
                 'rotation_threshold': float(
-                    rotation_threshold.value or '75.0',
+                    rotation_threshold.value or '60.0',
                 ),
                 'cubes': cubes,
             },

@@ -21,7 +21,7 @@ from cubing_algs.vcube import VCube
 from rich.console import Console
 
 from term_timer.arguments import get_arguments
-from term_timer.bluetooth.gyroscope import RotationDetector
+from term_timer.bluetooth.gyroscope import HoldTracker
 from term_timer.client.connection import DaemonGoneError
 from term_timer.client.cube import CubeSource
 from term_timer.client.keyboard import Key
@@ -185,7 +185,7 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
         self.sent: list[tuple[str, dict[str, Any]]] = []
         self.cube = CubeSource()
         self.cube.lost = self.fail
-        self.detector = RotationDetector(0.5)
+        self.tracker = HoldTracker('UF')
 
     async def send(self, topic: str, **data: Any) -> None:  # ruff: ignore[any-type]
         """Note what is sent."""
@@ -194,7 +194,7 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
     async def take(self, **event: Any) -> None:  # ruff: ignore[any-type]
         """Give an event to the cube."""
         taken: EventDict = event  # type: ignore[assignment]
-        await self.cube.take(taken, self.detector)
+        await self.cube.take(taken, self.tracker)
 
     async def test_moves(self) -> None:
         """A move is followed even when nobody hears it."""
@@ -237,7 +237,7 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
 
         for connected in (False, True):
             with self.subTest(connected=connected):
-                self.detector = RotationDetector(75.0)
+                self.tracker = HoldTracker('UF')
                 self.sent.clear()
                 if connected:
                     self.cube.meet(SOLVED)

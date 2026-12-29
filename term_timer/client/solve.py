@@ -863,6 +863,7 @@ class SolveClient:  # ruff: ignore[too-many-public-methods]
         # Nobody reads the keys meanwhile
         self.footer.offer(cubed=False)
         await self.tell_link('scanning')
+        self.cube.orientation = self.request['orientation']
         found = await self.cube.connect(
             self.options.bluetooth,
             replay=self.replay,

@@ -5,13 +5,15 @@ from collections.abc import Awaitable
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import Final
 
 from term_timer.bluetooth.annotations import EventDict
-from term_timer.bluetooth.gyroscope import RotationDetector
+from term_timer.bluetooth.gyroscope import HoldTracker
 from term_timer.bluetooth.replay import ReplayPayload
 from term_timer.client.connection import GoneError
+from term_timer.config import CUBE_ORIENTATION
 from term_timer.config import CubeDevice
 from term_timer.engine.cube import FollowedCube
 from term_timer.interface.bluetooth import Bluetooth
@@ -22,6 +24,9 @@ from term_timer.protocol.frames import HISTORY_TOPIC
 from term_timer.protocol.frames import LINK_TOPIC
 from term_timer.protocol.frames import MOVE_TOPIC
 from term_timer.protocol.frames import ROTATION_TOPIC
+
+if TYPE_CHECKING:
+    from cubing_algs.annotations import CubeOrientation
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +95,8 @@ class CubeSource(Bluetooth):
         # even when it is lost
         self.needed = False
         self.free_play = False
+        # The usual hold, the one the session reads the moves in
+        self.orientation: CubeOrientation = CUBE_ORIENTATION
         self.send: Sender | None = None
         self.followed: FollowedCube | None = None
         # Last event of the topics describing the cube, for a daemon
@@ -189,7 +196,9 @@ class CubeSource(Bluetooth):
         if self.bluetooth_queue is None:
             return
 
-        detector = RotationDetector(self.bluetooth_device.rotation_threshold)
+        tracker = HoldTracker(
+            self.orientation, self.bluetooth_device.rotation_threshold,
+        )
 
         while (events := await self.bluetooth_queue.get()) is not None:
             for event in events:
@@ -205,17 +214,15 @@ class CubeSource(Bluetooth):
                     self.lost()
                     return
 
-                await self.take(event, detector)
+                await self.take(event, tracker)
 
-    async def take(
-            self, event: EventDict, detector: RotationDetector,
-    ) -> None:
+    async def take(self, event: EventDict, tracker: HoldTracker) -> None:
         """
         Take an event of the cube.
 
         Args:
             event: The event.
-            detector: What finds the rotations in the gyroscope.
+            tracker: What follows its hold in the gyroscope.
 
         """
         name = event['event']
@@ -237,13 +244,7 @@ class CubeSource(Bluetooth):
         await self.tell(topic, data)
 
         if name == 'gyro':
-            found = detector.process_gyro_event(data['quaternion'])
-            if found and self.connected:
-                await self.tell(ROTATION_TOPIC, {
-                    'move': found['rotation'],
-                    'clock': data['clock'],
-                    'timestamp': data['timestamp'],
-                })
+            await self.follow_hold(data, tracker)
         elif name == 'hardware':
             self.described[topic] = data
             self.handle_hardware_event(event)
@@ -260,6 +261,28 @@ class CubeSource(Bluetooth):
             self.changed()
         elif name == 'facelets' and not self.facelets_received_event.is_set():
             self.meet(data['facelets'])
+
+    async def follow_hold(
+            self, data: dict[str, Any], tracker: HoldTracker,
+    ) -> None:
+        """
+        Tell the rotations of the whole cube.
+
+        They are dated by the sample telling them, and not by the tracker:
+        the engine takes the moves in the order they come.
+
+        Args:
+            data: The sample of the gyroscope.
+            tracker: What follows the hold of the cube in it.
+
+        """
+        for rotation in tracker.take(data['quaternion'], data['clock']):
+            if self.connected:
+                await self.tell(ROTATION_TOPIC, {
+                    'move': rotation.move,
+                    'clock': data['clock'],
+                    'timestamp': data['timestamp'],
+                })
 
     def meet(self, facelets: str) -> None:
         """

@@ -30,7 +30,7 @@ recognition_graph = false
 
 [bluetooth]
 use_gyroscope = false
-rotation_threshold = 75.0
+rotation_threshold = 60.0
 
 [statistics]
 trim = "p5"
