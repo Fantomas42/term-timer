@@ -36,7 +36,8 @@ else works, the cube being supposed to stay in your usual hold.
 A hold is named by two faces, the one above then the one in front: `DF` is
 yellow above and green in front, on a cube with the usual colors.
 
-- **The face above** is measured, thanks to gravity.
+- **The face above** is measured: the cube senses gravity, so it knows which way
+  is down.
 - **The face in front** cannot be measured. It is supposed to be the one of
   your usual hold, `orientation` in the `[cube]` section of the configuration,
   until a scramble proves it: once you have applied its first moves as shown,
