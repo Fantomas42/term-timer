@@ -6,6 +6,7 @@ from cubing_algs.transform.invert import invert_moves
 from cubing_algs.transform.translate import translate_moves
 from cubing_algs.vcube import VCube
 
+from term_timer.transform import cancel_moves
 from term_timer.transform import humanize_moves
 from term_timer.transform import humanize_moves_unsecured
 from term_timer.transform import humanize_moves_without_rotation
@@ -298,3 +299,37 @@ class TransformPauseTestCase(unittest.TestCase):
                 self.assertEqual(
                     ' '.join(str(move.untimed) for move in paused), expected,
                 )
+
+
+class TransformCancelTestCase(unittest.TestCase):
+    """Tests for the moves undone, as the solver sees them."""
+
+    def test_moves(self) -> None:
+        """A layer is followed through the rotations, which all stay."""
+        for expected, moves in (
+                ('R U', "R F F' U"),
+                ('', "R R'"),
+                # The layer above is still above after a y
+                ('y', "U y U'"),
+                # It is in front after an x'
+                ("x'", "U x' F'"),
+                ("U x' U'", "U x' U'"),
+                ("R y R'", "R y R'"),
+                ('R x', "R U x B' "),
+                # Three quarters are one the other way
+                ("y U'", 'U y U U'),
+                ("U' x'", "U x' F2"),
+                ('R y x U', "R F y L' x U"),
+                ('x y', "x U R R' y U'"),
+        ):
+            with self.subTest(moves=moves):
+                self.assertEqual(
+                    str(cancel_moves(parse_moves(moves))), expected,
+                )
+
+    def test_dates(self) -> None:
+        """The moves left keep their date."""
+        self.assertEqual(
+            str(cancel_moves(parse_moves("R@0 U@100 y@200 U'@300 F@400"))),
+            'R@0 y@200 F@400',
+        )

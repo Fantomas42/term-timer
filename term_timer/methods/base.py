@@ -6,7 +6,6 @@ from collections.abc import Iterable
 from collections.abc import Mapping
 from functools import cached_property
 from functools import lru_cache
-from typing import TYPE_CHECKING
 from typing import Any
 from typing import ClassVar
 from typing import Final
@@ -17,6 +16,7 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.annotations import CubeFacelets
 from cubing_algs.annotations import CubeMask
 from cubing_algs.annotations import CubeOrientation
+from cubing_algs.constants import AUF_CHAR
 from cubing_algs.constants import DEFAULT_CUBE_SIZE
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
 from cubing_algs.masks import CENTERS_MASK
@@ -30,10 +30,12 @@ from cubing_algs.masks import FULL_MASK
 from cubing_algs.masks import L1_MASK
 from cubing_algs.masks import OLL_MASK
 from cubing_algs.masks import union_masks
+from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.auf import remove_auf_moves
 from cubing_algs.transform.rotation import remove_rotations
 from cubing_algs.transform.translate import translate_moves
+from cubing_algs.transform.trim import is_trim_target
 from cubing_algs.vcube import VCube
 
 from term_timer.constants import MS_TO_NS_FACTOR
@@ -49,15 +51,100 @@ from term_timer.methods.annotations import StepSummary
 from term_timer.methods.annotations import TrackedStep
 from term_timer.methods.masks import CASES_MASKS
 from term_timer.methods.masks.encoders import facelets_masked
+from term_timer.transform import drop_rotations
 from term_timer.transform import ends_with_rotation
+from term_timer.transform import follow_face
 from term_timer.transform import humanize_moves_unsecured
 from term_timer.transform import prettify_moves
 from term_timer.triggers import DEFAULT_TRIGGERS
 
-if TYPE_CHECKING:
-    from cubing_algs.move import Move
-
 CROSS_CENTER_MASK: Final = union_masks(CROSS_BOTTOM_MASK, CENTERS_MASK)
+
+
+def find_auf_faces(step: StepSummary) -> tuple[str, str]:
+    """
+    Tell how the solver sees the layer of the AUFs, at both ends of a step.
+
+    It is above, unless the cube is held another way: the first move and the
+    last one tell it, being AUFs as soon as one is counted. A virtual step
+    counts those of its substeps, which are anywhere.
+
+    Args:
+        step: The step.
+
+    Returns:
+        The face of the hold the step opens with, then of the last one.
+
+    """
+    seen = step['moves_reoriented']
+    moves = drop_rotations(seen)
+    pre_auf, post_auf = step['aufs']
+    whole = step['type'] == 'virtual'
+
+    # Both are named from the hold the step opens with
+    first = last = AUF_CHAR
+    if pre_auf and not whole:
+        first = moves[0].base_move
+    if post_auf and not whole:
+        last = moves[-1].base_move
+    for move in seen:
+        if move.is_rotation_move:
+            last = follow_face(last, str(move.untimed))
+
+    return first, last
+
+
+def trim_layer(
+        moves: list[Move], face: str, *, back: bool = False,
+) -> list[Move]:
+    """
+    Take out the moves of a layer opening an algorithm.
+
+    Args:
+        moves: The moves, as the solver sees them.
+        face: The layer, as it is seen ahead of them.
+        back: Whether the moves are told from the last one.
+
+    Returns:
+        The rotations met, then the moves from the first one of another
+        layer.
+
+    """
+    kept: list[Move] = []
+    for index, move in enumerate(moves):
+        if move.is_rotation_move:
+            face = follow_face(face, str(move.untimed), back=back)
+            kept.append(move)
+        elif not is_trim_target(move, face):
+            return kept + moves[index:]
+
+    return kept
+
+
+def trim_aufs(step: StepSummary, algorithm: Algorithm) -> Algorithm:
+    """
+    Take the AUFs out of the moves of a step, its rotations being kept.
+
+    Args:
+        step: The step.
+        algorithm: Its moves as the solver sees them, however written.
+
+    Returns:
+        What solves the case.
+
+    """
+    faces = find_auf_faces(step)
+    if not algorithm.has_rotations and faces == (AUF_CHAR, AUF_CHAR):
+        return algorithm.transform(remove_auf_moves)
+
+    moves = list(algorithm)
+    # Not counted is unknown, unlike none
+    if step['aufs'][0] != 0:
+        moves = trim_layer(moves, faces[0])
+    if step['aufs'][1] != 0:
+        moves = trim_layer(moves[::-1], faces[1], back=True)[::-1]
+
+    return Algorithm(moves)
 
 
 STEPS_CONFIG: Final[dict[str, StepConfig]] = {
@@ -95,17 +182,17 @@ STEPS_CONFIG: Final[dict[str, StepConfig]] = {
     'OLL': {
         'mask': union_masks(OLL_MASK, F2L_MASK),
         'triggers': DEFAULT_TRIGGERS,
-        'optimizers': [remove_auf_moves],
+        'optimizers': [trim_aufs],
     },
     'PLL': {
         'mask': FULL_MASK,
         'triggers': DEFAULT_TRIGGERS,
-        'optimizers': [remove_auf_moves],
+        'optimizers': [trim_aufs],
     },
     'LL': {
         'mask': FULL_MASK,
         'triggers': DEFAULT_TRIGGERS,
-        'optimizers': [remove_auf_moves],
+        'optimizers': [trim_aufs],
     },
     'RAW': {
         'mask': FULL_MASK,
@@ -598,6 +685,7 @@ class Analyser(FaceletAnalyser):
             AufCounts with pre-AUF and post-AUF counts (None if not checked).
 
         """
+        moves = drop_rotations(moves)
         pre_auf, post_auf = None, None
         pre, post = self.aufs.get(name, AufFlags(pre=False, post=False))
 

@@ -12,7 +12,6 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_case
 from cubing_algs.cases.case import Case
 from cubing_algs.constants import PAUSE_CHAR
-from cubing_algs.transform.auf import remove_auf_moves
 from cubing_algs.transform.optimize import optimize_double_moves
 from cubing_algs.transform.size import compress_moves
 from cubing_algs.transform.timing import untime_moves
@@ -30,11 +29,14 @@ from term_timer.formatter import format_alg_moves
 from term_timer.formatter import format_alg_pauses
 from term_timer.formatter import format_alg_triggers
 from term_timer.formatter import format_duration
+from term_timer.formatter import format_step_aufs
 from term_timer.formatter import format_time
 from term_timer.methods.annotations import StepSummary
 from term_timer.methods.base import Analyser
 from term_timer.methods.base import get_step_config
+from term_timer.methods.base import trim_aufs
 from term_timer.solve import Solve
+from term_timer.transform import cancel_moves
 from term_timer.transform import humanize_moves
 from term_timer.transform import pause_turns
 from term_timer.triggers import DEFAULT_TRIGGERS
@@ -540,8 +542,8 @@ def get_ohtm_delta(step_info: StepSummary) -> int:
     step_case = get_step_case(step_info['name'], step_info['case'])
     optimal_htm = step_case.optimal_htm
     if optimal_htm:
-        return step_info['moves_prettified'].transform(
-            remove_auf_moves,
+        return trim_aufs(
+            step_info, step_info['moves_prettified'],
         ).metrics.htm - optimal_htm
 
     return -1
@@ -560,15 +562,8 @@ def reconstruction_markup(step: StepSummary) -> str:
     """
     algorithm = str(step['moves_prettified'])
 
-    pre_auf, post_auf = step['aufs']
     return format_alg_triggers(
-        format_alg_moves(
-            format_alg_aufs(
-                algorithm,
-                pre_auf or 0,
-                post_auf or 0,
-            ),
-        ),
+        format_alg_moves(format_step_aufs(algorithm, step)),
         get_step_config(step['name'], 'triggers', []),
     )
 
@@ -600,16 +595,14 @@ def overheads_markup(step: StepSummary, solve: Solve) -> str:
         optimize_double_moves,
     )
 
-    pre_auf, post_auf = step['aufs']
     return format_alg_triggers(
         format_alg_moves(
-            format_alg_aufs(
+            format_step_aufs(
                 format_alg_diff(
                     source_paused,
                     compressed_paused,
                 ),
-                pre_auf or 0,
-                post_auf or 0,
+                step,
             ),
         ),
         get_step_config(step['name'], 'triggers', []),
@@ -641,16 +634,9 @@ def pauses_markup(step: StepSummary, solve: Solve) -> str:
         optimize_double_moves,
     )
 
-    pre_auf, post_auf = step['aufs']
     return format_alg_pauses(
         format_alg_triggers(
-            format_alg_moves(
-                format_alg_aufs(
-                    str(source_paused),
-                    pre_auf or 0,
-                    post_auf or 0,
-                ),
-            ),
+            format_alg_moves(format_step_aufs(str(source_paused), step)),
             get_step_config(step['name'], 'triggers', []),
         ),
         solve, step, multiple=True,
@@ -672,27 +658,23 @@ def optimized_markup(step: StepSummary) -> tuple[str, Algorithm]:
         optimized move sequence.
 
     """
-    optimizers = []
+    # Turned, the cube is read once: its rotations change the names
+    turned = step['moves_reoriented'].has_rotations
+    moves = step['moves_humanized' if turned else 'moves_reoriented']
 
     if 'SKIP' not in step['case']:
-        optimizers = get_step_config(step['name'], 'optimizers', [])
+        for optimizer in get_step_config(step['name'], 'optimizers', []):
+            moves = optimizer(step, moves)
 
-    algorithm = humanize_moves(
-        step['moves_reoriented'].transform(*optimizers),
+    algorithm = (
+        cancel_moves(moves) if turned else humanize_moves(moves)
     ).transform(
         compress_moves,
         untime_moves,
     )
 
-    pre_auf, post_auf = step['aufs']
     markup = format_alg_triggers(
-        format_alg_moves(
-            format_alg_aufs(
-                str(algorithm),
-                pre_auf or 0,
-                post_auf or 0,
-            ),
-        ),
+        format_alg_moves(format_step_aufs(str(algorithm), step)),
         get_step_config(step['name'], 'triggers', []),
     )
 

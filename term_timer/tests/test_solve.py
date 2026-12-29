@@ -17,7 +17,10 @@ from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
 from term_timer.formatter import format_step_moves
 from term_timer.methods.base import Analyser
+from term_timer.methods.base import trim_aufs
+from term_timer.server.filters import overheads_markup
 from term_timer.server.filters import pauses_markup
+from term_timer.server.filters import reconstruction_markup
 from term_timer.solve import Solve
 
 if TYPE_CHECKING:
@@ -586,6 +589,82 @@ class TestSolveMissedMoves(unittest.TestCase):
         transition = solve.transition_missed_moves
         expected = solve.all_missed_moves - solve.step_missed_moves
         self.assertEqual(transition, expected)
+
+
+class TestSolveTurnedCube(unittest.TestCase):
+    """A rotation hides neither an AUF nor a move undone."""
+
+    @staticmethod
+    def first_step(moves: str) -> tuple[Solve, 'StepSummary']:
+        """
+        Do a sune between two AUFs, the last layer being D for the cube.
+
+        Args:
+            moves: The moves, as the cube tells them.
+
+        Returns:
+            The solve, and its first step.
+
+        """
+        solve = Solve(
+            1000000000, 10 * SECOND, "D L D2 L' D' L D' L' D'",
+            moves=' '.join(
+                f'{ move }@{ index * 200 }'
+                for index, move in enumerate(moves.split())
+            ),
+        )
+        assert solve.method_applied is not None  # ruff: ignore[assert]
+
+        return solve, solve.method_applied.summary[0]
+
+    def test_auf(self) -> None:
+        """The AUF is counted and marked, whatever its name."""
+        for marked, moves in (
+                ('[pre-auf]U[/pre-auf] R', "D L D L' D L D2 L' D'"),
+                (
+                    '[rotation_y]y[/rotation_y] [pre-auf]U[/pre-auf] F',
+                    "y' D L D L' D L D2 L' D'",
+                ),
+                # The layer above is behind for a solver turning the cube
+                (
+                    '[rotation_x]x[/rotation_x] [pre-auf]B[/pre-auf] R',
+                    "x' D L D L' D L D2 L' D'",
+                ),
+        ):
+            with self.subTest(moves=moves):
+                solve, step = self.first_step(moves)
+                self.assertEqual(step['aufs'][0], 1)
+                self.assertEqual(solve.aufs, 2)
+                for markup in (
+                        format_step_moves(solve, step),
+                        pauses_markup(step, solve),
+                        overheads_markup(step, solve),
+                        reconstruction_markup(step),
+                ):
+                    self.assertTrue(
+                        markup.replace('[sexy-move]', '').startswith(marked),
+                        markup,
+                    )
+                self.assertEqual(
+                    trim_aufs(step, step['moves_prettified']).metrics.htm, 7,
+                )
+
+    def test_missed_moves(self) -> None:
+        """Moves undone after a rotation are counted and marked."""
+        solve, step = self.first_step("D L x' L' L D L' D L D2 L' D'")
+        self.assertEqual(solve.all_missed_moves, 2)
+        self.assertEqual(solve.step_missed_moves, 2)
+
+        # The layer in front, once turned, is the one which was above
+        solve, step = self.first_step("D L D x' D' D x L' D L D2 L' D'")
+        self.assertEqual(solve.all_missed_moves, 2)
+        self.assertEqual(solve.missed_moves(step['moves_humanized']), 2)
+        for markup in (
+                format_step_moves(solve, step), overheads_markup(step, solve),
+        ):
+            self.assertEqual(markup.count('[deletion]'), 2, markup)
+            self.assertIn('[rotation_x]x[/rotation_x]', markup)
+            self.assertIn("[rotation_x]x'[/rotation_x]", markup)
 
 
 class TestSolvePauses(unittest.TestCase):

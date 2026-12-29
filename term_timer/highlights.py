@@ -3,9 +3,9 @@ from typing import TYPE_CHECKING
 from typing import cast
 
 from cubing_algs.cases import get_case
-from cubing_algs.transform.auf import remove_auf_moves
 
 from term_timer.constants import SECOND
+from term_timer.methods.base import trim_aufs
 
 if TYPE_CHECKING:
     from term_timer.methods.annotations import StepSummary
@@ -231,9 +231,7 @@ def is_optimal_ll_step(step: 'StepSummary') -> bool:
     if not optimal_htm:
         return False
 
-    actual_htm = step['moves_prettified'].transform(
-        remove_auf_moves,
-    ).metrics.htm
+    actual_htm = trim_aufs(step, step['moves_prettified']).metrics.htm
 
     return actual_htm == optimal_htm
 

@@ -10,7 +10,6 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_case
 from cubing_algs.cases import get_collection
 from cubing_algs.cases.case import Case
-from cubing_algs.transform.auf import remove_auf_moves
 from fsrs import State
 
 from term_timer.constants import MS_TO_NS_FACTOR
@@ -38,6 +37,7 @@ from term_timer.interface.screens.training import CaseView
 from term_timer.interface.screens.training import Session
 from term_timer.interface.screens.training import Summary
 from term_timer.methods.annotations import StepSummary
+from term_timer.methods.base import trim_aufs
 from term_timer.solve import Solve
 from term_timer.stats import Statistics
 from term_timer.triggers import DEFAULT_TRIGGERS
@@ -427,8 +427,8 @@ def step_moves(solve: Solve, step: StepSummary) -> str:
         optimal = get_case(
             step['name'].split(' ')[0], step['case'],
         ).optimal_htm
-        excess = step['moves_prettified'].transform(
-            remove_auf_moves,
+        excess = trim_aufs(
+            step, step['moves_prettified'],
         ).metrics.htm - optimal if optimal else 0
         if excess > 0:
             notes.append(f'+{ excess } oHTM')

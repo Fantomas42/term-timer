@@ -6,7 +6,6 @@ from typing import Final
 from typing import NamedTuple
 
 from cubing_algs.cases import get_case
-from cubing_algs.transform.auf import remove_auf_moves
 from rich.text import Text
 
 from term_timer.formatter import fluency_tone
@@ -27,6 +26,7 @@ from term_timer.interface.design.plain import plain_sheet
 from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.methods.annotations import StepSummary
+from term_timer.methods.base import trim_aufs
 from term_timer.solve import Solve
 
 # What a cell without a value holds on a screen
@@ -124,8 +124,8 @@ def step_case(step: StepSummary) -> tuple[str, str, list[str]]:
 
     case = get_case(step['name'].split(' ')[0], step['case'])
     if case.optimal_htm:
-        over = step['moves_prettified'].transform(
-            remove_auf_moves,
+        over = trim_aufs(
+            step, step['moves_prettified'],
         ).metrics.htm - case.optimal_htm
         if over > 0:
             remarks.append(f'+{ over } oHTM')

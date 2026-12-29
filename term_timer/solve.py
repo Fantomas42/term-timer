@@ -15,10 +15,7 @@ from cubing_algs.annotations import CubeOrientation
 from cubing_algs.constants import PAUSE_CHAR
 from cubing_algs.move import Move
 from cubing_algs.parsing import parse_moves
-from cubing_algs.transform.optimize import optimize_do_undo_moves
 from cubing_algs.transform.optimize import optimize_double_moves
-from cubing_algs.transform.optimize import optimize_repeat_three_moves
-from cubing_algs.transform.optimize import optimize_triple_moves
 from cubing_algs.transform.pause import pause_moves
 from cubing_algs.transform.timing import untime_moves
 from cubing_algs.transform.translate import translate_moves
@@ -52,6 +49,7 @@ from term_timer.methods.annotations import TrackedStep
 from term_timer.methods.base import Analyser
 from term_timer.orientation import get_orientation_faces
 from term_timer.orientation import get_orientation_moves
+from term_timer.transform import cancel_moves
 from term_timer.transform import count_lasting_rotations
 from term_timer.transform import drop_rotations
 from term_timer.transform import pause_turns
@@ -426,7 +424,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             execution throughout the entire solve
 
         """
-        return self.missed_moves(self.solution)
+        return self.missed_moves(drop_rotations(self.solution))
 
     @cached_property
     def step_missed_moves(self) -> int:
@@ -442,7 +440,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             return 0
 
         return sum(
-            self.missed_moves(step['moves'])
+            self.missed_moves(drop_rotations(step['moves']))
             for step in self.method_applied.summary
             if step['type'] != 'virtual'
         )
@@ -589,9 +587,9 @@ class Solve:  # ruff: ignore[too-many-public-methods]
                 list(current['moves']) + list(following['moves']),
             )
             overhead = (
-                self.missed_moves(combined)
-                - self.missed_moves(current['moves'])
-                - self.missed_moves(following['moves'])
+                self.missed_moves(drop_rotations(combined))
+                - self.missed_moves(drop_rotations(current['moves']))
+                - self.missed_moves(drop_rotations(following['moves']))
             )
             if overhead:
                 overheads[following_index] = overhead
@@ -986,20 +984,16 @@ class Solve:  # ruff: ignore[too-many-public-methods]
         Generate original and optimized algorithm pair.
 
         Args:
-            algorithm: Original algorithm to optimize
+            algorithm: Original algorithm to optimize, as the solver sees
+                it; the moves of the cube go without their rotations,
+                which do not change the name of its faces
 
         Returns:
             Tuple of (original algorithm, compressed algorithm with
             inefficiencies removed)
 
         """
-        compressed = algorithm.transform(
-            optimize_do_undo_moves,
-            optimize_repeat_three_moves,
-            optimize_triple_moves,
-            to_fixpoint=True,
-        )
-        return algorithm, compressed
+        return algorithm, cancel_moves(algorithm)
 
     @staticmethod
     def missed_moves(algorithm: Algorithm) -> int:
@@ -1007,7 +1001,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
         Count inefficient moves that could have been optimized.
 
         Args:
-            algorithm: Algorithm to analyze
+            algorithm: Algorithm to analyze, as for missed_moves_pair
 
         Returns:
             Number of extra QTM from do-undo sequences, triple moves, etc.

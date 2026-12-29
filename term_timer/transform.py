@@ -1,16 +1,22 @@
 """Algorithm transformation utilities for humanizing and prettifying moves."""
 from collections.abc import Callable
 from functools import lru_cache
-from typing import TYPE_CHECKING
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.constants import ORIENTATION_FACE_MOVES
+from cubing_algs.move import Move
+from cubing_algs.parsing import parse_moves
 from cubing_algs.transform.degrip import degrip_full_moves
+from cubing_algs.transform.invert import invert_moves
+from cubing_algs.transform.optimize import optimize_do_undo_moves
 from cubing_algs.transform.optimize import optimize_double_moves
+from cubing_algs.transform.optimize import optimize_repeat_three_moves
+from cubing_algs.transform.optimize import optimize_triple_moves
 from cubing_algs.transform.pause import pause_moves
 from cubing_algs.transform.rotation import compress_ending_rotations
 from cubing_algs.transform.slice import reslice_timed_3x3x3_moves
 from cubing_algs.transform.timing import untime_moves
+from cubing_algs.transform.translate import translate_moves
 from cubing_algs.transform.translate import translate_pov_moves
 from cubing_algs.transform.wide import rewide_3x3x3_moves
 from cubing_algs.transform.wide import rewide_timed_3x3x3_moves
@@ -19,9 +25,6 @@ from cubing_algs.vcube import VCube
 from term_timer.constants import RESLICE_THRESHOLD
 from term_timer.constants import RESLICE_THRESHOLD_GYROSCOPE
 from term_timer.constants import REWIDE_THRESHOLD_GYROSCOPE
-
-if TYPE_CHECKING:
-    from cubing_algs.move import Move
 
 
 def humanize_moves_without_rotation(
@@ -109,6 +112,99 @@ def drop_rotations(algorithm: Algorithm) -> Algorithm:
     return Algorithm(
         move for move in algorithm if not move.is_rotation_move
     )
+
+
+def follow_moves(
+        algorithm: Algorithm, rotations: Algorithm, *, back: bool = False,
+) -> Algorithm:
+    """
+    Name moves as they are seen once the cube is turned.
+
+    Args:
+        algorithm: The moves, as they were seen before.
+        rotations: What is done of the cube in between.
+        back: Whether the moves were seen after it instead, and are to be
+            named as they were before.
+
+    Returns:
+        The same moves of the same layers, dated as they were.
+
+    """
+    if back:
+        rotations = rotations.transform(invert_moves)
+
+    return translate_moves(rotations.transform(untime_moves))(algorithm)
+
+
+@lru_cache(maxsize=6 * 9 * 2)
+def follow_face(face: str, rotation: str, *, back: bool = False) -> str:
+    """
+    Name a face as it is seen once the cube is turned.
+
+    Args:
+        face: The face, as it was seen before.
+        rotation: The rotation done.
+        back: Whether the face was seen after it instead.
+
+    Returns:
+        Where the same layer is.
+
+    """
+    return follow_moves(
+        parse_moves(face), parse_moves(rotation), back=back,
+    )[0].base_move
+
+
+def cancel_moves(algorithm: Algorithm) -> Algorithm:
+    """
+    Take out the moves undone, or done the long way.
+
+    A layer is followed through the rotations, which change its name for the
+    solver and not what was done of it: they all stay in place.
+
+    Args:
+        algorithm: The moves, as the solver sees them.
+
+    Returns:
+        The moves which were enough.
+
+    """
+    def cancel(moves: Algorithm) -> Algorithm:
+        return moves.transform(
+            optimize_do_undo_moves,
+            optimize_repeat_three_moves,
+            optimize_triple_moves,
+            to_fixpoint=True,
+        )
+
+    if not algorithm.has_rotations:
+        return cancel(algorithm)
+
+    # Every move named from the first hold, its place being its date
+    settled = Algorithm()
+    rotations = Algorithm()
+    for place, move in enumerate(algorithm):
+        if move.is_rotation_move:
+            rotations.append(move)
+        else:
+            settled += follow_moves(
+                Algorithm([Move(f'{ move.untimed }@{ place }')]),
+                rotations, back=True,
+            )
+    kept = {move.timed: move.untimed for move in cancel(settled)}
+
+    left = Algorithm()
+    rotations = Algorithm()
+    for place, move in enumerate(algorithm):
+        if move.is_rotation_move:
+            rotations.append(move)
+            left.append(move)
+        elif place in kept:
+            left += follow_moves(
+                Algorithm([Move(f'{ kept[place] }{ move.time }')]), rotations,
+            )
+
+    return left
 
 
 def pause_turns(

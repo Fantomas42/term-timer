@@ -30,7 +30,9 @@ from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import PAUSE_FACTOR
 from term_timer.constants import SECOND
 from term_timer.methods.annotations import StepSummary
+from term_timer.methods.base import find_auf_faces
 from term_timer.methods.base import get_step_config
+from term_timer.transform import follow_face
 from term_timer.transform import pause_turns
 from term_timer.triggers import TRIGGERS_REGEX
 from term_timer.triggers import apply_trigger_outside_blocks
@@ -615,38 +617,82 @@ def format_alg_triggers(algorithm: str, trigger_names: list[str]) -> str:
     return algorithm
 
 
-def format_alg_aufs(algorithm: str, pre_auf: int, post_auf: int) -> str:
+def mark_layer(
+        parts: list[str], face: str, tag: str, *, back: bool = False,
+) -> list[str]:
+    """
+    Add markup to the moves of a layer opening an algorithm.
+
+    Args:
+        parts: The moves, and the pauses.
+        face: The layer, as it is seen ahead of them.
+        tag: Name of the markup.
+        back: Whether the moves are told from the last one.
+
+    Returns:
+        The same parts, marked up to the first move of another layer.
+
+    """
+    marked = list(parts)
+    for index, move in enumerate(parts):
+        if move[0] == face:
+            marked[index] = f'[{ tag }]{ move }[/{ tag }]'
+        elif move[0] in ROTATIONS:
+            face = follow_face(face, move, back=back)
+        elif move != PAUSE_CHAR:
+            break
+
+    return marked
+
+
+def format_alg_aufs(
+        algorithm: str, pre_auf: int, post_auf: int,
+        faces: tuple[str, str] = (AUF_CHAR, AUF_CHAR),
+) -> str:
     """
     Add markup to highlight pre-AUF and post-AUF moves in algorithm.
+
+    The layer is followed through the rotations, which change its name.
 
     Args:
         algorithm: Algorithm string to add markup to.
         pre_auf: Number of pre-AUF moves present.
         post_auf: Number of post-AUF moves present.
+        faces: The layer of the AUFs, as it is seen at both ends.
 
     Returns:
         Algorithm string with Rich markup tags around AUF moves.
 
     """
-    if pre_auf and algorithm:
-        algorithm_parts = algorithm.split(' ')
-        for i, move in enumerate(algorithm_parts):
-            if move[0] == AUF_CHAR:
-                algorithm_parts[i] = f'[pre-auf]{ move }[/pre-auf]'
-            elif move != PAUSE_CHAR:
-                break
-        algorithm = ' '.join(algorithm_parts)
+    if not algorithm:
+        return algorithm
 
-    if post_auf and algorithm:
-        algorithm_parts = list(reversed(algorithm.split(' ')))
-        for i, move in enumerate(algorithm_parts):
-            if move[0] == AUF_CHAR:
-                algorithm_parts[i] = f'[post-auf]{ move }[/post-auf]'
-            elif move != PAUSE_CHAR:
-                break
-        algorithm = ' '.join(reversed(algorithm_parts))
+    parts = algorithm.split(' ')
+    if pre_auf:
+        parts = mark_layer(parts, faces[0], 'pre-auf')
+    if post_auf:
+        parts = mark_layer(parts[::-1], faces[1], 'post-auf', back=True)[::-1]
 
-    return algorithm
+    return ' '.join(parts)
+
+
+def format_step_aufs(algorithm: str, step: StepSummary) -> str:
+    """
+    Add markup to highlight the AUFs of a step.
+
+    Args:
+        algorithm: Its moves as the solver sees them, however written.
+        step: The step.
+
+    Returns:
+        Algorithm string with Rich markup tags around AUF moves.
+
+    """
+    pre_auf, post_auf = step['aufs']
+
+    return format_alg_aufs(
+        algorithm, pre_auf or 0, post_auf or 0, find_auf_faces(step),
+    )
 
 
 def format_alg_pauses(algorithm: str, solve: 'Solve', step: StepSummary,
@@ -741,16 +787,10 @@ def format_step_moves(
         for algorithm in solve.missed_moves_pair(step['moves_humanized'])
     )
 
-    pre_auf, post_auf = step['aufs']
-
     return format_alg_pauses(
         format_alg_triggers(
             format_alg_moves(
-                format_alg_aufs(
-                    format_alg_diff(source, compressed),
-                    pre_auf or 0,
-                    post_auf or 0,
-                ),
+                format_step_aufs(format_alg_diff(source, compressed), step),
             ),
             get_step_config(step['name'], 'triggers', []),
         ),

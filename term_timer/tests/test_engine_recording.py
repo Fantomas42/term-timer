@@ -1,5 +1,6 @@
 """Tests for the holds and the rotations a session writes down."""
 import json
+import re
 import unittest
 from typing import Any
 from typing import ClassVar
@@ -21,6 +22,7 @@ from term_timer.engine.recording import place
 from term_timer.engine.session import SessionEngine
 from term_timer.engine.session import SessionOptions
 from term_timer.methods.annotations import StepSummary
+from term_timer.server.filters import reconstruction_markup
 from term_timer.solve import Solve
 from term_timer.tests.test_engine_session import MS
 from term_timer.tests.test_engine_session import PILOT
@@ -372,7 +374,9 @@ class TestRecordedSolves(unittest.TestCase):
                     'recorded_count', 'move_speed', 'fluency', 'tps',
                     'recognition_time', 'execution_time', 'execution_percent',
                     'execution_pauses', 'execution_pause_time',
-                    'step_pauses', 'step_pause_time',
+                    'step_pauses', 'step_pause_time', 'aufs',
+                    'all_missed_moves', 'step_missed_moves',
+                    'transition_missed_moves',
             ):
                 with self.subTest(solve=name, figure=figure):
                     self.assertEqual(
@@ -387,7 +391,7 @@ class TestRecordedSolves(unittest.TestCase):
             ):
                 for figure in (
                         'name', 'qtm', 'total', 'execution', 'recognition',
-                        'post_pause', 'total_percent',
+                        'post_pause', 'total_percent', 'aufs',
                 ):
                     with self.subTest(
                             solve=name, step=alone['name'], figure=figure,
@@ -395,6 +399,36 @@ class TestRecordedSolves(unittest.TestCase):
                         self.assertEqual(
                             dict(seen)[figure], dict(alone)[figure],
                         )
+
+    def test_aufs_are_marked(self) -> None:
+        """Every AUF counted is marked, however the cube is held."""
+        solves = self.play([
+            json.loads(line)
+            for line in SESSION.read_text('utf-8').splitlines()
+        ])
+        counted = 0
+
+        for name, moves in solves.items():
+            solve = Solve(1, 10 ** 10, '', moves=moves)
+            assert solve.method_applied is not None  # ruff: ignore[assert]
+            for step in solve.method_applied.summary:
+                if step['type'] == 'virtual' or not step['moves']:
+                    continue
+                for tag, turns in zip(
+                        ('pre-auf', 'post-auf'), step['aufs'], strict=True,
+                ):
+                    with self.subTest(solve=name, step=step['name'], tag=tag):
+                        marked = re.findall(
+                            rf'\[{ tag }\]([^\[]+)',
+                            reconstruction_markup(step),
+                        )
+                        self.assertEqual(
+                            sum(1 + ('2' in move) for move in marked),
+                            turns or 0,
+                        )
+                        counted += turns or 0
+
+        self.assertGreater(counted, 0)
 
 
 class TestSteps(unittest.TestCase):

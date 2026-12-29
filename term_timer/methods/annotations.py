@@ -151,4 +151,4 @@ class StepConfig(TypedDict, total=False):
 
     mask: str
     triggers: list[str]
-    optimizers: list[Callable[[Algorithm], Algorithm]]
+    optimizers: list[Callable[[StepSummary, Algorithm], Algorithm]]

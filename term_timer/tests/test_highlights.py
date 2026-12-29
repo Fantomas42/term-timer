@@ -7,6 +7,7 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
+from cubing_algs.parsing import parse_moves
 
 from term_timer.constants import SECOND
 from term_timer.highlights import generate_solve_highlights
@@ -713,17 +714,15 @@ class TestIsOptimalLlStep(unittest.TestCase):
         post_auf: int | None = None,
         htm: int = 10,
     ) -> 'StepSummary':
-        """Create a mock StepSummary."""
-        moves_mock = Mock()
-        moves_mock.metrics.htm = htm
-        moves_mock.transform = Mock(return_value=moves_mock)
+        """Create a StepSummary of so many moves, none being an AUF."""
+        moves = parse_moves(['RF'[index % 2] for index in range(htm)])
         return {
             'type': step_type,
             'name': name,
-            'moves': Mock(spec=Algorithm),
-            'moves_reoriented': Mock(spec=Algorithm),
-            'moves_humanized': Mock(spec=Algorithm),
-            'moves_prettified': moves_mock,
+            'moves': moves,
+            'moves_reoriented': moves,
+            'moves_humanized': moves,
+            'moves_prettified': moves,
             'times': [],
             'index': [],
             'qtm': 0,
