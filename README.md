@@ -100,11 +100,12 @@ captured move by move, in real time:
   encryption layer handled for you
 - Live cube state and move tracking while you solve
 - Automatic, accurate **solve reconstruction** — no manual entry
-- Optional **gyroscope** support (`-g`): when your cube reports orientation,
+- **Gyroscope** support, on by default: when your cube reports orientation,
   Term Timer tracks how you physically hold and rotate it: start a solve in
   any hold, it is read the way you did it. The hold shows in the status bar,
   drills follow the rotations of an algorithm, and turning the cube upside
-  down and back at once saves the solve
+  down and back at once saves the solve. `-g` reverses the setting for one
+  session: see [The gyroscope](docs/GYROSCOPE.md)
 - **Several cubes, one configuration**: declare each of your cubes under its
   own label and switch with `-b <label>`, each carrying its own gyroscope and
   rotation settings
@@ -576,9 +577,9 @@ Bluetooth:
                         Select the Bluetooth-connected cube, by label or
                         address. "auto" scans for any cube, "off" solves
                         without one.
-  -g, --enable-gyroscope
-                        Enable the cube's gyroscope, whatever the cube
-                        configures.
+  -g, --disable-gyroscope
+                        Disable the cube's gyroscope.
+                        Default: True.
 
 Analysis:
   -m METHOD, --method METHOD
@@ -689,9 +690,9 @@ Bluetooth:
                         Select the Bluetooth-connected cube, by label or
                         address. "auto" scans for any cube, "off" solves
                         without one.
-  -g, --enable-gyroscope
-                        Enable the cube's gyroscope, whatever the cube
-                        configures.
+  -g, --disable-gyroscope
+                        Disable the cube's gyroscope.
+                        Default: True.
 
 Session:
   -f, --free-play       Disables saving and FSRS scheduling.
