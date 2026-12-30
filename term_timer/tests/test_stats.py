@@ -15,6 +15,7 @@ from term_timer.annotations import ListingFilters
 from term_timer.constants import DNF
 from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
+from term_timer.constants import SECOND_BINS
 from term_timer.constants import TREND_MIN_TIMINGS
 from term_timer.constants import SolveFlag
 from term_timer.interface.design.screen import Screen
@@ -445,6 +446,18 @@ class TestStatisticsComprehensive(unittest.TestCase):
         self.assertTrue(any(edge != int(edge) for edge in edges))
         # Every solve is accounted for across the bins
         self.assertEqual(sum(count for count, _ in result), len(times))
+
+    def test_repartition_of_a_forgotten_timer(self) -> None:
+        """A time of hours takes the widest bins, whatever the gap is."""
+        with patch('term_timer.stats.STATS_DISTRIBUTION', 0):
+            for seconds in (9_999, 10_010, 50_000):
+                with self.subTest(seconds):
+                    stats = Statistics([10 * SECOND, seconds * SECOND])
+                    result = stats.repartition
+
+                    self.assertEqual([count for count, _ in result], [1, 1])
+                    edge = result[-1][1]
+                    self.assertTrue(edge <= seconds < edge + SECOND_BINS[-1])
 
     def test_repartition_plain_numbers(self) -> None:
         """The bins are numbers of Python, never scalars of numpy."""

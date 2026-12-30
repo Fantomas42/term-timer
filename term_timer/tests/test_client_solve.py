@@ -1,9 +1,13 @@
 """Tests for the parts of the terminal client, without a process."""
+import asyncio
+import importlib.util
 import json
 import math
 import os
 import pty
+import signal
 import termios
+import time
 import unittest
 from argparse import Namespace
 from io import StringIO
@@ -25,13 +29,16 @@ from term_timer.arguments import get_arguments
 from term_timer.bluetooth.gyroscope import HOLDS
 from term_timer.bluetooth.gyroscope import HoldTracker
 from term_timer.bluetooth.gyroscope import Quaternion
+from term_timer.client import keyboard as keyboard_module
 from term_timer.client.connection import DaemonGoneError
 from term_timer.client.cube import CubeSource
 from term_timer.client.keyboard import Key
 from term_timer.client.keyboard import Keyboard
+from term_timer.client.launcher import LaunchError
 from term_timer.client.request import session_request
 from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import CLOCK_REACH
+from term_timer.client.solve import RETURNS
 from term_timer.client.solve import SolveClient
 from term_timer.config import USE_GYROSCOPE
 from term_timer.constants import SECOND
@@ -177,6 +184,88 @@ class TestKeyboard(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [call.args for call in region.locate.call_args_list],
             [(12,), (7,)],
+        )
+
+    async def test_place_without_a_region(self) -> None:
+        """An answer nobody waits for is no key either."""
+        keyboard = Keyboard(self.keys.append, self.fail)
+        keyboard.press('\x1b[12;1R', 1)
+        self.assertEqual(self.keys, [])
+
+    async def test_suspended(self) -> None:
+        """Stopped, the shell finds a terminal that shows what is typed."""
+        seen: list[bool] = []
+        with patch(
+                'term_timer.client.keyboard.signal.raise_signal',
+                side_effect=lambda _: seen.append(self.echoes()),
+        ), Keyboard(self.keys.append, self.fail) as keyboard:
+            keyboard.suspend()
+            seen.append(self.echoes())
+        self.assertEqual(seen, [True, False])
+        self.assertTrue(self.echoes())
+
+    async def test_no_way_to_resume(self) -> None:
+        """Whoever ignores Ctrl+Z goes on ignoring it."""
+        former = signal.signal(signal.SIGTSTP, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGTSTP, former)
+        with Keyboard(self.keys.append, self.fail) as keyboard:
+            self.assertFalse(keyboard.suspends)
+        self.assertEqual(signal.getsignal(signal.SIGTSTP), signal.SIG_IGN)
+
+    async def test_terminal_gone(self) -> None:
+        """A terminal closed is given back to nobody, without an error."""
+        keyboard = Keyboard(self.keys.append, self.fail)
+        keyboard.settings = termios.tcgetattr(self.slave)
+        keyboard.descriptor = os.open(os.devnull, os.O_RDONLY)
+        self.addCleanup(os.close, keyboard.descriptor)
+        with self.assertLogs('term_timer.client.keyboard', 'INFO') as logs:
+            keyboard.give_back()
+        self.assertIn('The terminal is gone', logs.output[0])
+
+    async def test_terminal_unreadable(self) -> None:
+        """A terminal that cannot be read is a terminal closed."""
+        closed = Mock()
+        with Keyboard(self.keys.append, closed) as keyboard, patch(
+                'term_timer.client.keyboard.os.read', side_effect=OSError,
+        ):
+            keyboard.read()
+        closed.assert_called_once_with()
+        self.assertEqual(self.keys, [])
+
+    async def test_windows(self) -> None:
+        """Without anything to be told by, the keyboard is looked at."""
+        typed = [b'a', b'b']
+        console = MagicMock(
+            kbhit=lambda: bool(typed), getch=lambda: typed.pop(0),
+        )
+        spec = importlib.util.spec_from_file_location(
+            'windows_keyboard', keyboard_module.__file__,
+        )
+        assert spec is not None  # ruff: ignore[assert]
+        assert spec.loader is not None  # ruff: ignore[assert]
+        windows = importlib.util.module_from_spec(spec)
+        with patch.dict('sys.modules', msvcrt=console), \
+                patch('sys.platform', 'win32'):
+            spec.loader.exec_module(windows)
+
+        heard = asyncio.Event()
+
+        def pressed(key: Key) -> None:
+            self.keys.append(key)
+            if key.char == 'c':
+                heard.set()
+
+        with windows.Keyboard(pressed, self.fail) as keyboard:
+            self.assertEqual([key.char for key in self.keys], ['a', 'b'])
+            typed.append(b'c')
+            async with asyncio.timeout(5):
+                await heard.wait()
+        self.assertTrue(keyboard.poll.cancelled())
+        self.assertTrue(self.echoes())
+
+        # Never looked at, there is nothing to stop
+        windows.Keyboard(self.keys.append, self.fail).__exit__(
+            None, None, None,
         )
 
 
@@ -989,3 +1078,291 @@ class TestSolveClient(unittest.IsolatedAsyncioTestCase):
         request = session_request(parse('-o', 'auto'), '', [])
         self.assertNotEqual(request['orientation'], 'auto')
         self.assertEqual(json.loads(json.dumps(request)), request)
+
+
+class AccidentsTestCase(unittest.IsolatedAsyncioTestCase):
+    """A client whose sentences are listened to."""
+
+    def setUp(self) -> None:
+        """Take a client, hearing neither the sounds nor the daemon."""
+        self.client = build_client()
+        self.client.info = {'name': 'default'}
+        sounds = patch('term_timer.client.solve.SOUND_PLAYER')
+        self.sounds = sounds.start()
+        self.addCleanup(sounds.stop)
+        self.said: list[str] = []
+        say = patch.object(
+            self.client.screen, 'say',
+            side_effect=lambda text, *_: self.said.append(text),
+        )
+        say.start()
+        self.addCleanup(say.stop)
+
+    def refuse(self, error: Exception) -> None:
+        """Have the daemon answer everything with an error."""
+        self.client.daemon.request = AsyncMock(  # type: ignore[method-assign]
+            side_effect=error,
+        )
+
+    def tell(self, topic: str, **data: Any) -> None:  # ruff: ignore[any-type]
+        """Have the daemon tell something."""
+        self.client.daemon.events.put_nowait(
+            {'topic': topic, 'sid': 's1', 'data': data},
+        )
+
+
+class TestSession(AccidentsTestCase):
+    """What goes wrong around a session, and what is said of it."""
+
+    async def test_no_terminal(self) -> None:
+        """Without a terminal there is no session."""
+        with patch('sys.stdin') as stdin:
+            stdin.isatty.return_value = False
+            self.assertEqual(await self.client.run(), 1)
+        self.assertEqual(self.said, ['A solving session needs a terminal.'])
+
+    async def test_not_proceeding(self) -> None:
+        """A session with nothing to do connects no cube."""
+        connect = AsyncMock()
+        with patch.multiple(
+                self.client, reach=AsyncMock(), enter=AsyncMock(),
+                announce=Mock(return_value=False), connect_cube=connect,
+        ):
+            self.assertEqual(await self.client.live(), 1)
+        connect.assert_not_called()
+
+    async def test_daemon_gone_as_it_opens(self) -> None:
+        """A daemon leaving without a word is told as such."""
+        self.client.daemon.events.put_nowait(None)
+        with self.assertRaisesRegex(LaunchError, 'see its log'):
+            self.client.read_info()
+
+    async def test_last_word(self) -> None:
+        """Only the last word on each topic is kept."""
+        self.client.snapshot = {'session.progress': {'done': 3}}
+        self.tell('session.scramble', scramble='R')
+        self.tell('session.scramble', scramble='U')
+        self.tell('daemon.stopping', restart=True)
+        self.client.drain()
+        self.assertTrue(self.client.stopping and self.client.restarting)
+        self.assertEqual(
+            self.client.snapshot['session.scramble'], {'scramble': 'U'},
+        )
+        self.assertNotIn('session.progress', self.client.snapshot)
+
+    async def test_terminal_gone_while_leaving(self) -> None:
+        """The session is closed, even if nothing can be drawn."""
+        with (
+                patch.object(
+                    self.client, 'take_leave', AsyncMock(side_effect=OSError),
+                ),
+                patch.object(self.client.screen, 'still', AsyncMock()),
+                self.assertLogs('term_timer.client.solve', 'INFO') as logs,
+        ):
+            await self.client.leave()
+        self.assertIn('Nothing can be drawn', logs.output[0])
+        self.assertTrue(self.client.leaving)
+
+    async def test_session_taken_by_another(self) -> None:
+        """A session taken meanwhile is not taken back, another is opened."""
+        self.client.daemon.welcome = {'sessions': [{'sid': 's9'}]}
+        self.refuse(ProtocolError(ErrorCode.WRONG_STATE, 'Taken'))
+        with (
+                patch.object(self.client, 'is_ours', return_value=True),
+                self.assertRaises(ProtocolError),
+        ):
+            await self.client.enter()
+        self.assertFalse(self.client.taken_back)
+        self.assertEqual(
+            [name for name, _ in commands(self.client)],
+            ['session.pilot', 'session.open'],
+        )
+
+    def test_whose_session(self) -> None:
+        """One left here is known by its name, a replay takes none back."""
+        session = {'sid': 's1', 'snapshot': {}}
+        self.assertTrue(self.client.is_ours(session))
+        self.assertFalse(self.client.is_ours({**session, 'sid': 's2'}))
+        self.client.sid = ''
+        self.client.replaying = True
+        self.assertFalse(self.client.is_ours(session))
+
+    def test_unsaved_attempt_of_a_lost_session(self) -> None:
+        """Whoever lost a solve is told so."""
+        self.client.pending = self.client.build_solve(
+            {'date': 1, 'time': SECOND, 'scramble': 'R'}, 4,
+        )
+        self.client.close_books()
+        self.assertEqual(self.said, ['The last solve could not be saved.'])
+        self.assertEqual(self.client.solves, [])
+
+    async def test_arriving(self) -> None:
+        """Over already, or gone meanwhile, a session is not arrived in."""
+        arrive, gone = AsyncMock(side_effect=DaemonGoneError('x')), AsyncMock()
+        with patch.multiple(self.client, arrive=arrive, on_gone=gone):
+            await self.client.arrive_or_return()
+            gone.assert_awaited_once_with()
+
+            self.client.reason = 'closed'
+            await self.client.arrive_or_return()
+        arrive.assert_awaited_once_with()
+
+    async def test_restored_at_its_end(self) -> None:
+        """A session that ended meanwhile is not drawn any further."""
+        self.client.snapshot = {
+            'session.state': {'state': 'saving', 'counter': 3},
+            'session.info': {}, 'session.stats': {},
+            'session.end': {'reason': 'closed'},
+        }
+        with patch.object(self.client, 'on_end', AsyncMock()) as end:
+            await self.client.restore()
+        end.assert_awaited_once_with({'reason': 'closed'})
+        self.assertIsNone(self.client.pending)
+
+    def test_events_of_others(self) -> None:
+        """Neither another session nor an unknown topic is followed."""
+        for sid, topic in (('s2', 'session.state'), ('s1', 'cube.gyro')):
+            self.client.dispatch({'sid': sid, 'topic': topic, 'data': {}})
+        self.assertTrue(self.client.inbox.empty())
+
+    async def test_daemon_gone(self) -> None:
+        """Nobody looks for the daemon once the session is over."""
+        self.refuse(DaemonGoneError('gone'))
+        await self.client.ask('attempt.stop')
+
+        self.client.leaving = True
+        await self.client.on_gone()
+        self.assertEqual(self.client.reason, 'gone')
+        await self.client.on_gone()
+        self.assertEqual(self.said, [])
+
+    async def test_daemon_that_keeps_leaving(self) -> None:
+        """A daemon gone again and again is given up."""
+        reach = AsyncMock(side_effect=DaemonGoneError('gone'))
+        with (
+                patch.object(self.client, 'reach', reach),
+                patch.object(self.client.daemon, 'close', AsyncMock()),
+                self.assertRaisesRegex(LaunchError, 'keeps leaving'),
+        ):
+            await self.client.on_gone()
+        self.assertEqual(reach.await_count, RETURNS)
+
+
+class TestAttempts(AccidentsTestCase):
+    """What goes wrong during an attempt, and with its cube."""
+
+    async def test_cube_not_found(self) -> None:
+        """The daemon is told that the search failed."""
+        with (
+                patch.object(
+                    self.client.cube, 'connect', AsyncMock(return_value=False),
+                ),
+                patch.object(self.client.daemon, 'send', AsyncMock()) as send,
+        ):
+            self.assertFalse(await self.client.look_for_cube())
+            self.assertEqual(
+                [call.kwargs['reason'] for call in send.call_args_list],
+                ['scanning', 'failed'],
+            )
+
+            # Before there is a session, there is nobody to tell
+            self.client.sid = ''
+            await self.client.tell_link('failed')
+            self.assertEqual(send.call_count, 2)
+
+    async def test_cube_not_attached(self) -> None:
+        """A cube refused sends nothing to the daemon."""
+        self.client.cube.followed = None
+        await self.client.attach()
+        self.assertEqual(commands(self.client), [])
+
+        self.client.cube.followed = FollowedCube(SOLVED)
+        self.refuse(ProtocolError(ErrorCode.WRONG_STATE, 'No'))
+        with self.assertRaises(ProtocolError):
+            await self.client.attach()
+        self.assertIsNone(self.client.cube.send)
+
+    async def test_cube_looked_for_again(self) -> None:
+        """Found, it is attached; not found, the question comes back."""
+        attach = AsyncMock(side_effect=DaemonGoneError('gone'))
+        prompt = AsyncMock()
+        for found, prompts in ((True, 0), (False, 1)):
+            with self.subTest(found=found), patch.multiple(
+                    self.client, attach=attach, prompt=prompt,
+                    look_for_cube=AsyncMock(return_value=found),
+            ):
+                await self.client.replace_cube('b')
+            attach.assert_awaited_once_with()
+            self.assertEqual(prompt.await_count, prompts)
+
+    async def test_keys(self) -> None:
+        """A cube is given another scramble, and nothing is asked at rest."""
+        self.client.state = 'init'
+        await self.client.on_key(Key(' ', 10))
+        self.assertEqual(commands(self.client), [])
+
+        self.client.state = 'scrambling'
+        await self.client.on_key(Key(' ', 10))
+        self.assertEqual(commands(self.client), [('attempt.skip', {})])
+
+    async def test_end_of_the_inspection(self) -> None:
+        """It starts the solve, unless it is the one of a former attempt."""
+        self.client.state, self.client.inspections = 'inspecting', 2
+        await self.client.on_timeout(1)
+        self.assertEqual(commands(self.client), [])
+
+        await self.client.on_timeout(2)
+        (command, args), = commands(self.client)
+        self.assertEqual(command, 'attempt.start')
+        self.assertEqual(args['cause'], 'timeout')
+
+    async def test_inspection_taken_back(self) -> None:
+        """An inspection already begun is not given its whole length."""
+        with patch.object(self.client.screen, 'start_inspection') as start:
+            self.client.inspect(15, time.perf_counter_ns() - 5 * SECOND)
+            self.client.inspect(15, time.perf_counter_ns() - 60 * SECOND)
+        first, second = (call.args[0] for call in start.call_args_list)
+        self.assertTrue(9 < first <= 10, first)
+        self.assertEqual(second, 0)
+
+    async def test_result(self) -> None:
+        """A solve that is in no file is told, once it is shown."""
+        with patch.object(self.client.screen, 'result_line') as line:
+            await self.client.show_result()
+            line.assert_not_called()
+
+            self.client.pending = self.client.build_solve(
+                {'date': 1, 'time': SECOND, 'scramble': 'R'}, 4,
+            )
+            await self.client.show_result()
+            line.assert_called_once()
+        self.assertEqual(
+            self.said, ['This solve is not saved, deciding tries again.'],
+        )
+
+    async def test_settled_without_a_word(self) -> None:
+        """Neither a solve made elsewhere nor a free one is commented."""
+        with patch.object(self.client.screen, 'verdict_line') as line:
+            await self.client.on_solve({'flag': ''})
+            self.assertEqual(self.client.attempts, 1)
+            self.assertEqual(self.client.solves, [])
+
+            self.client.options.free_play = True
+            self.client.pending = self.client.build_solve(
+                {'date': 1, 'time': SECOND, 'scramble': 'R'}, 4,
+            )
+            await self.client.on_solve({'flag': ''})
+            self.assertEqual(len(self.client.solves), 1)
+        line.assert_not_called()
+
+    async def test_scramble_skipped(self) -> None:
+        """A scramble passed is closed as such."""
+        with patch.object(self.client.screen, 'close_scramble') as close:
+            await self.client.on_cancel({'counter': 4, 'reason': 'skipped'})
+        self.assertEqual(close.call_args_list[0].args, ('skipped',))
+
+    async def test_crash(self) -> None:
+        """A session that crashed ends the command on an error."""
+        await self.client.on_end({'reason': 'crashed'})
+        self.assertEqual(self.client.code, 1)
+        self.assertIn('crashed in the daemon', self.said[0])

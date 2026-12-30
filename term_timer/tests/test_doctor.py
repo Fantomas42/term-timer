@@ -1,18 +1,32 @@
 """Tests for solve diagnostics grouping."""
 import unittest
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from typing import cast
 
+from term_timer.constants import SECOND
 from term_timer.doctor import Diagnostic
 from term_timer.doctor import DiagnosticCategory
 from term_timer.doctor import DiagnosticSeverity
 from term_timer.doctor import DoctorFinding
 from term_timer.doctor import aggregate_solve_diagnostics
+from term_timer.doctor import check_global_efficiency
+from term_timer.doctor import check_global_recognition
+from term_timer.doctor import check_global_rotation
+from term_timer.doctor import check_step_cross
+from term_timer.doctor import check_step_f2l
+from term_timer.doctor import check_step_oll
+from term_timer.doctor import check_step_pll
 from term_timer.doctor import generate_solve_diagnostics
 from term_timer.doctor import group_doctor_findings
 from term_timer.doctor import group_solve_diagnostics
 from term_timer.doctor import modal_diagnostic_severity
 from term_timer.doctor import typical_expected_value
+from term_timer.methods.cfop import CFOPAnalyser
 from term_timer.solve import Solve
+
+if TYPE_CHECKING:
+    from term_timer.methods.annotations import StepSummary
 
 
 def make_diagnostic(
@@ -415,3 +429,247 @@ class GenerateSolveDiagnosticsMethodsTestCase(unittest.TestCase):
                 solve = self.make_solve(method_name)
                 diagnostics = generate_solve_diagnostics(solve)
                 self.assertIsInstance(diagnostics, list)
+
+
+def make_step(name: str, **fields: object) -> 'StepSummary':
+    """
+    Build the summary of a step nothing can be said about.
+
+    Returns:
+        The step, with the given fields.
+
+    """
+    step: dict[str, object] = {
+        'type': 'step', 'name': name, 'case': '', 'moves': [],
+        'moves_prettified': make_moves(0),
+        'total': 2 * SECOND, 'execution': SECOND, 'total_percent': 0.0,
+        'step_recognition_percent': 0.0, 'aufs': [0, 0],
+    }
+    return cast('StepSummary', step | fields)
+
+
+def make_moves(htm: int) -> SimpleNamespace:
+    """
+    Build the moves of a step, of which only the count is read.
+
+    Returns:
+        The moves.
+
+    """
+    return SimpleNamespace(metrics=SimpleNamespace(htm=htm))
+
+
+def make_figures(**fields: object) -> Solve:
+    """
+    Build a solve out of the figures the checks read.
+
+    Returns:
+        A solve nothing can be said about, but for the given fields.
+
+    """
+    figures: dict[str, object] = {
+        'time': 20 * SECOND, 'move_speed': SECOND / 5,
+        'step_missed_moves': 0, 'transition_missed_moves': 0,
+        'rotations': 0, 'aufs': 0,
+        'recognition_percent': 0.0, 'recognition_pause_time': 5 * SECOND,
+        'compute_fluency': lambda _: 100,
+        'method_applied': SimpleNamespace(
+            norms=CFOPAnalyser.norms, summary=[],
+        ),
+    }
+    return cast('Solve', SimpleNamespace(**(figures | fields)))
+
+
+class ChecksTestCase(unittest.TestCase):
+    """What each check says around its thresholds."""
+
+    def severities(
+            self, diagnostics: list[Diagnostic], category: DiagnosticCategory,
+    ) -> list[DiagnosticSeverity]:
+        """
+        Give the severities found, all being of one category.
+
+        Returns:
+            The severities.
+
+        """
+        for diagnostic in diagnostics:
+            self.assertEqual(diagnostic['category'], category)
+            self.assertGreater(diagnostic['impact_seconds'], 0)
+        return [diagnostic['severity'] for diagnostic in diagnostics]
+
+    def test_rotations(self) -> None:
+        """Rotations are too many past 4, and far too many past 8."""
+        for rotations, expected in (
+                (4, []),
+                (5, [DiagnosticSeverity.MEDIUM]),
+                (9, [DiagnosticSeverity.HIGH]),
+        ):
+            with self.subTest(rotations):
+                self.assertEqual(
+                    self.severities(
+                        check_global_rotation(
+                            make_figures(rotations=rotations),
+                        ),
+                        DiagnosticCategory.ROTATIONS_EXCESSIVE,
+                    ),
+                    expected,
+                )
+
+    def test_aufs(self) -> None:
+        """The AUFs are too many past 6."""
+        for aufs, expected in ((6, []), (7, [DiagnosticSeverity.MEDIUM])):
+            with self.subTest(aufs):
+                self.assertEqual(
+                    self.severities(
+                        check_global_rotation(make_figures(aufs=aufs)),
+                        DiagnosticCategory.AUFS_EXCESSIVE,
+                    ),
+                    expected,
+                )
+
+    def test_transitions(self) -> None:
+        """The moves lost between the steps are too many past 5."""
+        for missed, expected in ((5, []), (6, [DiagnosticSeverity.HIGH])):
+            with self.subTest(missed):
+                found = self.severities(
+                    check_global_efficiency(
+                        make_figures(transition_missed_moves=missed),
+                    ),
+                    DiagnosticCategory.EFFICIENCY_TRANSITIONS,
+                )
+                self.assertEqual(
+                    [severity for severity in found
+                     if severity == DiagnosticSeverity.HIGH],
+                    expected,
+                )
+
+    def test_recognition(self) -> None:
+        """The recognition is slow past 25%, and critical past 40%."""
+        for percent, expected in (
+                (25.0, []),
+                (26.0, [DiagnosticSeverity.HIGH]),
+                (41.0, [DiagnosticSeverity.CRITICAL]),
+        ):
+            with self.subTest(percent):
+                self.assertEqual(
+                    self.severities(
+                        check_global_recognition(
+                            make_figures(recognition_percent=percent),
+                        ),
+                        DiagnosticCategory.RECOGNITION_SLOW,
+                    ),
+                    expected,
+                )
+
+    def test_recognition_without_a_norm(self) -> None:
+        """A method saying nothing of the recognition is not judged."""
+        method = SimpleNamespace(norms={}, summary=[])
+
+        self.assertEqual(
+            check_global_recognition(
+                make_figures(recognition_percent=90, method_applied=method),
+            ),
+            [],
+        )
+
+    def test_cross_moves(self) -> None:
+        """A cross is long past 8 moves, and too long past 10."""
+        for htm, expected in (
+                (8, []),
+                (9, [DiagnosticSeverity.MEDIUM]),
+                (11, [DiagnosticSeverity.HIGH]),
+        ):
+            with self.subTest(htm):
+                step = make_step('Cross', moves_prettified=make_moves(htm))
+                self.assertEqual(
+                    self.severities(
+                        check_step_cross(make_figures(), step),
+                        DiagnosticCategory.PLANNING_CROSS,
+                    ),
+                    expected,
+                )
+
+    def test_extended_cross(self) -> None:
+        """A cross taking a pair along has the moves of both."""
+        step = make_step('XCross', moves_prettified=make_moves(11))
+
+        self.assertEqual(check_step_cross(make_figures(), step), [])
+
+    def test_last_layer_recognition(self) -> None:
+        """A PLL read for too long is told, with the case to train."""
+        found = check_step_pll(
+            make_figures(),
+            make_step('PLL', case='Ua', step_recognition_percent=11.0),
+        )
+
+        self.assertEqual(
+            self.severities(found, DiagnosticCategory.RECOGNITION_SLOW),
+            [DiagnosticSeverity.HIGH],
+        )
+        self.assertEqual(
+            found[0]['command'], 'term-timer train -s pll -c "Ua"',
+        )
+
+    def test_last_layer_moves(self) -> None:
+        """A case done in twice its moves is told."""
+        for name, case, check in (
+                ('OLL', '27', check_step_oll), ('PLL', 'Ua', check_step_pll),
+        ):
+            with self.subTest(name):
+                step = make_step(
+                    name, case=case, moves_prettified=make_moves(30),
+                )
+                self.assertEqual(
+                    self.severities(
+                        check(make_figures(), step),
+                        DiagnosticCategory.EFFICIENCY_ALGORITHMS,
+                    ),
+                    [DiagnosticSeverity.MEDIUM],
+                )
+
+    def test_last_layer_unknown_case(self) -> None:
+        """The moves of a case nobody recognised are not judged."""
+        for name, check in (('OLL', check_step_oll), ('PLL', check_step_pll)):
+            with self.subTest(name):
+                step = make_step(name, moves_prettified=make_moves(30))
+                self.assertEqual(check(make_figures(), step), [])
+
+    def test_last_layer_aufs(self) -> None:
+        """Both AUFs of a PLL count together."""
+        step = make_step('PLL', case='Ua', aufs=[2, 3])
+
+        self.assertEqual(
+            self.severities(
+                check_step_pll(make_figures(), step),
+                DiagnosticCategory.AUFS_EXCESSIVE,
+            ),
+            [DiagnosticSeverity.MEDIUM],
+        )
+
+    def test_skipped(self) -> None:
+        """A step nobody had to do is not judged."""
+        for name, check in (
+                ('Cross', check_step_cross),
+                ('OLL', check_step_oll),
+                ('PLL', check_step_pll),
+        ):
+            with self.subTest(name):
+                step = make_step(
+                    name, type='skipped', total_percent=90.0,
+                    moves_prettified=make_moves(30),
+                )
+                self.assertEqual(check(make_figures(), step), [])
+
+    def test_without_a_method(self) -> None:
+        """A solve nobody analysed is not judged."""
+        solve = make_figures(method_applied=None, recognition_percent=90.0)
+        step = make_step('PLL', total_percent=90.0)
+
+        self.assertEqual(check_global_recognition(solve), [])
+        for check in (
+                check_step_cross, check_step_f2l,
+                check_step_oll, check_step_pll,
+        ):
+            with self.subTest(check.__name__):
+                self.assertEqual(check(solve, step), [])

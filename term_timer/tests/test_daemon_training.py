@@ -3,11 +3,14 @@ import asyncio
 import json
 import tempfile
 import unittest
+from collections.abc import Callable
 from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 from typing import Any
+from typing import cast
 from unittest.mock import patch
 
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
@@ -19,15 +22,21 @@ from term_timer.daemon.queries import QUERIES
 from term_timer.daemon.queries import TRAININGS_QUERY
 from term_timer.daemon.queries import read_query
 from term_timer.daemon.settings import Settings
+from term_timer.daemon.training import TrainedAttempt
 from term_timer.daemon.training import TrainingSession
+from term_timer.fsrs.storage import Trainings
 from term_timer.hosting.session import Party
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import Kind
 from term_timer.protocol.frames import ProtocolError
 from term_timer.tests.trainings import CARDLESS
+from term_timer.tests.trainings import LEARNING
 from term_timer.tests.trainings import REVIEW
 from term_timer.tests.trainings import make_trainings
+
+if TYPE_CHECKING:
+    from term_timer.engine.events import Settle
 
 MS = 1_000_000
 
@@ -331,6 +340,139 @@ class TestTrainingSession(TrainingTestCase):
                 await self.settle(session)
 
         self.play(scenario())
+
+    def test_discarded_unwritten(self) -> None:
+        """An attempt the disk refused is thrown away without the disk."""
+        async def scenario() -> None:
+            session = self.build()
+            await session.open(TERM)
+            with (
+                    patch(
+                        'term_timer.daemon.storage.write_atomically',
+                        side_effect=OSError('No space left'),
+                    ),
+                    self.assertLogs('term_timer.daemon', 'ERROR'),
+            ):
+                await self.attempt(session)
+                await self.settle(session, 'discard')
+            self.assertEqual(session.store.timings(REVIEW), [2000])
+            self.assertEqual(self.content, self.before)
+
+        self.play(scenario())
+
+    def test_changed_under_the_decision(self) -> None:
+        """A case reviewed or gone meanwhile is not rated again."""
+        for change, warning in (
+                (lambda content: content[REVIEW].update(
+                    fsrs=content[LEARNING]['fsrs'],
+                ), 'reviewed meanwhile'),
+                (lambda content: content.pop(REVIEW), 'is gone'),
+        ):
+            async def scenario(
+                    change: Callable[[dict[str, Any]], object] = change,
+                    warning: str = warning,
+            ) -> None:
+                session = self.build(rating='auto')
+                await session.open(TERM)
+                await self.attempt(session)
+                attempt = session.attempt
+                self.assertIsNotNone(attempt)
+                if warning == 'reviewed meanwhile':
+                    # Written with a card, as an attempt on a cube is
+                    attempt.card = attempt.former  # type: ignore[union-attr]
+                content = self.content
+                change(content)
+                self.path.write_text(json.dumps(content), 'utf-8')
+                with self.assertLogs(
+                        'term_timer.daemon.training', 'WARNING',
+                ) as logs:
+                    await self.settle(session, rating=3)
+                self.assertIn(warning, logs.output[0])
+                self.assertEqual(self.content, content)
+
+            with self.subTest(warning):
+                self.play(scenario())
+                self.path.write_text(json.dumps(self.before), 'utf-8')
+
+    def test_unreadable_between_two_attempts(self) -> None:
+        """The next case is chosen from what was read last."""
+        async def scenario() -> None:
+            session = self.build()
+            await session.open(TERM)
+            await self.attempt(session)
+            await self.settle(session)
+            self.path.write_text('{ broken', 'utf-8')
+            with self.assertLogs('term_timer.daemon.training', 'ERROR'):
+                self.assertIsNotNone(session.choose())
+
+        self.play(scenario())
+
+    def test_not_ready(self) -> None:
+        """Nothing is known before the session opens, nor decided."""
+        session = self.build()
+        for ask in (
+                lambda: session.cases,
+                lambda: session.trained,
+                lambda: session.settle(cast('Settle', None)),
+        ):
+            with self.assertRaises(RuntimeError):
+                ask()
+
+        with self.assertNoLogs('term_timer.daemon.training'):
+            session.log_lost()
+
+
+class TestTrainedAttempt(unittest.TestCase):
+    """An attempt taken out of a file that changed in the meantime."""
+
+    def withdraw(self, attempt: TrainedAttempt, trainings: Trainings) -> str:
+        """
+        Take an attempt back, the file lacking something of it.
+
+        Returns:
+            What is said in the log.
+
+        """
+        with self.assertLogs('term_timer.daemon.training', 'WARNING') as logs:
+            attempt.withdraw(trainings)
+
+        return logs.output[0]
+
+    def test_case_gone(self) -> None:
+        """A case deleted meanwhile does not come back."""
+        trainings = make_trainings()
+        del trainings.cases[REVIEW]
+
+        self.assertIn(
+            'is gone',
+            self.withdraw(TrainedAttempt(REVIEW, 1, 1500), trainings),
+        )
+        self.assertNotIn(REVIEW, trainings.cases)
+
+    def test_time_gone(self) -> None:
+        """The other times of the case are left alone."""
+        trainings = make_trainings()
+
+        self.assertIn(
+            'A time of', self.withdraw(
+                TrainedAttempt(REVIEW, 1, 1500), trainings,
+            ),
+        )
+        self.assertEqual(trainings.cases[REVIEW].timings, [2000])
+
+    def test_card_reviewed(self) -> None:
+        """A card given by another session on top of it is kept."""
+        trainings = make_trainings()
+        case = trainings.cases[REVIEW]
+        card = case.fsrs_card
+        attempt = TrainedAttempt(
+            REVIEW, 1, None, card=trainings.cases[LEARNING].fsrs_card,
+        )
+
+        self.assertIn(
+            'reviewed meanwhile', self.withdraw(attempt, trainings),
+        )
+        self.assertIs(case.fsrs_card, card)
 
 
 class TestTrainingRequests(TrainingTestCase):

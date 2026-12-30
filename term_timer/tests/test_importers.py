@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from term_timer.importers import Importer
+from term_timer.solve import SolveData
 
 
 class TestImporterTimeToNs(unittest.TestCase):
@@ -147,3 +148,106 @@ class TestImporterCstimerPhases(unittest.TestCase):
 
         self.assertEqual(solves[0]['time'], 12_340_000_000)
         self.assertEqual(solves[0]['flag'], '+2')
+
+    def test_cstimer_json_did_not_finish(self) -> None:
+        """A DNF is kept, and so are the moves of a smart cube."""
+        data = {
+            'session1': [
+                [[-1, 15230], 'R U F', 'oups', 1732000000,
+                 ["R@0 U'@200", '333']],
+            ],
+            'properties': {'sessionData': json.dumps({'1': {'opt': {}}})},
+        }
+
+        solves = Importer.cstimer_json(data)
+
+        self.assertEqual(solves[0]['flag'], 'DNF')
+        self.assertEqual(solves[0]['comment'], 'oups')
+        self.assertEqual(solves[0]['moves'], "R@0 U'@200")
+
+    def test_cstimer_json_sessions(self) -> None:
+        """An empty session, or one of another puzzle, is left out."""
+        solve = [[0, 15230], 'R U F', '', 1732000000]
+        data = {
+            'session1': [],
+            'session2': [solve],
+            'session3': [solve],
+            'properties': {
+                'sessionData': json.dumps({
+                    '1': {}, '2': {'opt': {'scrType': 'pyrm'}}, '3': {},
+                }),
+            },
+        }
+
+        self.assertEqual(len(Importer.cstimer_json(data)), 1)
+
+
+class TestImporterCubeast(unittest.TestCase):
+    """Tests for the solves of Cubeast."""
+
+    header = 'id,date,dnf,time\n'
+
+    @staticmethod
+    def line(date: str, dnf: str, moves: str) -> str:
+        """
+        Spell a solve as Cubeast does.
+
+        Returns:
+            Its line.
+
+        """
+        fields = [''] * 20
+        fields[1] = f'{ date } UTC'
+        fields[2] = dnf
+        fields[3] = '15230'
+        fields[6] = 'GAN12'
+        fields[14] = moves
+        fields[16] = 'lent'
+        fields[19] = 'R U F'
+
+        return f'{ ",".join(fields) }\n'
+
+    @staticmethod
+    def read(name: str, content: str) -> list[SolveData] | None:
+        """
+        Read a file.
+
+        Returns:
+            Its solves, None when its format is unknown.
+
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / name
+            path.write_text(content, encoding='utf-8')
+            return Importer().read_file(path)
+
+    def test_file(self) -> None:
+        """The solves come oldest first, their moves being dated."""
+        solves = self.read('cubeast.csv', ''.join([
+            self.header,
+            self.line('2026-11-20 10:01:00', 'true', ''),
+            self.line('2026-11-20 10:00:00', 'false', "R[0] U'[200] "),
+        ])) or []
+
+        self.assertEqual(
+            [solve.get('flag') for solve in solves], [None, 'DNF'],
+        )
+        self.assertEqual(solves[0]['time'], 15_230_000_000)
+        self.assertEqual(solves[0]['moves'], "R@0 U'@200")
+        self.assertEqual(solves[0]['device'], 'GAN12')
+        self.assertEqual(solves[0]['comment'], 'lent')
+        self.assertEqual(solves[0]['scramble'], 'R U F')
+
+    def test_json_file(self) -> None:
+        """An export of csTimer is known by its extension."""
+        content = json.dumps({
+            'session1': [[[0, 15230], 'R U F', '', 1732000000]],
+            'properties': {'sessionData': json.dumps({'1': {}})},
+        })
+
+        self.assertEqual(len(self.read('export.txt', content) or []), 1)
+
+    def test_unknown_format(self) -> None:
+        """What nobody knows is told apart from an empty export."""
+        self.assertIsNone(self.read('export.csv', 'a,b\n1,2\n'))
+        self.assertIsNone(self.read('export.xml', '<a/>'))

@@ -839,7 +839,7 @@ class CubeCard(Vertical):
     }
     """
 
-    def __init__(self, index: int, label: str, data: dict[str, Any]) -> None:
+    def __init__(self, label: str, data: dict[str, Any]) -> None:
         """
         Initialize the card of one cube.
 
@@ -848,12 +848,11 @@ class CubeCard(Vertical):
         one explicitly set to the value it would have inherited.
 
         Args:
-            index: Rank of the card, making its identifier unique.
             label: Label naming the cube, empty for a cube being added.
             data: Configuration table of the cube.
 
         """
-        super().__init__(id=f'cube-{ index }', classes='cube-card')
+        super().__init__(classes='cube-card')
         self.label_name = label
         self.data = data
 
@@ -1102,7 +1101,8 @@ class BluetoothSection(ConfigSection):
     @property
     def cards(self) -> list[CubeCard]:
         """The cube cards currently edited."""
-        return list(self.query(CubeCard))
+        # One being removed stays there for a while, no longer displayed
+        return [card for card in self.query(CubeCard) if card.display]
 
     def load_config(self) -> None:
         """Load Bluetooth configuration."""
@@ -1121,8 +1121,8 @@ class BluetoothSection(ConfigSection):
 
         configured: dict[str, Any] = bluetooth_config.get('cubes', {})
 
-        for index, (label, data) in enumerate(configured.items()):
-            cubes.mount(CubeCard(index, str(label), data))
+        for label, data in configured.items():
+            cubes.mount(CubeCard(str(label), data))
 
         # Cards answer with their configured label until they compose
         self.refresh_defaults(
@@ -1134,7 +1134,7 @@ class BluetoothSection(ConfigSection):
         cubes = self.query_one('#cubes', Vertical)
 
         if event.button.has_class('cube-add'):
-            cubes.mount(CubeCard(len(self.cards), '', {}))
+            cubes.mount(CubeCard('', {}))
         elif event.button.has_class('cube-remove'):
             for node in event.button.ancestors_with_self:
                 if isinstance(node, CubeCard):

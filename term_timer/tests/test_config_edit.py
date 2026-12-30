@@ -2,7 +2,9 @@
 import asyncio
 import tempfile
 import unittest
+from collections.abc import Callable
 from contextlib import AsyncExitStack
+from functools import partial
 from pathlib import Path
 from typing import Any
 from typing import ClassVar
@@ -13,14 +15,20 @@ from textual.app import App
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.widgets import Button
+from textual.widgets import Checkbox
 from textual.widgets import Collapsible
 from textual.widgets import Input
 from textual.widgets import Select
+from textual.widgets import SelectionList
+from textual.widgets import Static
 from textual.widgets import TabbedContent
 
 from term_timer.config_edit.app import ConfigEditApp
+from term_timer.config_edit.app import run_config_edit
 from term_timer.config_edit.sections import BluetoothSection
+from term_timer.config_edit.sections import ConfigSection
 from term_timer.config_edit.sections import DisplaySection
+from term_timer.config_edit.sections import ServerSection
 from term_timer.config_edit.toolbar import ConfigToolbar
 
 # Ceiling guarding against a section that never finishes loading,
@@ -195,6 +203,35 @@ class TestBluetoothSectionCubes(BluetoothSectionTestCase):
         self.assertEqual(self.saved['default'], '')
 
 
+class TestBluetoothSectionReset(BluetoothSectionTestCase):
+    """Tests for the cubes coming back as they were."""
+
+    async def test_reset(self) -> None:
+        """The cards are the ones of the file, the default one included."""
+        former = self.saved
+        self.section.cards[0].query_one('.cube-label', Input).value = 'other'
+        self.section.query_one('.cube-add', Button).press()
+        await self.pilot.pause()
+        self.assertNotEqual(self.saved, former)
+
+        for _ in range(2):
+            self.section.load_config()
+            await self.pilot.pause()
+
+            self.assertEqual(len(self.section.cards), len(former['cubes']))
+            self.assertEqual(self.saved, former)
+
+    async def test_adding_after_a_removal(self) -> None:
+        """A cube can be added once another one is gone."""
+        count = len(self.section.cards)
+        self.section.cards[0].query_one('.cube-remove', Button).press()
+        await self.pilot.pause()
+        self.section.query_one('.cube-add', Button).press()
+        await self.pilot.pause()
+
+        self.assertEqual(len(self.section.cards), count)
+
+
 class TestBluetoothSectionFolding(BluetoothSectionTestCase):
     """Tests for the cards folding the cubes they edit."""
 
@@ -285,6 +322,162 @@ class TestConfigEditApp(unittest.IsolatedAsyncioTestCase):
             section = app.query_one(BluetoothSection)
 
             self.assertTrue(section.is_on_screen)
+
+
+class TestEditing(unittest.IsolatedAsyncioTestCase):
+    """Tests for the whole editor, writing in a throwaway file."""
+
+    async def asyncSetUp(self) -> None:
+        """Open the editor on a configuration of its own."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.config_file = Path(directory.name) / 'config.toml'
+
+        for target, value in (
+                ('sections.CONFIG', {'timer': {'motto': 'Hop'}}),
+                ('toolbar.CONFIG_FILE', self.config_file),
+        ):
+            patcher = patch(f'term_timer.config_edit.{ target }', value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+        self.app = ConfigEditApp()
+        stack = AsyncExitStack()
+        self.pilot = await stack.enter_async_context(self.app.run_test())
+        self.addAsyncCleanup(stack.aclose)
+        await self.wait(
+            lambda: not any(
+                section.is_loading
+                for section in self.app.query(ConfigSection)
+            ),
+        )
+
+    async def wait(self, done: Callable[[], bool]) -> None:
+        """Let the editor work until something is done."""
+        async with asyncio.timeout(SETTLE_TIMEOUT):
+            while not done():
+                await self.pilot.pause()
+
+    async def change(self, motto: str) -> None:
+        """Type another motto."""
+        self.app.query_one('#motto', Input).value = motto
+        await self.wait(lambda: self.app.has_unsaved_changes)
+
+    @property
+    def status(self) -> str:
+        """What the toolbar says."""
+        toolbar = self.app.query_one(ConfigToolbar)
+        return str(toolbar.query_one('.status-message', Static).render())
+
+    async def test_save(self) -> None:
+        """Every section is written, and nothing is left to save."""
+        await self.change('Zou')
+        self.assertIn('unsaved', self.app.sub_title)
+
+        await self.pilot.press('ctrl+s')
+        await self.wait(lambda: not self.app.has_unsaved_changes)
+
+        written = rtoml.load(self.config_file)
+        self.assertEqual(written['timer']['motto'], 'Zou')
+        self.assertEqual(
+            set(written),
+            {'timer', 'cube', 'trainer', 'display', 'bluetooth',
+             'statistics', 'server'},
+        )
+        self.assertNotIn('unsaved', self.app.sub_title)
+        self.assertIn('saved successfully', self.status)
+
+    async def test_save_button(self) -> None:
+        """The button does what the key does."""
+        self.app.query_one('#save-btn', Button).press()
+        await self.wait(self.config_file.exists)
+
+        self.assertIn('saved successfully', self.status)
+
+    async def test_reset(self) -> None:
+        """The former values come back, nothing being written."""
+        motto = self.app.query_one('#motto', Input)
+        for reset in (
+                self.app.action_reset,
+                self.app.query_one('#reset-btn', Button).press,
+        ):
+            await self.change('Zou')
+            reset()
+            await self.wait(lambda: motto.value == 'Hop')
+            self.assertIn('reset', self.status)
+        self.assertFalse(self.config_file.exists())
+
+    async def test_every_field_is_a_change(self) -> None:
+        """A box ticked or an item chosen has to be saved too."""
+        slots = self.app.query_one('#xcross-slots', SelectionList)
+        for change in (
+                self.app.query_one('#steps', Checkbox).toggle,
+                slots.select_all,
+        ):
+            self.app.mark_saved()
+            change()
+            await self.wait(lambda: self.app.has_unsaved_changes)
+
+    async def test_port_out_of_range(self) -> None:
+        """A port nobody can listen to is the default one."""
+        section = self.app.query_one(ServerSection)
+        for typed, port in (('80', 8333), ('9000', 9000), ('', 8333)):
+            with self.subTest(typed):
+                section.query_one('#port', Input).value = typed
+                self.assertEqual(
+                    section.get_config_data()['server']['port'], port,
+                )
+
+    async def test_cancel(self) -> None:
+        """Leaving writes nothing, whatever was changed."""
+        for changed, leave in (
+                (False, self.app.action_cancel),
+                (True, self.app.action_cancel),
+                (True, self.app.query_one('#cancel-btn', Button).press),
+        ):
+            self.app.has_unsaved_changes = changed
+            with patch.object(self.app, 'exit') as left:
+                leave()
+                await self.wait(partial(getattr, left, 'called'))
+        self.assertFalse(self.config_file.exists())
+
+
+class TestLonelyToolbar(unittest.IsolatedAsyncioTestCase):
+    """Tests for the toolbar and a section out of the editor."""
+
+    @staticmethod
+    async def test_nothing_to_save() -> None:
+        """An application that is no editor is left alone."""
+        app = BluetoothSectionApp()
+        async with app.run_test():
+            toolbar = ConfigToolbar()
+            await app.mount(toolbar)
+            with patch.object(ConfigToolbar, 'write_config_file') as write:
+                toolbar.save_config()
+                toolbar.reset_config()
+                # Nor is a button of someone else one of the toolbar
+                toolbar.on_button_pressed(Button.Pressed(Button('?')))
+
+        write.assert_not_called()
+
+    def test_section_without_settings(self) -> None:
+        """A section has nothing to give until it says so."""
+        section = ConfigSection()
+        section.load_config()
+
+        self.assertEqual(section.get_config_data(), {})
+
+
+class TestRun(unittest.IsolatedAsyncioTestCase):
+    """Tests for the start of the editor."""
+
+    @staticmethod
+    async def test_run() -> None:
+        """The editor is run until it is left."""
+        with patch.object(ConfigEditApp, 'run_async') as run_async:
+            await run_config_edit()
+
+        run_async.assert_awaited_once_with()
 
 
 class TestDisplaySectionTheme(unittest.IsolatedAsyncioTestCase):

@@ -1,4 +1,5 @@
 """Tests for the door during a session: what is pinned, what lives."""
+import asyncio
 import io
 import os
 import re
@@ -17,18 +18,24 @@ from contextlib import redirect_stderr
 from contextlib import redirect_stdout
 from itertools import count
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Final
 from typing import override
+from unittest.mock import MagicMock
+from unittest.mock import Mock
 from unittest.mock import patch
 
 from rich.console import Console
 from rich.text import Text
 
+from term_timer.client.keyboard import Key
+from term_timer.interface.design import session as demonstration
 from term_timer.interface.design.bricks.frame import living_frame
 from term_timer.interface.design.screen import FRAME
 from term_timer.interface.design.screen import Drawing
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.design.screen import last_text
+from term_timer.interface.design.session import Demonstration
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.tests.terminal import Emulator
 from term_timer.tests.terminal import PseudoTerminal
@@ -716,6 +723,70 @@ class DemonstrationTestCase(unittest.TestCase):
             [int(number) for number in numbers],
             list(range(1, len(numbers) + 1)),
         )
+
+
+class TestScript(unittest.TestCase):
+    """The demonstration, out of a terminal."""
+
+    @staticmethod
+    def play(keyboard: MagicMock, *, crash: bool = False) -> tuple[int, str]:
+        """
+        Play it as fast as it goes.
+
+        Returns:
+            Its exit code, and what it showed.
+
+        """
+        shown: list[str] = []
+        door = MagicMock(pinned=False)
+        door.show.side_effect = shown.extend
+        with (
+                patch.object(demonstration, 'SCREEN', door),
+                patch.object(demonstration, 'Keyboard', keyboard),
+                patch.object(demonstration, 'REFRESH', 0),
+                # A system without a signal for the window closed
+                patch.object(
+                    demonstration, 'signal', SimpleNamespace(SIGINT=2),
+                ),
+                patch.object(
+                    asyncio.SelectorEventLoop, 'add_signal_handler',
+                    create=True,
+                ),
+        ):
+            code = asyncio.run(
+                Demonstration(0, 0, 0, crash=crash).run(),
+            )
+
+        return code, '\n'.join(shown)
+
+    def test_whole(self) -> None:
+        """It goes to its end, and says that the cube left."""
+        code, shown = self.play(MagicMock())
+
+        self.assertEqual(code, 0)
+        self.assertIn('The cube is gone', shown)
+        self.assertIn('R50 result', shown)
+        self.assertNotIn('Stopped.', shown)
+
+    def test_crash(self) -> None:
+        """It fails when it is asked to."""
+        with self.assertRaisesRegex(RuntimeError, 'crash asked for'):
+            self.play(MagicMock(
+                return_value=MagicMock(__exit__=Mock(return_value=False)),
+            ), crash=True)
+
+    def test_keys(self) -> None:
+        """Only its key stops it."""
+        for char, stopped in (('x', False), ('q', True)):
+            def press(
+                    typed: Callable[[Key], None], _: object, char: str = char,
+            ) -> MagicMock:
+                typed(Key(char, 0))
+                return MagicMock(__exit__=Mock(return_value=False))
+
+            with self.subTest(char):
+                _, shown = self.play(MagicMock(side_effect=press))
+                self.assertEqual('Stopped.' in shown, stopped)
 
 
 class TestEnds(DemonstrationTestCase):

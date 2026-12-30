@@ -8,7 +8,11 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from typing import cast
 from unittest.mock import AsyncMock
+from unittest.mock import MagicMock
 from unittest.mock import patch
+
+from bleak.exc import BleakDBusError
+from bleak.exc import BleakError
 
 from term_timer.bluetooth.interface import BluetoothInterface
 from term_timer.bluetooth.interface import format_event
@@ -696,6 +700,100 @@ class ConnectionTestCase(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(client.notified, ['state-characteristic'])
 
+    async def connect(
+            self, client: ServedClient, address: str = '',
+    ) -> BluetoothInterface:
+        """
+        Connect to a cube, looked for when it has no address.
+
+        Returns:
+            The interface, connected.
+
+        """
+        interface = BluetoothInterface(Queue())
+        with patch(
+                'term_timer.bluetooth.interface.BleakClient',
+                return_value=client,
+        ) as build, patch(
+            'term_timer.bluetooth.interface.DRIVERS',
+            [MagicMock(service_uid='other-driver'), ServedDriver],
+        ), patch.object(
+            interface, 'scan', AsyncMock(
+                return_value=ScanDevice('GAN12', 'AA:BB'),
+            ),
+        ):
+            await interface.__aenter__(address, use_gyroscope=False)
+        self.assertEqual(build.call_args.args, (address or 'AA:BB',))
+
+        return interface
+
+    async def test_the_cube_found_is_dialed(self) -> None:
+        """Without an address, the cube the scan found is the one."""
+        client = ServedClient()
+        # The service of the driver comes after one nobody knows
+        client.services.insert(0, ServiceStub('battery-service'))
+
+        interface = await self.connect(client)
+
+        self.assertIsInstance(interface.driver, ServedDriver)
+
+    async def test_no_cube_found(self) -> None:
+        """A scan finding nothing is a cube not found."""
+        interface = BluetoothInterface(Queue())
+        with patch.object(
+                interface, 'scan', AsyncMock(return_value=None),
+        ), self.assertRaises(CubeNotFoundError):
+            await interface.__aenter__(use_gyroscope=False)
+
+    async def test_cube_bonded_elsewhere(self) -> None:
+        """A cube refusing to talk is a cube not found."""
+        client = ServedClient()
+        refusal = BleakDBusError('org.bluez.Error.NotPermitted', ['Bonded'])
+        with patch.object(
+                client, 'start_notify', AsyncMock(side_effect=refusal),
+        ), self.assertRaises(CubeNotFoundError):
+            await self.connect(client, '11:22')
+
+
+class CommandTestCase(unittest.IsolatedAsyncioTestCase):
+    """Tests for the commands sent to a cube."""
+
+    def setUp(self) -> None:
+        """Connect a cube knowing two commands."""
+        known = {'REQUEST_BATTERY': b'\x01', 'REQUEST_FACELETS': b'\x02'}
+        self.client = MagicMock(
+            is_connected=True, write_gatt_char=AsyncMock(),
+        )
+        self.interface = BluetoothInterface(Queue())
+        self.interface.client = self.client
+        self.interface.driver = cast('Driver', MagicMock(
+            init_commands=tuple(known),
+            command_characteristic_uid='command-characteristic',
+            send_command_handler=lambda command: known.get(command, False),
+        ))
+
+    async def test_init_commands(self) -> None:
+        """The first commands go in the order of the driver."""
+        await self.interface.send_init_commands()
+
+        self.assertEqual(
+            [call.args for call in self.client.write_gatt_char.call_args_list],
+            [('command-characteristic', b'\x01'),
+             ('command-characteristic', b'\x02')],
+        )
+
+    async def test_unknown_command(self) -> None:
+        """A command the cube does not have is not sent."""
+        self.assertFalse(await self.interface.send_command('REQUEST_COFFEE'))
+        self.client.write_gatt_char.assert_not_called()
+
+    async def test_not_connected(self) -> None:
+        """Nothing is sent to a cube that is gone."""
+        self.client.is_connected = False
+
+        self.assertFalse(await self.interface.send_command('REQUEST_BATTERY'))
+        self.client.write_gatt_char.assert_not_called()
+
 
 class ScanDevice:
     """A BLE device stub carrying only what scan() reads."""
@@ -801,3 +899,28 @@ class ScanTestCase(unittest.IsolatedAsyncioTestCase):
         output = '\n'.join(logs.output)
         self.assertIn('manufacturer_data=', output)
         self.assertIn('54:6C:50:9D:FB:22', output)
+
+    async def test_scan_without_bluetooth(self) -> None:
+        """No adapter, or one turned off, is a cube not found."""
+        for error in (BleakError('off'), OSError('no adapter')):
+            with self.subTest(error), patch(
+                    self.discover_target, AsyncMock(side_effect=error),
+            ), self.assertRaises(CubeNotFoundError):
+                await BluetoothInterface(Queue()).scan()
+
+    async def test_scan_falls_back_on_the_first_cube(self) -> None:
+        """Without the configured one, the first cube found is taken."""
+        first = ScanDevice('GAN12', 'AA:01')
+        devices = {
+            device.address: (device, ScanAdvertisement({}))
+            for device in (first, ScanDevice('GAN14', 'AA:02'))
+        }
+        with patch(
+                self.discover_target, AsyncMock(return_value=devices),
+        ), self.assertLogs(self.logger_name, 'DEBUG') as logs:
+            found = await BluetoothInterface(Queue()).scan(
+                known_addresses=('BB:01',),
+            )
+
+        self.assertIs(found, first)
+        self.assertIn('falling back on AA:01', logs.output[-1])

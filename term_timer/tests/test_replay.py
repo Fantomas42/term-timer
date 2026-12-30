@@ -18,6 +18,9 @@ from pathlib import Path
 from random import Random
 from typing import Any
 from typing import cast
+from unittest.mock import AsyncMock
+from unittest.mock import Mock
+from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.parsing import parse_moves
@@ -25,6 +28,7 @@ from cubing_algs.transform.translate import translate_moves
 
 from term_timer.bluetooth.annotations import EventDict
 from term_timer.bluetooth.replay import HUMAN_SCRAMBLE_PACE_MS
+from term_timer.bluetooth.replay import BaseReplayInterface
 from term_timer.bluetooth.replay import ReplayFileDict
 from term_timer.bluetooth.replay import ReplayInterface
 from term_timer.bluetooth.replay import TrainerReplayDict
@@ -827,3 +831,128 @@ class TestTrainerReplayDerivation(unittest.TestCase):
             interface.gesture_moves("U@0 U'@250"),
             [('D', 0), ("D'", 250)],
         )
+
+    def test_no_auf_completes_the_step(self) -> None:
+        """A solution completing nothing is executed as it is written."""
+        _trainer, interface = self.build_attempt('oll', '01')
+        solution = parse_moves("R U R'")
+        with patch.object(interface, 'completes_step', return_value=False):
+            self.assertEqual(
+                str(interface.complete_execution(solution)), str(solution),
+            )
+
+
+class TestTrainerReplaySchedule(unittest.IsolatedAsyncioTestCase):
+    """The attempts of a file, played on a cube that follows them."""
+
+    async def play(self, *trainings: TrainerReplayDict, loop: bool) -> Mock:
+        """
+        Play attempts, every wait being over at once.
+
+        Returns:
+            What was done, in its order.
+
+        """
+        cube, interface = TestTrainerReplayDerivation.build_attempt(
+            'oll', '01',
+        )
+        interface.replay = cast('TrainerReplayFileDict', {
+            **deepcopy(VALID_TRAINER_REPLAY),
+            'trainings': list(trainings), 'loop': loop,
+        })
+        done = Mock()
+        with (
+                patch('term_timer.bluetooth.replay.asyncio') as clock,
+                patch.object(interface, 'wait_for_state', AsyncMock()),
+                patch.object(interface, 'play_moves', AsyncMock()) as moves,
+                patch.object(
+                    interface, 'play_save_gesture', AsyncMock(),
+                ) as gesture,
+                patch.object(cube, 'stop_solve') as stop,
+        ):
+            clock.sleep = AsyncMock()
+            for name, mock in (
+                    ('moves', moves), ('gesture', gesture), ('stop', stop),
+            ):
+                done.attach_mock(mock, name)
+            if loop:
+                # The third setup is the first attempt again
+                moves.side_effect = [None] * 4 + [asyncio.CancelledError]
+                with self.assertRaises(asyncio.CancelledError):
+                    await interface.run_schedule()
+            else:
+                await interface.run_schedule()
+
+        return done
+
+    async def test_attempts(self) -> None:
+        """A key ends a DNF, and a gesture an attempt that has one."""
+        done = await self.play(
+            {'finish_moves': "U@0 U'@250"}, {'outcome': 'dnf'}, loop=False,
+        )
+
+        self.assertEqual(
+            [name for name, *_ in done.mock_calls],
+            ['moves', 'moves', 'gesture', 'moves', 'moves', 'stop'],
+        )
+
+    async def test_loop(self) -> None:
+        """A file that loops comes back to its first attempt."""
+        done = await self.play({}, {}, loop=True)
+
+        self.assertEqual(done.moves.await_count, 5)
+
+
+class TestMalformedFiles(unittest.IsolatedAsyncioTestCase):
+    """What a file cannot say, and what a cube of no flavour cannot do."""
+
+    def test_solves(self) -> None:
+        """The entry at fault is named."""
+        for solve, words in (
+                ('R U', 'must be a JSON object'),
+                ({**VALID_REPLAY['solves'][0], 'scramble_moves': 3},
+                 '"scramble_moves" must be a string'),
+        ):
+            with self.subTest(words), self.assertRaisesRegex(
+                    ReplayError, f'#1 {words}',
+            ):
+                validate_replay({**VALID_REPLAY, 'solves': [solve]})
+
+    def test_device(self) -> None:
+        """A device says its name and its versions."""
+        device = {**VALID_REPLAY['device'], 'name': None}
+        with self.assertRaisesRegex(ReplayError, 'string "name"'):
+            validate_replay({**VALID_REPLAY, 'device': device})
+
+    def test_trainings(self) -> None:
+        """The attempt at fault is named."""
+        for training, words in (
+                ('R U', 'must be a JSON object'),
+                ({'dnf_moves': 3}, '"dnf_moves" must be a string'),
+                ({'pauses': 3}, '"pauses" must be a list'),
+        ):
+            with self.subTest(words), self.assertRaisesRegex(
+                    ReplayError, f'#1 {words}',
+            ):
+                validate_trainer_replay(
+                    {**VALID_TRAINER_REPLAY, 'trainings': [training]},
+                )
+
+    def test_pauses(self) -> None:
+        """Pauses well written are kept as they are."""
+        pauses = [[2, 0.5], [4, 1.0]]
+        replay = validate_trainer_replay({
+            **VALID_TRAINER_REPLAY,
+            'trainings': [{'pauses': pauses}], 'loop': False,
+        })
+        self.assertEqual(replay['trainings'][0]['pauses'], pauses)
+
+    async def test_no_flavour(self) -> None:
+        """Commands are taken, but there is nothing to play."""
+        interface = BaseReplayInterface(
+            asyncio.Queue(), VALID_REPLAY['device'], StateStub(),
+        )
+
+        self.assertTrue(await interface.send_command('REQUEST_BATTERY'))
+        with self.assertRaises(NotImplementedError):
+            await interface.run_schedule()

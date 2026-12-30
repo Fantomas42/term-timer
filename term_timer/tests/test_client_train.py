@@ -145,6 +145,23 @@ class TestTrainClient(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(client.code, 0)
 
+    async def test_settled_at_its_stop(self) -> None:
+        """An attempt nothing is asked about is shown, and counted."""
+        client = build_client()
+        client.state = 'scrambling'
+        with patch.object(client, 'show_result', AsyncMock()) as show:
+            await client.on_train({'rating': '', 'card': None})
+            show.assert_not_called()
+            self.assertEqual((client.attempts, client.solves), (1, []))
+
+            self.trainings(client, [1000])
+            await client.on_scramble(scramble(3))
+            client.pending = solve(1.5)
+            await client.on_train({'rating': '', 'card': None})
+            show.assert_awaited_once_with()
+        self.assertEqual(client.attempts, 2)
+        self.assertEqual(len(client.trained), 1)
+
     def test_failure_not_rated(self) -> None:
         """Only what should be in the file is missing from it."""
         client = build_client()

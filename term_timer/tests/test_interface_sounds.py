@@ -1,6 +1,7 @@
 """Tests for the SoundPlayer class."""
 import builtins
 import os
+import runpy
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import threading
@@ -18,6 +19,7 @@ import numpy as np
 
 import term_timer.interface.sounds as sounds_mod
 from term_timer.config import TIMER_SOUND
+from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.sounds import SoundPlayer
 from term_timer.interface.sounds import Tone
 from term_timer.tests.terminal import Watched
@@ -417,6 +419,24 @@ class TestSoundPlayerThread(unittest.TestCase):
         thread = player.thread
         self.assertTrue(thread is not None and not thread.is_alive())
 
+    def test_device_lost_while_draining(self) -> None:
+        """A device unplugged during the last sound holds nobody."""
+        mock_sd = MagicMock()
+        mock_sd.wait.side_effect = RuntimeError('device unplugged')
+
+        with self.assertLogs(sounds_mod.logger, 'ERROR') as logs, \
+                fake_device(mock_sd) as player:
+            player.solve_success()
+
+        self.assertIn('while draining', logs.output[0])
+
+    def test_no_device_no_output(self) -> None:
+        """A wave without a device to play it goes nowhere."""
+        player = SoundPlayer()
+        player.output(np.zeros(3, dtype=np.float32))
+
+        self.assertIsNone(player.thread)
+
     def test_drain_without_any_sound_does_nothing(self) -> None:
         """drain() on a player that never played starts no thread."""
         player = SoundPlayer()
@@ -461,6 +481,123 @@ class TestGenerateWave(unittest.TestCase):
         """Last sample is near zero due to fade-out."""
         wave = SoundPlayer.generate_wave(Tone(440.0, 0.5, 1.0))
         self.assertLess(abs(float(wave[-1])), FADE_THRESHOLD)
+
+
+class TestEveryWave(unittest.TestCase):
+    """The waves of the sounds that are more than a tone."""
+
+    def check(self, wave: np.ndarray) -> None:
+        """Check that a wave can be played without a click nor a clip."""
+        self.assertEqual(wave.dtype, np.float32)
+        self.assertGreater(float(np.abs(wave).max()), 0.05)
+        self.assertLessEqual(float(np.abs(wave).max()), 1.0)
+        self.assertLess(float(np.abs(wave[-1]).max()), FADE_THRESHOLD)
+
+    def test_mono(self) -> None:
+        """The sounds heard in the middle have a single channel."""
+        for generate in (
+                SoundPlayer.generate_save_confirmed_wave,
+                SoundPlayer.generate_save_discarded_wave,
+        ):
+            with self.subTest(generate.__name__):
+                wave = generate()
+                self.check(wave)
+                self.assertEqual(wave.ndim, 1)
+
+    def test_metronome(self) -> None:
+        """The tick is the shortest of the sounds."""
+        wave = SoundPlayer.generate_metronome_wave()
+
+        self.assertEqual(wave.dtype, np.float32)
+        self.assertEqual(len(wave), int(sounds_mod.SAMPLE_RATE * 0.07))
+
+    def test_right_to_left(self) -> None:
+        """A failure goes from the right to the left."""
+        for generate in (
+                SoundPlayer.generate_failed_wave,
+                SoundPlayer.generate_misoriented_wave,
+        ):
+            with self.subTest(generate.__name__):
+                wave = generate()
+                self.check(wave)
+                energy = np.square(wave).reshape(-1, 2)
+                quarter = len(energy) // 4
+                left, right = energy[:quarter].sum(axis=0)
+                self.assertLess(left, right)
+                left, right = energy[-quarter:].sum(axis=0)
+                self.assertGreater(left, right)
+
+    def test_trio_in_the_middle(self) -> None:
+        """Without a sweep, a trio has a single channel."""
+        wave = SoundPlayer.generate_trio_wave(
+            (400.0, 800.0), (0.05, 0.05), 0.01, 0.3,
+        )
+
+        self.check(wave)
+        self.assertEqual(wave.ndim, 1)
+
+
+class TestDemonstration(unittest.TestCase):
+    """The module run by hand, to hear its sounds."""
+
+    @staticmethod
+    def listen(
+            *names: str, mode: str = 'off', broken: bool = False,
+            pauses: int = 2,
+    ) -> str:
+        """
+        Run the module until Ctrl+C, pressed after some pauses.
+
+        Returns:
+            What it showed.
+
+        """
+        device = MagicMock()
+        if broken:
+            device.query_devices.side_effect = OSError
+        # The module has a clock of its own, the other threads keep theirs
+        clock = MagicMock(wraps=time)
+        clock.sleep.side_effect = [None] * pauses + [KeyboardInterrupt]
+        shown: list[str] = []
+        with patch('sys.argv', ['sounds', *names]), \
+                patch.dict('sys.modules', sounddevice=device, time=clock), \
+                patch('term_timer.config.TIMER_SOUND', mode), \
+                patch('atexit.register'), \
+                patch.object(SCREEN, 'show', shown.extend), \
+                patch.object(SCREEN, 'ring'):
+            runpy.run_path(sounds_mod.__file__, run_name='__main__')
+
+        return '\n'.join(shown)
+
+    def test_one(self) -> None:
+        """A sound is heard again and again."""
+        shown = self.listen('la_4', mode='audio')
+
+        self.assertIn('Playing: la_4', shown)
+        self.assertIn('Done.', shown)
+        self.assertNotIn('No audio device', shown)
+
+    def test_every_sound(self) -> None:
+        """Without a name, they are heard one after the other."""
+        # A pause after each sound, then one before they all come back
+        shown = self.listen(pauses=15)
+
+        self.assertIn('  cube_connected\n  cube_not_connected', shown)
+        self.assertTrue(shown.endswith('  la_4\n  cube_connected\n\nDone.'))
+        self.assertIn('Done.', shown)
+
+    def test_no_device(self) -> None:
+        """The bell stands for a missing device, and it is said."""
+        self.assertIn(
+            'No audio device', self.listen('la_3', mode='audio', broken=True),
+        )
+
+    def test_unknown(self) -> None:
+        """A sound that does not exist is refused."""
+        with self.assertRaises(SystemExit) as ending:
+            self.listen('boum')
+
+        self.assertEqual(ending.exception.code, 1)
 
 
 class TestNumpyThreads(unittest.TestCase):

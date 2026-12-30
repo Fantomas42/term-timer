@@ -212,9 +212,6 @@ class Quaternion:
 
         # Calculate axis
         s = math.sqrt(1 - self.w * self.w)
-        if s < QUATERNION_EPSILON:
-            return ((1.0, 0.0, 0.0), 0.0)
-
         axis = (self.x / s, self.y / s, self.z / s)
         return (axis, angle)
 

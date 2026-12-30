@@ -427,18 +427,16 @@ class StatisticsTools:
             return TARGET_ALWAYS
 
         # Sort the carried solves, DNF (0) -> +inf at the worst end. The next
-        # solve lands in the kept band between lower and upper; outside it the
-        # trimmed average saturates, which the two sentinels capture.
+        # solve lands in the kept band, above lower: under it the trimmed
+        # average saturates. It never lands over the band, the best average
+        # being at most the one of the last window.
         arr = sorted(np.inf if time == 0 else float(time) for time in window)
         lower = arr[cap - 1] if cap else 0.0
-        upper = arr[limit - 1 - cap] if cap else np.inf
         kept_sum = sum(arr[cap:limit - 1 - cap])
 
         target = best * neff - kept_sum
         if target <= 0 or target < lower:
             return TARGET_NEVER
-        if upper < target:
-            return TARGET_ALWAYS
 
         return int(target)
 
@@ -859,10 +857,11 @@ class Statistics(StatisticsTools):  # ruff: ignore[too-many-public-methods]
 
         best_bin: float = STATS_DISTRIBUTION
         if not best_bin:
-            for second in SECOND_BINS:
-                if gap / 10 < second:
-                    best_bin = second
-                    break
+            # The widest one when none is wide enough
+            best_bin = next(
+                (second for second in SECOND_BINS if gap / 10 < second),
+                SECOND_BINS[-1],
+            )
 
         values = [st / SECOND for st in self.stack_time_sorted]
         if not values:

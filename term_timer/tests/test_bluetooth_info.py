@@ -1,13 +1,19 @@
 """Tests for the bt-info utility script."""
 import asyncio
+import json
 import logging
+import tempfile
 import unittest
 from argparse import Namespace
 from collections.abc import Awaitable
 from collections.abc import Callable
 from datetime import datetime
+from datetime import timedelta
+from pathlib import Path
 from typing import Any
 from typing import cast
+from unittest.mock import AsyncMock
+from unittest.mock import MagicMock
 from unittest.mock import patch
 
 from cubing_algs.vcube import VCube
@@ -17,11 +23,16 @@ from term_timer.bluetooth.constants import BLUETOOTH_EVENTS
 from term_timer.config import USE_GYROSCOPE
 from term_timer.exceptions import CubeNotFoundError
 from term_timer.orientation import get_orientation_moves
+from term_timer.scripts.bluetooth_info import ColoredFormatter
 from term_timer.scripts.bluetooth_info import SessionReport
+from term_timer.scripts.bluetooth_info import client_cb
 from term_timer.scripts.bluetooth_info import consumer_cb
 from term_timer.scripts.bluetooth_info import linear_regression
+from term_timer.scripts.bluetooth_info import main
+from term_timer.scripts.bluetooth_info import replay
 from term_timer.scripts.bluetooth_info import run
 from term_timer.scripts.bluetooth_info import show_state
+from term_timer.scripts.bluetooth_info import summarize_events
 
 
 def facelets_event(facelets: str) -> EventDict:
@@ -649,3 +660,251 @@ class TestRunExitCode(unittest.IsolatedAsyncioTestCase):
         replayer.assert_called_once_with(
             self.options, use_gyroscope=USE_GYROSCOPE,
         )
+
+
+MODULE = 'term_timer.scripts.bluetooth_info'
+
+HALF_TURN = {'x': 1.0, 'y': 0.0, 'z': 0.0, 'w': 0.0}
+
+
+def timed_event(name: str, seconds: float, **fields: object) -> EventDict:
+    """
+    Build an event of a given date.
+
+    Returns:
+        The event, the cube being twice as slow as this machine.
+
+    """
+    start = datetime(2026, 1, 1)  # ruff: ignore[call-datetime-without-tzinfo]
+    event = {
+        **{
+            key: value for key, value in driver_event(name).items()
+            if key != 'cube_timestamp'
+        },
+        'clock': int(seconds * 10 ** 9),
+        'timestamp': start,
+        **fields,
+    }
+    if name == 'move':
+        event['local_timestamp'] = start + timedelta(seconds=2 * seconds)
+        event.setdefault('cube_timestamp', 1000 * seconds)
+    else:
+        del event['local_timestamp']
+    return cast('EventDict', event)
+
+
+class TestLogs(unittest.TestCase):
+    """Tests for what is written of a session."""
+
+    def test_level_in_color(self) -> None:
+        """The level is in color, the record being left as it is."""
+        record = logging.makeLogRecord({'levelname': 'INFO', 'msg': 'Hop'})
+        text = ColoredFormatter('%(levelname)s %(message)s').format(record)
+
+        self.assertEqual(text, '\033[32mINFO   \033[0m Hop')
+        self.assertEqual(record.levelname, 'INFO')
+
+    def test_nothing_to_show(self) -> None:
+        """Without a move nor a cube, there is nothing to say."""
+        with self.assertNoLogs(MODULE, logging.INFO):
+            show_state([], get_orientation_moves('UF'), None)
+
+
+class TestConsumerShowsTheCube(unittest.IsolatedAsyncioTestCase):
+    """Tests for the cube drawn as it is turned."""
+
+    async def test_unsolved(self) -> None:
+        """A cube met unsolved is told, and drawn."""
+        queue: asyncio.Queue[list[EventDict] | None] = asyncio.Queue()
+        cube = VCube()
+        cube.rotate('R')
+        still = driver_event('gyro')
+        queue.put_nowait([facelets_event(cube.state), still, still])
+        queue.put_nowait(None)
+
+        with (
+                patch(f'{ MODULE }.SOUND_PLAYER'),
+                patch(f'{ MODULE }.show_state') as shown,
+                self.assertLogs(MODULE, logging.WARNING) as logs,
+        ):
+            await consumer_cb(
+                queue, SessionReport(), show_cube=True, use_gyroscope=True,
+                orientation_faces='UF',
+            )
+
+        self.assertIn('not in solved state', logs.output[0])
+        # Once for the cube, a cube held still having nothing to add
+        shown.assert_called_once()
+
+
+class TestClient(unittest.IsolatedAsyncioTestCase):
+    """Tests for the connection to the cube."""
+
+    async def connect(
+            self, *, enable: bool = False, disable: bool = False,
+            error: Exception | None = None,
+    ) -> list[str]:
+        """
+        Stay connected for no time at all.
+
+        Returns:
+            The commands sent to the cube.
+
+        """
+        interface = MagicMock(
+            send_init_commands=AsyncMock(), send_command=AsyncMock(),
+        )
+        interface.__aenter__ = AsyncMock(side_effect=error)
+        interface.__aexit__ = AsyncMock()
+        self.queue: asyncio.Queue[list[EventDict] | None] = asyncio.Queue()
+
+        with (
+                patch(f'{ MODULE }.BluetoothInterface', return_value=interface),
+                patch(f'{ MODULE }.SOUND_PLAYER'),
+        ):
+            await client_cb(
+                self.queue, 0, 'GAN', use_gyroscope=True,
+                send_gyro_enable=enable, send_gyro_disable=disable,
+            )
+        interface.__aenter__.assert_awaited_once_with(
+            filter_name='GAN', use_gyroscope=True,
+        )
+        interface.__aexit__.assert_awaited_once()
+
+        return [call.args[0] for call in interface.send_command.call_args_list]
+
+    async def test_commands(self) -> None:
+        """The gyroscope is only touched when it is asked for."""
+        self.assertEqual(await self.connect(), [])
+        self.assertEqual(
+            await self.connect(enable=True), ['REQUEST_ENABLE_GYRO'],
+        )
+        self.assertEqual(
+            await self.connect(disable=True), ['REQUEST_DISABLE_GYRO'],
+        )
+        self.assertIsNone(self.queue.get_nowait())
+
+    async def test_no_cube(self) -> None:
+        """Without a cube, the consumer is told not to wait."""
+        with self.assertRaises(CubeNotFoundError):
+            await self.connect(error=CubeNotFoundError())
+
+        self.assertIsNone(self.queue.get_nowait())
+
+
+class TestFiles(unittest.TestCase):
+    """Tests for the events written to a file, and read back."""
+
+    def setUp(self) -> None:
+        """Take a file."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / 'events.json'
+
+    def test_summary(self) -> None:
+        """The clocks are compared, and what can be replayed is written."""
+        events = [
+            timed_event(name, second)
+            for second in range(3) for name in ('move', 'gyro')
+        ]
+        events += [
+            timed_event('move', 4, cube_timestamp=None),
+            timed_event('facelets', 5),
+            timed_event('battery', 6),
+        ]
+        with self.assertLogs(MODULE, logging.INFO) as logs:
+            summarize_events(events, str(self.path))
+
+        text = '\n'.join(logs.output)
+        self.assertIn('Slope: 2.000000', text)
+        self.assertIn('Gyro frequency: 1.5000Hz', text)
+        written = json.loads(self.path.read_text(encoding='utf-8'))
+        self.assertEqual(
+            [event['event'] for event in written],
+            ['move', 'gyro'] * 3 + ['facelets'],
+        )
+
+    def test_nothing_to_summarize(self) -> None:
+        """Two events are not enough to compare anything."""
+        with self.assertNoLogs(MODULE, logging.INFO):
+            summarize_events([timed_event('move', 1)], '')
+
+    def replay(self, *, use_gyroscope: bool, show_cube: bool) -> list[str]:
+        """
+        Write a session, then play it again.
+
+        Returns:
+            The moves shown at the end.
+
+        """
+        self.path.write_text(json.dumps([
+            {'event': 'facelets', 'clock': 0, 'facelets': VCube().state},
+            {'event': 'gyro', 'clock': 0,
+             'quaternion': {'x': 0.0, 'y': 0.0, 'z': 0.0, 'w': 1.0}},
+            {'event': 'gyro', 'clock': 10 ** 9, 'quaternion': HALF_TURN},
+            {'event': 'move', 'clock': 2 * 10 ** 9, 'face': 1,
+             'direction': 0, 'move': 'R'},
+            {'event': 'battery', 'clock': 3 * 10 ** 9, 'level': 80},
+        ]), encoding='utf-8')
+
+        with patch(f'{ MODULE }.show_state') as shown:
+            replay(
+                Namespace(
+                    input=str(self.path), orientation='UF',
+                    rotation_threshold=60.0, show_cube=show_cube,
+                ),
+                use_gyroscope=use_gyroscope,
+            )
+        cube = shown.call_args.args[2]
+        self.assertEqual(cube is not None, show_cube)
+
+        return list(shown.call_args.args[0])
+
+    def test_replay(self) -> None:
+        """The moves come back, with the rotations if they are wanted."""
+        self.assertEqual(
+            self.replay(use_gyroscope=False, show_cube=True), ['R@2000'],
+        )
+        moves = self.replay(use_gyroscope=True, show_cube=False)
+        self.assertEqual(moves[-1], 'R@2000')
+        self.assertEqual({move[0] for move in moves[:-1]}, {'x'})
+
+
+class TestMain(unittest.TestCase):
+    """Tests for the command line."""
+
+    def launch(self, *arguments: str) -> Namespace:
+        """
+        Launch the command, no log file being opened.
+
+        Returns:
+            The options the session is run with.
+
+        """
+        session = AsyncMock(return_value=3)
+        with (
+                patch('sys.argv', ['bt-info', *arguments]),
+                patch(f'{ MODULE }.logging.config.dictConfig'),
+                patch(f'{ MODULE }.run', session),
+        ):
+            self.assertEqual(main(), 3)
+
+        return cast('Namespace', session.call_args.args[0])
+
+    def test_defaults(self) -> None:
+        """Ten seconds, and nothing sent to the cube."""
+        options = self.launch()
+
+        self.assertEqual(options.time, 10)
+        self.assertFalse(options.send_gyro_enable or options.send_gyro_disable)
+        self.assertIsNone(options.use_gyroscope)
+
+    def test_verbose(self) -> None:
+        """The console says everything, the log file being left alone."""
+        console = logging.StreamHandler()
+        console.setLevel(logging.INFO)
+        logger = logging.getLogger('term_timer')
+        with patch.object(logger, 'handlers', [console]):
+            self.assertEqual(self.launch('-v', '-t', '3').time, 3)
+
+        self.assertEqual(console.level, logging.DEBUG)

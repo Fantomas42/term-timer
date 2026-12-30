@@ -570,8 +570,7 @@ def format_alg_diff(algo_a: Algorithm, algo_b: Algorithm) -> str:
                     for item in algo_b[j1:j2]
                 ],
             )
-
-        elif opcode == 'replace':
+        else:
             moves.extend(
                 [
                     f'[deletion]{ item }[/deletion]'

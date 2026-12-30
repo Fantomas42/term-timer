@@ -148,6 +148,6 @@ omit = [
 
 [tool.coverage.report]
 show_missing = true
-# The floor measured on 2026-12-23, to raise up to 100 like cubing-algs.
+# 99.80% measured on 2026-12-30, to raise up to 100 like cubing-algs.
 # A run of part of the suite is under it: give it --no-cov.
-fail_under = 92
+fail_under = 99

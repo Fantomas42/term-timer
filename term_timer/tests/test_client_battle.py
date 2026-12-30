@@ -27,6 +27,7 @@ from term_timer.client.arena_launcher import BOT_NAMES
 from term_timer.client.arena_launcher import ArenaDoor
 from term_timer.client.arena_launcher import ArenaLauncher
 from term_timer.client.battle import BattleClient
+from term_timer.client.battle import BattleScreen
 from term_timer.client.board import BOTS_DELAY
 from term_timer.client.board import BattleBoard
 from term_timer.client.connection import GoneError
@@ -45,8 +46,10 @@ from term_timer.interface.screens.battle import Doubt
 from term_timer.interface.screens.battle import Mark
 from term_timer.interface.screens.battle import Verdict
 from term_timer.protocol.frames import BadRequestError
+from term_timer.protocol.frames import ErrorCode
 from term_timer.protocol.frames import ProtocolError
 from term_timer.protocol.identity import Identity
+from term_timer.protocol.invitation import USUAL_PORT
 from term_timer.protocol.invitation import Invitation
 from term_timer.scripts.commands import battle as battle_module
 
@@ -1036,6 +1039,145 @@ class TestClient(ClientTestCase):
                 )
 
 
+class TestAccidents(ClientTestCase):
+    """What goes wrong in a room, and what is said of it."""
+
+    def setUp(self) -> None:
+        """Listen to what is said."""
+        super().setUp()
+        say = patch.object(self.client.screen, 'say')
+        self.say = say.start()
+        self.addCleanup(say.stop)
+        wipe = patch.object(self.client.screen, 'wipe', AsyncMock())
+        wipe.start()
+        self.addCleanup(wipe.stop)
+
+    @property
+    def said(self) -> str:
+        """The last sentence shown."""
+        return str(self.say.call_args.args[0])
+
+    async def test_no_room(self) -> None:
+        """Neither hosting nor invited, there is nowhere to go."""
+        self.client.invitation = None
+        with self.assertRaisesRegex(LaunchError, 'No room to join'):
+            await self.client.reach()
+        # Nor to come back to
+        await self.client.reopen()
+        self.server.request.assert_not_called()
+
+    async def test_other_version(self) -> None:
+        """A guest knows that the arena is not theirs."""
+        self.server.outdated = True
+        with patch.object(self.client, 'open_connection', AsyncMock()):
+            await self.client.reach()
+        self.assertIn('another version', self.said)
+
+    async def test_arena_gone_at_the_door(self) -> None:
+        """An arena leaving as one comes in is told."""
+        with (
+                patch.object(
+                    self.client, 'come_in',
+                    AsyncMock(side_effect=GoneError('gone')),
+                ),
+                self.assertRaisesRegex(LaunchError, 'without a word'),
+        ):
+            await self.client.enter()
+
+    async def test_usual_port_taken(self) -> None:
+        """A host is told that a firewall may stop the others."""
+        self.client.hosting = Mock(bots=[])
+        for port, warned in ((USUAL_PORT, False), (USUAL_PORT + 1, True)):
+            self.say.reset_mock()
+            self.client.invitation = INVITATION._replace(port=port)
+            self.assertTrue(self.client.announce())
+            self.assertEqual(
+                any('firewall' in call.args[0]
+                    for call in self.say.call_args_list),
+                warned,
+            )
+
+    async def test_gone_while_leaving(self) -> None:
+        """Whoever leaves does not come back."""
+        self.client.leaving = True
+        await self.client.on_gone()
+        self.assertEqual(self.client.reason, 'gone')
+        await self.client.on_gone()
+        self.assertIsNone(self.client.returning)
+        self.say.assert_not_called()
+
+    async def test_command_refused(self) -> None:
+        """A refusal is told, an arena gone is not."""
+        self.server.request.side_effect = GoneError('gone')
+        await self.client.ask('room.ready', ready=True)
+        self.say.assert_not_called()
+
+        self.server.request.side_effect = ProtocolError(
+            ErrorCode.WRONG_STATE, 'Too late',
+        )
+        await self.client.ask('room.ready', ready=True)
+        self.assertEqual(self.said, 'Too late.')
+
+    async def test_go_put_off(self) -> None:
+        """Who is waited for is named, and why."""
+        self.client.board.stand = {'waiting': [BOB]}
+        self.assertEqual(
+            self.client.held_message, 'The GO is put off, waiting for Bob.',
+        )
+        self.client.board.states['bob'] = 'scrambling'
+        self.assertEqual(
+            self.client.held_message,
+            'Bob turned before the GO: it is put off.',
+        )
+
+    async def test_rulings(self) -> None:
+        """The ranking comes back with a ruling, unless a match runs."""
+        board = Mock(is_waiting=False, is_paused=False, ends={})
+        board.spell_ruling.return_value = ''
+        shown = Mock()
+        with patch.multiple(
+                self.client, board=board, show=Mock(),
+                show_match=shown.match, show_battle=shown.battle,
+        ):
+            await self.client.on_ruling({})
+            self.say.assert_not_called()
+
+            board.spell_ruling.return_value = 'The host accepts it.'
+            await self.client.on_ruling({})
+            self.assertEqual(self.said, 'The host accepts it.')
+            self.assertEqual(shown.mock_calls, [])
+
+            board.is_paused = True
+            await self.client.on_ruling({})
+            self.assertEqual(shown.mock_calls, [])
+
+            board.ends = {'match.end': {'match': 'm2'}}
+            await self.client.on_ruling({})
+            shown.match.assert_called_once_with({'match': 'm2'})
+
+            board.ends['room.result'] = {'reason': 'completed'}
+            await self.client.on_ruling({})
+            shown.battle.assert_called_once_with({'reason': 'completed'})
+
+    def test_low_window(self) -> None:
+        """The others leave a window too low for everybody."""
+        screen = self.client.screen
+        self.assertIsInstance(screen, BattleScreen)
+        with (
+                patch.object(
+                    BattleScreen.__base__, 'draw_attempt',
+                    return_value=['time'],
+                ),
+                patch.object(screen, 'draw_under', return_value=['Bob']),
+                patch.object(SCREEN, 'region') as region,
+        ):
+            for room_left, expected in ((2, ['time', 'Bob']), (1, ['time'])):
+                region.room = room_left
+                self.assertEqual(
+                    screen.draw_attempt(current_theme(), 80), expected,
+                )
+
+
 class TestKeeping(ClientTestCase):
     """The solves given to the daemon."""
 
@@ -1306,7 +1448,8 @@ class TestReturn(ClientTestCase):
             setattr(self, target, patcher.start())
             self.addCleanup(patcher.stop)
         for target, value in (
-                ('RETURN_PERIOD', 0.01), ('RETURN_DELAY', 0.1),
+                # Longer than a collection of the garbage, 0.1 s at times
+                ('RETURN_PERIOD', 0.01), ('RETURN_DELAY', 0.5),
         ):
             shorter = patch(f'term_timer.client.battle.{ target }', value)
             shorter.start()
