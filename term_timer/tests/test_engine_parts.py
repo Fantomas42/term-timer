@@ -183,6 +183,39 @@ class TestScrambleProgress(unittest.TestCase):
             },
         )
 
+    def test_measured_once_complete(self) -> None:
+        """Every move made counts, undone or not, but no rotation."""
+        for moves, expected in (
+                ('R@1000 U@1500 U@3000', (2000, 3)),
+                # A mistake corrected on the way
+                ("R@1000 L@1200 L'@1400 U@2000 U@3000", (2000, 5)),
+                # A false start, undone, is part of the time too
+                ("L@1000 L'@1400 R@4000 U@4500 U@5000", (4000, 5)),
+                # The cube turned around before, and on the way
+                ('y@200 R@1000 y@1200 U@1500 U@3000', (2000, 3)),
+        ):
+            with self.subTest(moves):
+                progress = ScrambleProgress(parse_moves('R U2'), reorient)
+                for move in parse_moves(moves):
+                    progress.follow(move)
+                    report = progress.report(complete=False)
+                    self.assertNotIn('time', report)
+                    self.assertNotIn('qtm', report)
+
+                report = progress.report(complete=True)
+                time, qtm = expected
+                self.assertEqual(report['time'], time * MS)
+                self.assertEqual(report['qtm'], qtm)
+
+    def test_nothing_to_measure(self) -> None:
+        """A cube scrambled already, or by one move, took no time."""
+        for moves in ('', 'R@1000'):
+            with self.subTest(moves):
+                progress = ScrambleProgress(parse_moves('R'), reorient)
+                for move in parse_moves(moves):
+                    progress.follow(move)
+                self.assertNotIn('time', progress.report(complete=True))
+
 
 class TestRecordedScrambles(unittest.TestCase):
     """Scrambles applied on a real cube, turned around on the way."""

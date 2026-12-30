@@ -42,6 +42,7 @@ from term_timer.interface.stopwatch import StopWatch
 from term_timer.logger import spawn
 from term_timer.methods import get_method_analyser
 from term_timer.orientation import find_hold_correction
+from term_timer.solve import Solve
 
 if TYPE_CHECKING:
     import asyncio
@@ -53,7 +54,6 @@ if TYPE_CHECKING:
     from term_timer.interface.design.bricks.text import Content
     from term_timer.interface.design.theme import TerminalTheme
     from term_timer.interface.screens.result import Figures
-    from term_timer.solve import Solve
 
 logger = logging.getLogger(__name__)
 
@@ -346,7 +346,12 @@ class SolveScreen(  # ruff: ignore[too-many-public-methods]
                         applied, self.scramble_oriented,
                     ),
                 )
-            self.applying = self.applying._replace(done=done)
+            # Told once it is over, unless by a daemon started before that
+            time = data.get('time', 0)
+            self.applying = self.applying._replace(
+                done=done, time=time,
+                tps=Solve.compute_tps(data.get('qtm', 0), time),
+            )
         self.print_scramble_frame(
             self.color_applied(applied), is_complete=complete,
         )

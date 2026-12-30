@@ -939,7 +939,7 @@ cube. A client drawing the cube applies `cube.gyro` **or**
 | `session.info` | ● | `kind`, `name`, `cube_size`, `free_play`, `routine` (when true), `race` (of a race only), `pool` (of a `train` only), `drill` (of a `drill` only), `options`, `pilot`, `source`. Published again when a pilot or a source comes or goes, and when the time to beat changes |
 | `session.state` | ● | `state`, `previous`, `at`, `counter`, `accepts`, `countdown`, `ratings` (`train`) |
 | `session.scramble` | ● | `scramble`, `oriented`, `rotation`, `facelets`, `cube_size`, `index`, `total`, `case`, `card`, `focus` (`train`), `splits` (`ghost`) |
-| `session.progress` | ● | `applied`, `next`, `done`, `total`, `status`: `on_track`, `wrong_direction`, `wrong_face`, `complete` |
+| `session.progress` | ● | `applied`, `next`, `done`, `total`, `status`: `on_track`, `wrong_direction`, `wrong_face`, `complete`. With `complete`, `time` and `qtm` |
 | `session.step` | | `name`, `index`, `time`, `delta`, `htm`, `ghost` |
 | `session.result` | ● | `counter`, `time`, `flag`, `saved`, `solve` (but for a `drill`), `rating` (`train`) |
 | `session.record` | | `kind`, `scope`, `value`, `previous`, `delta`, `counter`, `case` |
@@ -988,6 +988,12 @@ cube. A client drawing the cube applies `cube.gyro` **or**
   The first half of a double move is `on_track`, `done` waiting for the
   second one. A `session.scramble` erases the progress of the former one,
   in the snapshot as on a screen.
+- `time`, in `session.progress`, is the nanoseconds from the first move
+  of the scramble to its last one, and `qtm` the quarter turns made
+  meanwhile: every move counts, a mistake corrected and a false start
+  undone included, but no rotation. Both are only there once the scramble
+  is `complete`, and absent when no time went by: a cube already
+  scrambled, or a single move.
 - `race`, in `session.info`, has the `scramble` of every attempt, the
   `label` of the reference, empty for a daily, and `time`, the one to
   beat, `null` when nothing was timed yet.

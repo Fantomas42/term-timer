@@ -116,6 +116,59 @@ class TestApplying(ScreenTestCase):
             '# Daily 2026-12-21 attempt #2, to beat 00:33.000',
         )
 
+    def test_measured(self) -> None:
+        """The time and the speed are told once the cube is scrambled."""
+        view = Applying(
+            'Daily 2026-12-21 attempt #2', MOVES, followed=True,
+            complete=True, outcome='scrambled',
+            time=12_340_000_000, tps=2.414,
+        )
+        figures = 'scrambled · 00:12.340 · 2.41 TPS'
+        for width, text in self.draw_all(
+                partial(draw_applying, view, None),
+        ).items():
+            with self.subTest(width=width):
+                self.assertIn(
+                    figures, ' '.join(re.sub(r'[│─]', ' ', text).split()),
+                )
+
+        # Next to the time to beat, which is alone when they do not hold
+        raced = view._replace(target=33 * SECOND)
+        for width, expected in (
+                (100, f' to beat 00:33.000 · { figures } '),
+                (60, ' to beat 00:33.000 '),
+        ):
+            with self.subTest(raced=width):
+                lines = draw_applying(raced, None, current_theme(), width)
+                self.assertIn(expected, lines[0].plain.replace('\xa0', ' '))
+                self.assertIs(
+                    'TPS' in ''.join(line.plain for line in lines),
+                    figures in expected,
+                )
+
+        # The last width they hold in, and the one under it
+        shown = [
+            'TPS' in draw_applying(
+                raced, None, current_theme(), width,
+            )[0].plain for width in range(60, 101)
+        ]
+        self.assertEqual(shown, sorted(shown))
+        for width in range(60, 101):
+            lines = draw_applying(raced, None, current_theme(), width)
+            self.assertIn('to beat', lines[0].plain)
+
+    def test_not_measured(self) -> None:
+        """Nothing is told of a scramble left aside, or done by hand."""
+        view = Applying('Solve #1', MOVES, outcome='scrambled', complete=True)
+        for state in (view, view._replace(
+                followed=True, complete=False, outcome='skipped',
+                time=SECOND, tps=1,
+        )):
+            with self.subTest(outcome=state.outcome):
+                line = draw_applying(state, None, current_theme(), 100)[0]
+                self.assertNotIn('TPS', line.plain)
+                self.assertIn(f' { state.outcome } ', line.plain)
+
     def test_held_wrong(self) -> None:
         """The rotation takes the place of the advice, on as many lines."""
         view = Applying(

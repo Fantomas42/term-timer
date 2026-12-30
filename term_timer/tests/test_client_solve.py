@@ -752,6 +752,38 @@ class TestScreen(unittest.TestCase):
                 with self.subTest(moves):
                     self.assertEqual(corrections(*moves.split()), expected)
 
+    def test_scramble_measured(self) -> None:
+        """The figures of the daemon are shown, an old one having none."""
+        scramble = 'R U'
+        cube = VCube()
+        cube.rotate(scramble)
+        screen = SolveScreen(parse('-o', 'UF'))
+        screen.bluetooth_interface = Mock()
+        window = Window(columns=100)
+        progress = {
+            'applied': scramble, 'next': '', 'done': 2, 'total': 2,
+            'status': 'complete',
+        }
+
+        with patch('term_timer.client.screen.SOUND_PLAYER'), pinned(window):
+            for index, (figures, expected) in enumerate((
+                    ({}, ' scrambled ─'),
+                    (
+                        {'time': 4 * 10 ** 9, 'qtm': 10},
+                        ' scrambled · 00:04.000 · 2.50 TPS ',
+                    ),
+            ), 1):
+                with self.subTest(expected):
+                    screen.scramble_line({
+                        'scramble': scramble, 'oriented': scramble,
+                        'index': index, 'facelets': cube.state,
+                        'cube_size': 3,
+                    })
+                    screen.progress_line(progress | figures)
+                    self.assertIn(expected, '\n'.join(
+                        window.emulator.visible,
+                    ).replace(HARD_SPACE, ' '))
+
     def test_failed_analysis(self) -> None:
         """A solve that cannot be analysed still has its time."""
         client = build_client()

@@ -10,8 +10,10 @@ from cubing_algs.vcube import VCube
 from rich.text import Text
 
 from term_timer.formatter import format_float
+from term_timer.formatter import format_time
 from term_timer.interface.design.bricks.bar import progress
 from term_timer.interface.design.bricks.cube import cube
+from term_timer.interface.design.bricks.frame import RULE
 from term_timer.interface.design.bricks.frame import compact
 from term_timer.interface.design.bricks.frame import frame
 from term_timer.interface.design.bricks.frame import inner
@@ -314,6 +316,9 @@ class Applying(NamedTuple):
         sequel: What is said once the cube is scrambled, and what to do.
         correction: The rotation giving its hold back to a cube which seems
             held wrong, told instead of the advice; empty for none.
+        time: Nanoseconds from its first move to its last one, 0 when it is
+            not known.
+        tps: Quarter turns a second over that time.
 
     """
 
@@ -331,6 +336,8 @@ class Applying(NamedTuple):
     case: CaseView | None = None
     sequel: tuple[str, str] = SOLVE_IT
     correction: str = ''
+    time: int = 0
+    tps: float = 0
 
 
 def draw_moves(theme: TerminalTheme, view: Applying) -> Text:
@@ -421,6 +428,40 @@ def draw_applied(  # ruff: ignore[too-many-parameters]
     )
 
 
+def draw_outcome(theme: TerminalTheme, view: Applying, room: int) -> Text:
+    """
+    Tell what became of a scramble, on the right of its title.
+
+    Args:
+        theme: The theme to take the colours from.
+        view: The scramble, nothing being applied any more.
+        room: Columns left by the title. What was measured leaves the time
+            to beat alone when both do not hold.
+
+    Returns:
+        The text.
+
+    """
+    # A scramble left aside is no race
+    target = view.target if view.complete or not view.outcome else None
+    told = draw_target(
+        theme, target, view.outcome or '', 'good' if view.complete else 'dim',
+    )
+    if not (view.complete and view.time):
+        return told
+
+    measured = paint(
+        theme, *(
+            (hold(f' · { view.outcome }'), 'good'),
+        ) if target is not None else (),
+        (hold(' · '), 'dim'), (format_time(view.time), 'bold text'),
+        (hold(' · '), 'dim'), (hold(f'{ view.tps:.2f} TPS'), 'tps'),
+    )
+    whole = Text.assemble(told, measured)
+
+    return told if target is not None and whole.cell_len > room else whole
+
+
 def draw_applying(
         view: Applying, room: int | None, theme: TerminalTheme, width: int,
 ) -> list[Text]:
@@ -480,11 +521,8 @@ def draw_applying(
     return frame(
         theme, title, [*head, *body], width,
         colour='good' if view.complete else 'line',
-        # A scramble left aside is no race
-        state=draw_target(
-            theme, view.target if view.complete or not view.outcome else None,
-            view.outcome, 'good' if view.complete else 'dim',
-        ),
+        # The light before the title, and the spaces between both
+        state=draw_outcome(theme, view, width - RULE - title.cell_len - 4),
     )
 
 

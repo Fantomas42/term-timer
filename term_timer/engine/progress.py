@@ -9,6 +9,7 @@ from cubing_algs.transform.rotation import remove_rotations
 from cubing_algs.transform.size import compress_moves
 from cubing_algs.transform.timing import untime_moves
 
+from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.transform import humanize_moves
 
 
@@ -41,6 +42,8 @@ class ScrambleProgress:
         self.expected = expected
         self.reorient = reorient
         self.applied = Algorithm()
+        # Every move made, those of a false start included
+        self.turned = Algorithm()
 
     def follow(self, move: Move) -> bool:
         """
@@ -60,6 +63,8 @@ class ScrambleProgress:
             return False
 
         self.applied.append(move)
+        if not move.is_rotation_move:
+            self.turned.append(move)
 
         if not self.applied.transform(compress_moves, remove_rotations):
             self.applied = Algorithm()
@@ -116,6 +121,27 @@ class ScrambleProgress:
 
         return Status.WRONG_DIRECTION
 
+    def measure(self) -> dict[str, int]:
+        """
+        Measure the scramble, from its first move to its last one.
+
+        Returns:
+            Its time in nanoseconds and the quarter turns made, nothing
+            when no time went by.
+
+        """
+        if not self.turned:
+            return {}
+
+        time = self.turned[-1].timed - self.turned[0].timed
+        if time <= 0:
+            return {}
+
+        return {
+            'time': time * MS_TO_NS_FACTOR,
+            'qtm': self.turned.metrics.qtm,
+        }
+
     def report(self, *, complete: bool) -> dict[str, Any]:
         """
         Describe the progress to the clients.
@@ -146,4 +172,5 @@ class ScrambleProgress:
             'status': (
                 Status.COMPLETE if complete else self.status(applied, done)
             ),
+            **(self.measure() if complete else {}),
         }
