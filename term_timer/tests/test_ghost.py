@@ -601,3 +601,15 @@ class TestGhostLibrary(unittest.TestCase):  # ruff: ignore[too-many-public-metho
         code, _output = self.run_command('1', '-n', '1')
 
         self.assertEqual(code, 1)
+
+    def test_no_daemon(self) -> None:
+        """A daemon that does not answer leads to no other command."""
+        with patch.object(
+                DirectConsultation, 'ask',
+                side_effect=ConsultationError('The daemon is gone'),
+        ):
+            code, output = self.run_command('-l')
+
+        self.assertEqual(code, 1)
+        self.assertIn('The daemon is gone', output)
+        self.assertNotIn('term-timer', output)

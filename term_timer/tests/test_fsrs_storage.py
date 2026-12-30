@@ -197,6 +197,17 @@ class TestTrainingsPopTiming(unittest.TestCase):
         trainings.pop_timing('Aa', None)
         self.assertEqual(trainings.cases, {})
 
+    def test_no_previous_date(self) -> None:
+        """Without a date to go back to, the last one stays."""
+        trainings = make_trainings()
+        trainings.add_timing('Aa', 2000, 100)
+        trainings.add_timing('Aa', 1800, 200)
+
+        trainings.pop_timing('Aa', None)
+
+        self.assertEqual(trainings.cases['Aa'].last_date, 200)
+        self.assertEqual(trainings.cases['Aa'].timings, [2000])
+
 
 class TestCaseTrainingBest(unittest.TestCase):
     """best is the fastest timing of a case, DNFs aside."""

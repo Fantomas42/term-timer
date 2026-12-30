@@ -277,6 +277,16 @@ class TestTrainClient(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(told, capture.get())
                 self.assertEqual(client.reviewed, {'27'} if name else set())
 
+    async def test_no_case(self) -> None:
+        """Before the first case, there is nothing to train nor to ask."""
+        client = build_client()
+        client.screen.case = None
+        with self.assertRaisesRegex(RuntimeError, 'No case'):
+            client.screen.trained  # ruff: ignore[useless-expression]
+        self.assertTrue(client.screen.attempt)
+        client.sid = ''
+        self.assertEqual(await client.read_cases(), {})
+
 
 if __name__ == '__main__':
     unittest.main()

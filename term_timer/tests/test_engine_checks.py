@@ -13,13 +13,16 @@ from unittest.mock import patch
 from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.solver import facelets_to_facelets_algorithm
+from cubing_algs.transform.invert import invert_moves
 from cubing_algs.vcube import VCube
 
 from term_timer.bluetooth.replay import parse_timed_moves
 from term_timer.engine.checks import CLOCK_TOLERANCE
 from term_timer.engine.checks import LATE_THRESHOLD
 from term_timer.engine.checks import MatchMove
+from term_timer.engine.checks import find_doubts
 from term_timer.engine.checks import has_cross
+from term_timer.engine.checks import is_solver_like
 from term_timer.engine.checks import measure_drift
 from term_timer.engine.events import Event
 from term_timer.engine.events import NotAllowedError
@@ -252,6 +255,28 @@ class TestHonest(CheckTestCase):
         cube = VCube()
         cube.rotate(parse_moves(SCRAMBLE))
         self.assertFalse(has_cross(cube.state))
+
+    def test_nothing_turned(self) -> None:
+        """Without a move, or with rotations only, there is no doubt."""
+        for trace in ([], [MatchMove('y', 1)]):
+            with self.subTest(trace=trace):
+                self.assertEqual(
+                    find_doubts(
+                        trace, 0, 0, SOLVED_FACELETS_3x3x3, by_hand=True,
+                    ),
+                    (),
+                )
+
+    def test_through_a_cross(self) -> None:
+        """A short solution with a cross, soon or late, is a human one."""
+        moves = parse_moves("R U R' U' " * 5)
+        for lead in ('', "F' D "):
+            solution = parse_moves(lead) + moves
+            cube = VCube()
+            cube.rotate(solution.transform(invert_moves))
+            with self.subTest(lead=lead):
+                self.assertEqual(has_cross(cube.state), not lead)
+                self.assertFalse(is_solver_like(solution, cube.state))
 
 
 class TestCheaters(CheckTestCase):

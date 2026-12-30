@@ -2,6 +2,7 @@
 import re
 import unittest
 from http import HTTPStatus
+from unittest.mock import patch
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.cases import get_collection
@@ -105,6 +106,19 @@ class TestSolvedCase(unittest.TestCase):
 
         self.assertEqual(context['cube_size'], 4)
         self.assertIsNone(context['solved_case'])
+
+    def test_not_in_the_database(self) -> None:
+        """A last layer the encoder does not know solves no case."""
+        with patch(
+                'term_timer.server.views.algorithm.FaceletAnalyser'
+                '.get_step_case', side_effect=['SKIP', ''],
+        ):
+            self.assertIsNone(self.solved(T_PERM))
+        with patch(
+                'term_timer.server.views.algorithm.FaceletAnalyser'
+                '.get_step_case', return_value='',
+        ):
+            self.assertIsNone(self.solved(T_PERM))
 
 
 class TestLastLayerArrows(unittest.TestCase):

@@ -201,6 +201,13 @@ class TestBeforeGo(MatchTestCase):
             self.engine.attach('c2', SOLVED_FACELETS_3x3x3), [],
         )
 
+    def test_cube_gone_at_the_go(self) -> None:
+        """An inspection the cube left is a bug, which is told."""
+        self.inspect()
+        self.engine.cube = None
+        with self.assertRaisesRegex(RuntimeError, 'without a cube'):
+            self.engine.go()
+
 
 class TestGo(MatchTestCase):
     """The date the time runs from."""

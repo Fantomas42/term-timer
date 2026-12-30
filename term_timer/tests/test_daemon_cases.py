@@ -2,8 +2,11 @@
 import unittest
 from datetime import timedelta
 from random import Random
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
+from cubing_algs.parsing import parse_moves
 from fsrs import State
 
 from term_timer.daemon.cases import CasePool
@@ -183,6 +186,21 @@ class TestCasePool(unittest.TestCase):
         cases = self.pool('cross').cases
         self.assertEqual(len(cases), 1)
         self.assertFalse(cases[0].solution)
+
+    def test_no_setup(self) -> None:
+        """A case led to by turning the cube only cannot be trained."""
+        case = SimpleNamespace(
+            code='X', setup_algorithms=[parse_moves('x R')],
+        )
+        with (
+                patch(
+                    'term_timer.daemon.cases.get_collection',
+                    return_value=SimpleNamespace(cases={'X': case}),
+                ),
+                self.assertRaises(ProtocolError) as caught,
+        ):
+            self.pool()
+        self.assertIn('No available setup', str(caught.exception))
 
 
 if __name__ == '__main__':

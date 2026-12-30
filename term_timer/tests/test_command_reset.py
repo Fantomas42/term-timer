@@ -14,7 +14,9 @@ from unittest import mock
 from rich.console import Console
 
 from term_timer.config import CubeDevice
+from term_timer.exceptions import CubeNotFoundError
 from term_timer.interface.design.screen import Screen
+from term_timer.scripts.commands.reset import find_address
 from term_timer.scripts.commands.reset import reset
 
 if TYPE_CHECKING:
@@ -223,3 +225,58 @@ class TestResetCommand(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(code, 1)
         self.assertIn('did not confirm', output)
+
+    async def test_other_events_are_not_a_confirmation(self) -> None:
+        """What else the cube says is read until its answer comes."""
+        battery: list[EventDict] = [{  # type: ignore[typeddict-item]
+            'event': 'battery', 'clock': 0, 'level': 50,
+        }]
+
+        def on_send(queue: CubeQueue) -> None:
+            queue.put_nowait([])
+            queue.put_nowait(battery)
+            queue.put_nowait(reset_event(1))
+
+        code, output = await self.run_reset(
+            confirms_reset=True, on_send=on_send,
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn('reset successfully', output)
+
+    async def test_no_time_left(self) -> None:
+        """An answer coming once the time is over is not waited for."""
+        with mock.patch(
+                'term_timer.scripts.commands.reset.'
+                'BLUETOOTH_RESET_CONFIRMATION_TIMEOUT', 0,
+        ):
+            code, output = await self.run_reset(confirms_reset=True)
+
+        self.assertEqual(code, 1)
+        self.assertIn('did not confirm', output)
+
+    async def test_address(self) -> None:
+        """The cube is scanned only when its address is not known."""
+        interface = mock.Mock(scan_timeout=1)
+        for known, found, expected in (
+                ('AA', None, 'AA'), ('', mock.Mock(address='BB'), 'BB'),
+                ('', None, ''),
+        ):
+            interface.scan = mock.AsyncMock(return_value=found)
+            with self.subTest(expected=expected, known=known):
+                self.assertEqual(
+                    await find_address(
+                        interface, CubeDevice(address=known), None,
+                    ), expected,
+                )
+                self.assertEqual(interface.scan.await_count, int(not known))
+
+    async def test_no_cube_around(self) -> None:
+        """A cube that is not there is told, and nothing is sent."""
+        with mock.patch.object(
+                FakeBluetoothInterface, '__aenter__',
+                side_effect=CubeNotFoundError,
+        ):
+            code, output = await self.run_reset(confirms_reset=True)
+        self.assertEqual(code, 1)
+        self.assertIn('No Bluetooth cube could be found', output)

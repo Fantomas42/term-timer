@@ -1,11 +1,15 @@
 """Tests for the design system: theme, generator and lint."""
 import tempfile
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from term_timer.server.design import THEME_FILE
 from term_timer.server.design import THEME_STYLESHEET
 from term_timer.server.design import DesignTheme
+from term_timer.server.design import __main__ as command_line
 from term_timer.server.design.__main__ import check
 from term_timer.server.design.__main__ import generate
 from term_timer.server.design.lint import DesignLint
@@ -155,6 +159,34 @@ class DesignCommandTestCase(unittest.TestCase):
         )
         self.assertEqual(generate(source, self.target), 1)
         self.assertFalse(self.target.exists())
+
+    def test_command_line(self) -> None:
+        """Each word of the command line runs its command."""
+        for arguments, name in (
+                ([], 'generate'), (['check'], 'check'), (['lint'], 'lint'),
+        ):
+            with (
+                    self.subTest(arguments),
+                    patch.object(command_line, name, return_value=7) as run,
+            ):
+                self.assertEqual(command_line.main(arguments), 7)
+                self.assertEqual(run.call_count, 1)
+
+    def test_lint(self) -> None:
+        """A violation is written, and fails the command."""
+        for violations, code in (([], 0), (['style.css:1 no'], 1)):
+            with (
+                    self.subTest(code=code),
+                    patch.object(
+                        DesignLint, 'run',
+                        return_value=violations,
+                    ),
+                    redirect_stderr(StringIO()) as error,
+            ):
+                self.assertEqual(command_line.lint(), code)
+                self.assertEqual(
+                    error.getvalue().splitlines(), violations,
+                )
 
 
 class DesignLintTestCase(unittest.TestCase):
@@ -345,3 +377,22 @@ class DesignLintTestCase(unittest.TestCase):
         self.assertIn('navigation', contexts['solve.html'])
         self.assertNotIn('solve', contexts['daily.html'])
         self.assertIn('solve', contexts['skeleton.html'])
+
+    def test_stray_brace(self) -> None:
+        """A brace closed once too often does not stop the lint."""
+        self.write(
+            self.css / 'components' / 'alg.css',
+            '.alg {} }\n.algorithm {}\n',
+        )
+        self.assertEqual(
+            self.messages(),
+            ['selector outside its root .alg: .algorithm'],
+        )
+
+    def test_empty_script(self) -> None:
+        """A script without a body is no inline script."""
+        self.write(
+            self.templates / 'page.html',
+            '<script> </script>\n<script>run()</script>\n',
+        )
+        self.assertEqual(self.messages(), ['inline script'])

@@ -12,6 +12,7 @@ from rich.console import Console as RichConsole
 
 from term_timer.arguments import get_parser
 from term_timer.client import review as review_mod
+from term_timer.client.consultation import ConsultationError
 from term_timer.client.request import parse_date
 from term_timer.interface import stats as stats_mod
 from term_timer.interface.design.screen import Screen
@@ -252,3 +253,14 @@ class TestDailyReview(unittest.TestCase):
         self.assertEqual(told.sessions, former.sessions)
         self.assertEqual(told.best_day, former.best_day)
         self.assertEqual(told.total_solves, 3)
+
+    def test_no_daemon(self) -> None:
+        """A daemon that does not answer is told, and ends the command."""
+        with patch.object(
+                DirectConsultation, 'ask',
+                side_effect=ConsultationError('The daemon is gone'),
+        ):
+            code, output = self.run_command('-l')
+
+        self.assertEqual(code, 1)
+        self.assertIn('The daemon is gone', output)

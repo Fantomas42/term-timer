@@ -12,6 +12,7 @@ from cubing_algs.vcube import VCube
 from rich.console import Console
 
 from term_timer.arguments import get_parser
+from term_timer.client.consultation import ConsultationError
 from term_timer.constants import DNF
 from term_timer.constants import PLUS_TWO
 from term_timer.constants import SECOND
@@ -117,6 +118,21 @@ class TestScrambles(ScreenTestCase):
         self.assertEqual(written.count('```'), 4)
         self.assertTrue(written.endswith('---\n'))
 
+    def test_markdown_options(self) -> None:
+        """What was asked of the scrambles is written with them."""
+        for option, told in (
+                (('-n', '5'), '- Iterations: 5'),
+                (('--easy-cross',), '- Easy Cross: Yes'),
+                (('--x-cross',), '- X-Cross: Yes'),
+                (('--edges-oriented',), '- Edges Oriented: Yes'),
+                ((), ''),
+        ):
+            with self.subTest(option):
+                written = write_scrambles('1', '-f', 'markdown', *option)
+                self.assertIn(told, written)
+                self.assertEqual('Customization' in written, bool(option))
+                self.assertNotIn('Cube Visualization', written)
+
 
 class TestSummary(ScreenTestCase):
     """The solve shown before it is changed."""
@@ -157,6 +173,23 @@ class TestSummary(ScreenTestCase):
         links = [getattr(span.style, 'link', None) for span in first.spans]
 
         self.assertIn(solve.link_term_timer, links)
+
+    def test_merge_without_daemon(self) -> None:
+        """A merge nobody answers to says why, away from the solves."""
+        output, error = StringIO(), StringIO()
+        with (
+                patch.object(
+                    manage_module, 'convert',
+                    side_effect=ConsultationError('The daemon is gone'),
+                ),
+                patch.object(manage_module, 'SCREEN', Screen(
+                    Console(file=output),
+                )),
+                patch('sys.stderr', error),
+        ):
+            self.assertEqual(merge_sessions(['a.json']), 1)
+        self.assertEqual(output.getvalue(), '')
+        self.assertIn('The daemon is gone', error.getvalue())
 
 
 class TestAside(unittest.IsolatedAsyncioTestCase):
@@ -199,6 +232,17 @@ class TestAside(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             (code, output.getvalue()), (0, 'No scrambles in series.txt.\n'),
         )
+
+    async def test_nothing_to_edit(self) -> None:
+        """An edition changing nothing says what it takes."""
+        output = StringIO()
+        with patch.object(
+                manage_module, 'SCREEN', Screen(Console(file=output)),
+        ):
+            code = manage('edit', Namespace(flag='', comment=''))
+        self.assertEqual(code, 0)
+        self.assertIn('use --flag or --comment', output.getvalue())
+        self.assertEqual(manage('nothing', Namespace()), 0)
 
 
 if __name__ == '__main__':

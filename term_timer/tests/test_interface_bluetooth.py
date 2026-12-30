@@ -21,6 +21,7 @@ from term_timer.bluetooth.interface import BluetoothInterface
 from term_timer.client.cube import CubeSource
 from term_timer.config import CubeDevice
 from term_timer.exceptions import CubeNotFoundError
+from term_timer.interface.bluetooth import Bluetooth
 from term_timer.tests.doubles import FakeBluetoothClient
 from term_timer.tests.doubles import FakeBluetoothInterface
 from term_timer.tests.doubles import wait_until
@@ -135,6 +136,59 @@ class TestBluetoothScanFilter(unittest.IsolatedAsyncioTestCase):
         arguments = await self.scan_arguments(device)
 
         self.assertIsNone(arguments[0])
+
+    async def test_cube_found(self) -> None:
+        """The cube a scan finds is the one connected to."""
+        host = build_host()
+        host.bluetooth_device = CubeDevice()
+        interface = FakeBluetoothInterface()
+        interface.scan_timeout = 0  # type: ignore[attr-defined]
+        interface.scan = AsyncMock(  # type: ignore[attr-defined]
+            return_value=Mock(address='AA:BB'),
+        )
+        with patch(
+                'term_timer.interface.bluetooth.BluetoothInterface',
+                return_value=interface,
+        ):
+            _, address = await host.bluetooth_find(asyncio.Queue())
+        self.assertEqual(address, 'AA:BB')
+
+    async def test_silent_cube(self) -> None:
+        """A cube that says nothing of itself is given up."""
+        host = build_host()
+        interface = FakeBluetoothInterface()
+        interface.__aenter__ = AsyncMock()  # type: ignore[attr-defined]
+        interface.send_init_commands = AsyncMock()  # type: ignore[attr-defined]
+        with (
+                patch.object(
+                    host, 'bluetooth_find',
+                    AsyncMock(return_value=(interface, 'AA')),
+                ),
+                patch(
+                    'term_timer.interface.bluetooth.asyncio.gather',
+                    side_effect=TimeoutError,
+                ),
+                patch('term_timer.interface.bluetooth.SCREEN') as screen,
+        ):
+            self.assertFalse(await host.bluetooth_connect(CubeDevice()))
+        plain = screen.present.call_args.args[1]
+        self.assertIn('could not be initialized', ' '.join(plain()))
+
+    async def test_what_a_cube_says(self) -> None:
+        """Its serial and its date are kept, from any cube."""
+        host = build_host()
+        for event in (
+                {'event': 'hardware', 'product_date': '2024-01-02'},
+                {'event': 'hardware', 'serial': 'S1'},
+        ):
+            host.handle_hardware_event(cast('EventDict', event))
+        self.assertEqual(host.bluetooth_hardware['product_date'], '2024-01-02')
+        self.assertEqual(host.bluetooth_hardware['serial'], 'S1')
+
+        host.bluetooth_interface = None
+        self.assertEqual(host.bluetooth_name, '')
+        with self.assertRaises(NotImplementedError):
+            await Bluetooth.bluetooth_consumer(host)
 
 
 class TestBluetoothDisconnect(unittest.IsolatedAsyncioTestCase):

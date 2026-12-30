@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from typing import Final
+from unittest.mock import Mock
 from unittest.mock import patch
 
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
@@ -1100,5 +1101,39 @@ class TestArenaEnd(ArenaTestCase):
                     )
                 await plug(host)
                 await host.request('room.ready')
+
+        self.serve(scenario)
+
+    def test_no_room(self) -> None:
+        """Before its room opens, an arena has nothing to conduct."""
+        async def scenario(arena: Arena) -> None:
+            async with self.host(arena):
+                with self.assertRaisesRegex(ProtocolError, 'No room is open'):
+                    arena.conduct(lambda _room, _now: [])
+                with self.assertRaisesRegex(ProtocolError, 'No room is open'):
+                    arena.standing(Mock())
+
+        self.serve(scenario)
+
+    def test_port_refused(self) -> None:
+        """A port that cannot be had for another reason is told."""
+        arena = Arena(ArenaOptions(host=LOCALHOST, address=LOCALHOST, port=0))
+        with (
+                patch.object(
+                    arena, 'listen', side_effect=PermissionError(13, 'No'),
+                ),
+                self.assertRaises(PermissionError),
+        ):
+            asyncio.run(arena.start())
+
+    def test_nobody_to_whisper_to(self) -> None:
+        """What is for a player alone is dropped once they are gone."""
+        async def scenario(arena: Arena) -> None:
+            async with self.host(arena) as host:
+                await host.request('room.open')
+                with patch.object(arena, 'envelop') as envelop:
+                    for pilot in (None, Mock(cid='gone')):
+                        arena.whisper(Mock(pilot=pilot), 'cube.move', {})
+                envelop.assert_not_called()
 
         self.serve(scenario)

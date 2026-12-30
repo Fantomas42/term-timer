@@ -8,6 +8,8 @@ from textual.widgets import Static
 from textual.widgets import Tree
 
 from term_timer.browse.app import BrowseApp
+from term_timer.browse.models import discover_cube_groups
+from term_timer.browse.models import discover_sessions
 from term_timer.browse.panels.sessions import SessionsPanel
 from term_timer.browse.panels.solves import SolvesPanel
 from term_timer.in_out import load_all_solves
@@ -138,3 +140,26 @@ class TestBrowseNames(IsolatedAsyncioTestCase, SessionNamesTestCase):
                     str(panel.query_one(Static).render()),
                     f'Solves: 3x3x3 - { name } (1 solves)',
                 )
+
+    def test_files_left_out(self) -> None:
+        """An empty session, or a file of something else, is not shown."""
+        for name in ('2x2x2', '2x2x2-empty', 'axbxc', 'notes'):
+            (self.solves_directory / f'{ name }.json').write_text(
+                '[]', 'utf-8',
+            )
+
+        self.assertEqual(discover_sessions(2), [])
+        self.assertEqual(
+            [group.cube_size for group in discover_cube_groups()], [3],
+        )
+
+    def test_no_default_session(self) -> None:
+        """A cube may only have sessions with a name."""
+        self.write(
+            self.solves_directory / '4x4x4-soir.json',
+            [{'date': 1, 'time': SECOND, 'scramble': 'R'}],
+        )
+        self.assertEqual(
+            [session.session_name for session in discover_sessions(4)],
+            ['soir'],
+        )

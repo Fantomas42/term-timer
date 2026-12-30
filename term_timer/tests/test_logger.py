@@ -225,6 +225,18 @@ class ConfigureLoggingTestCase(unittest.TestCase):
         self.assertIsNone(logger_module.log_listener)
         self.assertFalse(thread.is_alive())
 
+    def test_no_file_handler(self) -> None:
+        """Without a file to write to, no queue is put in front of it."""
+        with (
+                mock.patch.object(logger_module, 'DEBUG', new=True),
+                mock.patch.object(logger_module, 'log_listener', None),
+                mock.patch('logging.config.dictConfig'),
+                mock.patch('logging.getHandlerByName', return_value=None),
+        ):
+            configure_logging()
+
+            self.assertIsNone(logger_module.log_listener)
+
 
 class LoggingPathTestCase(unittest.TestCase):
     """Tests for the file the records are written to."""

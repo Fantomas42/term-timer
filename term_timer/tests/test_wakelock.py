@@ -56,6 +56,19 @@ class TestRebrandCall(unittest.TestCase):
 
         self.assertEqual(call.args, (1234,))
 
+    def test_nameless_parameters(self) -> None:
+        """A method naming no parameter keeps its arguments."""
+        call = DBusMethodCall(
+            method=GnomeSessionManagerNoIdle.method_inhibit._replace(
+                params=None,
+            ),
+            args=('wakepy', 42, 'wakelock active', 8),
+        )
+
+        rebrand_call(call)
+
+        self.assertEqual(call.args, ('wakepy', 42, 'wakelock active', 8))
+
 
 class TestWakepyIdentity(unittest.TestCase):
     """Tests guarding the seams the signature is hooked on."""

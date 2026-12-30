@@ -436,3 +436,15 @@ class TestRunning(ScreenTestCase):
         view = self.view()._replace(steps=(Step('Cross', 0, 0, 0),) * 7)
         for text in self.draw_all(partial(draw_running, view)).values():
             self.assertEqual(text.count('Cross'), 7)
+
+    def test_no_room_for_the_bars(self) -> None:
+        """The bars leave when they would be too short to tell anything."""
+        view = self.view()
+        for width, barred in ((100, True), (40, False)):
+            with self.subTest(width=width):
+                text = '\n'.join(
+                    line.plain
+                    for line in draw_running(view, current_theme(), width)
+                )
+                self.assertIn('25 HTM', text)
+                self.assertEqual('━' in text, barred)

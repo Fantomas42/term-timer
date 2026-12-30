@@ -8,6 +8,7 @@ from datetime import timedelta
 from http import HTTPStatus
 from typing import Any
 from typing import cast
+from unittest.mock import patch
 
 from bottle import TEMPLATE_PATH
 from fsrs import State
@@ -166,6 +167,10 @@ class TestAcademyHelpers(unittest.TestCase):
             AcademyView.weak_codes(tiles),
             ['weaker', 'weak', 'slow', 'unseen'],
         )
+
+    def test_cases_of_an_unknown_step(self) -> None:
+        """A step without a collection has no case."""
+        self.assertEqual(AcademyView.collection_cases('CFOP', 'NOPE'), [])
 
 
 class TestAcademyOverviewPage(AcademyPageTestCase):
@@ -405,6 +410,14 @@ class TestAcademyCasePage(AcademyPageTestCase):
         self.assertIn('Impact ', body)
         self.assertIn('>Algorithms<', body)
 
+    def test_case_out_of_the_collection(self) -> None:
+        """A case that is not listed has no neighbour."""
+        view = AcademyCaseView('CFOP', 'PLL', 'Aa', '', '')
+        self.assertEqual(view.neighbour_urls()[0], '')
+        self.assertNotEqual(view.neighbour_urls()[1], '')
+        with patch.object(view, 'collection_cases', return_value=[]):
+            self.assertEqual(view.neighbour_urls(), ('', ''))
+
 
 class TestTrainingPage(AcademyPageTestCase):
     """The training page: today, the forecast and the cases to rework."""
@@ -462,6 +475,31 @@ class TestTrainingPage(AcademyPageTestCase):
 
         self.assertIn('No case trained yet', body)
         self.assertIn('term-timer train', body)
+
+    def test_step_of_no_academy(self) -> None:
+        """A step without a page has a row, and no weak case to open."""
+        self.write_step('LL', {'ll': reviewed(200, 3.0)})
+        self.write_step('PLL', {'Ab': reviewed(200, 3.0)})
+
+        context = TrainingForecastView().get_context()
+
+        self.assertEqual(
+            {row['status']['step'] for row in context['steps']},
+            {'LL', 'PLL'},
+        )
+        self.assertEqual([tile['code'] for tile in context['weak']], ['Ab'])
+
+    def test_step_gone_meanwhile(self) -> None:
+        """A step read by the banner and lost since has no row."""
+        self.write_step('PLL', {'Ab': reviewed(200, 3.0)})
+        banner = TrainingForecastView.banner()
+
+        self.assertEqual(
+            TrainingForecastView().build_step_rows(
+                {'PLL': None}, banner, NOW,
+            ),
+            [],
+        )
 
 
 class TestReviewSheet(AcademyPageTestCase):

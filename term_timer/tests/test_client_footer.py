@@ -24,6 +24,7 @@ from term_timer.client.request import session_request
 from term_timer.client.request import training_request
 from term_timer.client.screen import SolveScreen
 from term_timer.client.solve import SolveClient
+from term_timer.client.terminal import HeldTerminal
 from term_timer.client.train import TrainClient
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.design.theme import TerminalTheme
@@ -487,6 +488,24 @@ class TestConnected(ScreenTestCase):
         self.assertEqual(
             plain_connected(CubeReport('Cube')), ['Cube connected'],
         )
+
+
+class TestHeldTerminal(unittest.TestCase):
+    """The terminal, held for as long as a session runs."""
+
+    def test_windows(self) -> None:
+        """Without the signals of a terminal, there is none to watch."""
+        terminal = HeldTerminal()
+        with patch('term_timer.client.terminal.sys.platform', 'win32'):
+            terminal.watch_signals()
+            terminal.ignore_signals()
+        self.assertEqual(terminal.signal, 0)
+
+    def test_nothing_to_cancel(self) -> None:
+        """A signal without a session is only remembered."""
+        terminal = HeldTerminal()
+        terminal.interrupt(15)
+        self.assertEqual(terminal.signal, 15)
 
 
 if __name__ == '__main__':

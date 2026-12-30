@@ -1,5 +1,6 @@
 """Tests for arguments."""
 import unittest
+from argparse import ArgumentTypeError
 from argparse import Namespace
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -9,6 +10,7 @@ from unittest.mock import patch
 from term_timer.argparser import ArgumentParser
 from term_timer.arguments import COMMAND_ALIASES
 from term_timer.arguments import COMMAND_RESOLUTIONS
+from term_timer.arguments import bot_time
 from term_timer.arguments import cfop_arguments
 from term_timer.arguments import delete_arguments
 from term_timer.arguments import detail_arguments
@@ -20,6 +22,8 @@ from term_timer.arguments import graph_arguments
 from term_timer.arguments import import_arguments
 from term_timer.arguments import list_arguments
 from term_timer.arguments import merge_arguments
+from term_timer.arguments import player_name
+from term_timer.arguments import read_player_name
 from term_timer.arguments import routine_arguments
 from term_timer.arguments import serve_arguments
 from term_timer.arguments import set_session_arguments
@@ -113,6 +117,32 @@ class TestBattleArguments(unittest.TestCase):
                     (options.bots, options.average, options.bot_times),
                     expected,
                 )
+
+    def test_bad_bot_time(self) -> None:
+        """A time nobody solves in is refused."""
+        for value in ('fast', '0', '-3', 'inf', 'nan'):
+            with (
+                    self.subTest(value=value),
+                    self.assertRaisesRegex(ArgumentTypeError, 'is no time'),
+            ):
+                bot_time(value)
+
+    def test_player_name(self) -> None:
+        """A player is named as an arena takes it."""
+        self.assertEqual(read_player_name(' Ann '), 'Ann')
+        for value in ('', '  ', 'a' * 25, 'a\x1b[2J'):
+            with (
+                    self.subTest(value=value),
+                    self.assertRaisesRegex(ArgumentTypeError, 'a name has'),
+            ):
+                read_player_name(value)
+
+    def test_nameless_session(self) -> None:
+        """Someone whose session has no name is a player anyway."""
+        with patch(
+                'term_timer.arguments.getpass.getuser', side_effect=KeyError,
+        ):
+            self.assertEqual(player_name(), 'Player')
 
 
 class TestReviewDetailArguments(unittest.TestCase):

@@ -13,6 +13,8 @@ from typing import cast
 from unittest import TestCase
 from unittest.mock import patch
 
+from bottle import HTTPError
+
 from term_timer.server.activity import ActivityCalendar
 from term_timer.server.filters import days_ago
 from term_timer.server.filters import hours
@@ -20,7 +22,9 @@ from term_timer.server.filters import short_date
 from term_timer.server.filters import short_time
 from term_timer.server.filters import sparkline
 from term_timer.server.filters import weekday
+from term_timer.server.views.sessions import SessionDetailView
 from term_timer.server.views.sessions import SessionListView
+from term_timer.server.views.sessions import quantile
 from term_timer.solve import Solve
 from term_timer.tests.test_server_solve import DAY
 from term_timer.tests.test_server_solve import ESCAPED_HTML_RE
@@ -28,8 +32,10 @@ from term_timer.tests.test_server_solve import SCRAMBLE
 from term_timer.tests.test_server_solve import SECOND
 from term_timer.tests.test_server_solve import SESSION
 from term_timer.tests.test_server_solve import SolveServerTestCase
+from term_timer.tests.test_server_solve import solve_54
 
 if TYPE_CHECKING:
+    from term_timer.methods.base import Analyser
     from term_timer.server.annotations import CareerChart
     from term_timer.server.annotations import DashboardForm
     from term_timer.server.filters import SparkLine
@@ -282,6 +288,11 @@ class TestDashboardHelpers(TestCase):
         self.assertTrue(row['total'])
         self.assertEqual(row['ao12'], 0)
 
+    def test_quantile(self) -> None:
+        """A share of nothing is null."""
+        self.assertEqual(quantile([], 0.5), 0)
+        self.assertEqual(quantile([3.0, 1.0, 2.0], 0.5), 2.0)
+
 
 class SessionPagesTestCase(SolveServerTestCase):
     """The fixture session and daily, with an empty trainings folder."""
@@ -431,6 +442,38 @@ class TestSessionPage(SessionPagesTestCase):
         """A comment is escaped in the list of solves."""
         self.assertIn('&lt;b&gt;cold&lt;/b&gt; start', self.body)
         self.assertNotIn('<b>cold</b>', self.body)
+
+    def test_files_not_counted(self) -> None:
+        """An empty session, or a file named alike, is no choice."""
+        self.write(self.solves_directory / '3x3x3-empty.json', [])
+        self.write(self.solves_directory / '3x3x3x3.json', [
+            {'date': 1, 'time': SECOND, 'scramble': 'R'},
+        ])
+        body = self.page(f'/3/{ SESSION }/')
+
+        self.assertNotIn('empty <span>', body)
+        self.assertNotIn('x3 <span>', body)
+
+    def test_filtered_by_case(self) -> None:
+        """Only the solves whose step had the case are kept."""
+        solve = solve_54()
+        summary = cast('Analyser', solve.method_applied).summary
+        case = next(
+            step['case'] for step in summary if step['name'] == 'PLL'
+        ).split(' ')[0]
+        for step, uid, count in (
+                ('PLL', case, 1), ('PLL', 'nope', 0), ('Cross', case, 0),
+                ('nope', case, 0),
+        ):
+            with self.subTest(step=step, uid=uid):
+                found: list[int] = []
+                try:
+                    view = SessionDetailView(3, SESSION, 'cf4op', step, uid)
+                except HTTPError:
+                    pass
+                else:
+                    found = [one.date for one in view.stats.stack]
+                self.assertEqual(len(found), count)
 
 
 class TestSessionSolvesShown(SessionPagesTestCase):

@@ -35,6 +35,10 @@ class TestServedHost(unittest.TestCase):
             with self.subTest(host=host):
                 self.assertFalse(Server.is_served_host(host, 'localhost'))
 
+    def test_malformed_host(self) -> None:
+        """A Host that is no host is refused, never a server error."""
+        self.assertFalse(Server.is_served_host('[::1', 'localhost'))
+
 
 class TestSameOrigin(unittest.TestCase):
     """Tests for the writes told sent by the pages of the server."""
@@ -72,6 +76,12 @@ class TestSameOrigin(unittest.TestCase):
                 self.assertFalse(Server.is_same_origin(
                     {'HTTP_HOST': LOCAL_HOST, **headers},
                 ))
+
+    def test_malformed_origin(self) -> None:
+        """An Origin that is no address is refused, never an error."""
+        self.assertFalse(Server.is_same_origin(
+            {'HTTP_HOST': LOCAL_HOST, 'HTTP_ORIGIN': 'http://[::1'},
+        ))
 
 
 class TestForeignPages(DailyServerTestCase):

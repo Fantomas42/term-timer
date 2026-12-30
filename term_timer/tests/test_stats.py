@@ -24,6 +24,7 @@ from term_timer.solve import Solve
 from term_timer.stats import TARGET_ALWAYS
 from term_timer.stats import TARGET_NEVER
 from term_timer.stats import DrillStatistics
+from term_timer.stats import SolveStatistics
 from term_timer.stats import Statistics
 from term_timer.stats import StatisticsTools
 
@@ -627,6 +628,10 @@ class TestStatisticsDNF(unittest.TestCase):
         """If every ao5 window contains 2+ DNFs, the best ao5 is DNF."""
         stats = build_statistics([10, 15, 20, 30, 25], dnf_indexes={0, 1})
         self.assertEqual(stats.best_ao5, 0)
+
+    def test_delta_of_a_lone_solve(self) -> None:
+        """A first solve is neither faster nor slower."""
+        self.assertEqual(build_statistics([10.0]).delta, 0)
 
 
 class TestBestRollingDNFEquivalence(unittest.TestCase):
@@ -1936,6 +1941,29 @@ class TestDailySummaryReporter(unittest.TestCase):  # ruff: ignore[too-many-publ
 
         self.assertEqual(reporter.punchcard_level(date(2026, 5, 17)), 3)
 
+    def test_never_played(self) -> None:
+        """Without a day played, every figure is null."""
+        reporter = DailySummaryReporter(3, [], self.today)
+
+        self.assertEqual(reporter.solves_per_day, 0.0)
+        self.assertEqual(reporter.days_since_last, 0)
+        self.assertEqual(reporter.longest_streak, [])
+
+    def test_longest_streak_is_not_the_last(self) -> None:
+        """A shorter streak that follows does not take its place."""
+        reporter = DailySummaryReporter(
+            3,
+            [
+                *self.make_day('2026-05-17', [30]),
+                *self.make_day('2026-05-18', [28]),
+                *self.make_day('2026-05-21', [25]),
+            ],
+            self.today,
+        )
+        self.assertEqual(
+            reporter.longest_streak, [date(2026, 5, 17), date(2026, 5, 18)],
+        )
+
 
 class TestDailySummaryPerDay(unittest.TestCase):
     """Tests for the values the daily summary measures on each day."""
@@ -2116,3 +2144,14 @@ class TestStatisticsFromMilliseconds(unittest.TestCase):
 
         self.assertEqual(stats.stack_time, [])
         self.assertEqual(stats.best, 0)
+
+
+class TestDelta(unittest.TestCase):
+    """The gap between the last two solves."""
+
+    def test_first(self) -> None:
+        """A first solve is compared to nothing."""
+        solves = [Solve(1, 10 * SECOND, 'R'), Solve(2, 12 * SECOND, 'R')]
+        for stack, delta in ((solves[:1], 0), (solves, 2 * SECOND)):
+            with self.subTest(solves=len(stack)):
+                self.assertEqual(SolveStatistics(3, stack).delta, delta)

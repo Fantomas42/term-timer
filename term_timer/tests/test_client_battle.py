@@ -20,6 +20,7 @@ from unittest.mock import Mock
 from unittest.mock import patch
 
 from term_timer.arguments import get_arguments
+from term_timer.arguments import get_parser
 from term_timer.client.arena import ArenaEndedError
 from term_timer.client.arena import ArenaUnreachableError
 from term_timer.client.arena_launcher import BOT_NAMES
@@ -29,13 +30,16 @@ from term_timer.client.battle import BattleClient
 from term_timer.client.board import BOTS_DELAY
 from term_timer.client.board import BattleBoard
 from term_timer.client.connection import GoneError
+from term_timer.client.footer import Footer
 from term_timer.client.keyboard import Key
 from term_timer.client.launcher import LaunchError
 from term_timer.client.request import complete_options
 from term_timer.client.watch import WatchClient
+from term_timer.client.watch import WatchScreen
 from term_timer.client.writing import WritingError
 from term_timer.constants import MAX_BOTS
 from term_timer.constants import SECOND
+from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.design.theme import current_theme
 from term_timer.interface.screens.battle import Doubt
 from term_timer.interface.screens.battle import Mark
@@ -44,6 +48,7 @@ from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import ProtocolError
 from term_timer.protocol.identity import Identity
 from term_timer.protocol.invitation import Invitation
+from term_timer.scripts.commands import battle as battle_module
 
 ME: Final = 'a' * 16
 BOB: Final = 'b' * 16
@@ -614,6 +619,16 @@ class TestVerdicts(BoardTestCase):
                 self.assertIn(expected, rules)
                 self.assertIn('pause 10s', rules)
 
+    def test_doubt_on_a_dnf(self) -> None:
+        """A doubt about a time not solved tells both why."""
+        doubt = {
+            **result(BOB, 0, verdict='suspect', reasons=['odd_thing']),
+            'cause': 'dnf', 'number': 2,
+        }
+        view = self.board.doubt_view(doubt)
+        self.assertTrue(view.reason.endswith(', odd thing'), view)
+        self.assertFalse(view.ranked)
+
 
 class TestLauncher(unittest.IsolatedAsyncioTestCase):
     """The arena of a host."""
@@ -749,6 +764,55 @@ class TestLauncher(unittest.IsolatedAsyncioTestCase):
                 )
                 # What an arena keeps of a name
                 self.assertLessEqual(max(map(len, drawn)), 24)
+
+    async def test_no_output(self) -> None:
+        """An arena nothing can be read from does not start."""
+        process = Mock(stdout=None)
+        with (
+                patch.object(self.launcher, 'spawn', return_value=process),
+                self.assertRaisesRegex(LaunchError, 'does not start'),
+        ):
+            await self.launcher.start()
+
+    async def test_arena_recognised(self) -> None:
+        """An arena is joined once its fingerprint is recognised."""
+        where = ['127.0.0.1:5344', 'ABCDEF']
+        located = Invitation('127.0.0.1', 5344, 'ABCDEF', '')
+        for answer, expected in (
+                ('y', located._replace(fingerprint='ab')), ('', None),
+        ):
+            with (
+                    self.subTest(answer=answer),
+                    patch.object(Invitation, 'locate', return_value=located),
+                    patch.object(
+                        battle_module, 'ask_fingerprint',
+                        AsyncMock(return_value='ab'),
+                    ),
+                    patch.object(SCREEN, 'ask', return_value=answer),
+            ):
+                self.assertEqual(
+                    await battle_module.find_room(where), expected,
+                )
+        with self.assertRaisesRegex(BadRequestError, 'code of a room'):
+            await battle_module.find_room([*where, 'more'])
+
+    async def test_arena_not_recognised(self) -> None:
+        """Nothing is said to an arena the player does not know."""
+        for arguments in (('join', 'x', '-b'), ('watch', 'x')):
+            options = get_parser().parse_args(['battle', *arguments])
+            with (
+                    self.subTest(arguments),
+                    patch.object(
+                        battle_module, 'find_room',
+                        AsyncMock(return_value=None),
+                    ),
+                    patch.object(battle_module, 'Identity'),
+                    patch.object(battle_module, 'refuse') as refuse,
+            ):
+                await battle_module.battle(options)
+                refuse.assert_called_once_with(
+                    'Nothing was said to this arena.', 'none',
+                )
 
 
 def make_options(*arguments: str) -> Namespace:
@@ -1213,6 +1277,18 @@ class TestWatchClient(unittest.IsolatedAsyncioTestCase):
             draw(current_theme(), 80)[0].plain if draw else ''
         ))
 
+    async def test_ranking_worth_showing(self) -> None:
+        """Every ranking concerns who watches."""
+        self.assertTrue(self.client.concerns({}))
+
+    async def test_not_told_twice(self) -> None:
+        """A room which is gone is not left again."""
+        await self.client.come_in()
+        self.server.request.reset_mock()
+        self.client.reason = 'closed'
+        await self.client.take_leave()
+        self.server.request.assert_not_called()
+
 
 class TestReturn(ClientTestCase):
     """How a player comes back, and when they give up."""
@@ -1502,6 +1578,12 @@ class TestUnbounded(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await client.pulse
         client.daemon.request.assert_awaited_once_with('room.leave')
+
+    async def test_nothing_to_watch(self) -> None:
+        """Before anything is known, there is nobody to draw."""
+        options = make_options('-b', 'auto')
+        screen = WatchScreen(options, Footer('battle', options))
+        self.assertEqual(screen.draw_attempt(current_theme(), 80), [])
 
 
 if __name__ == '__main__':

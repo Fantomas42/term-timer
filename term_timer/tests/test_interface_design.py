@@ -10,6 +10,7 @@ from contextlib import redirect_stderr
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from rich.color import Color
 from rich.console import Console
@@ -186,6 +187,14 @@ class TestThemes(unittest.TestCase):
             theme.style('nope')
         with self.assertRaises(KeyError):
             theme.label('ao5')
+
+    def test_contrast_out_of_reach(self) -> None:
+        """A contrast nothing reaches is approached as much as it can."""
+        with patch(
+                'term_timer.interface.design.theme.MINIMUM_CONTRAST', 22,
+        ):
+            self.assertEqual(readable('#123456', '#000000'), '#ffffff')
+            self.assertEqual(readable('#123456', '#ffffff'), '#000000')
 
 
 class TestChoice(unittest.TestCase):

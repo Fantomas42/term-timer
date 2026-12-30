@@ -497,3 +497,12 @@ class TestConversion(WritingTestCase):
         turns = iter([0, 1] * ATTEMPTS)
         with self.assertRaises(ConsultationError):
             asyncio.run(converted_solves(ask, 'sessions.merge'))
+
+    def test_not_a_file(self) -> None:
+        """What cannot be opened is told, whatever the reason."""
+        folder = self.home / 'folder.csv'
+        folder.mkdir()
+        code, text = self.ask('solves.import', path=str(folder))
+
+        self.assertEqual(code, 'storage_failed')
+        self.assertIn('folder.csv cannot be read', text)

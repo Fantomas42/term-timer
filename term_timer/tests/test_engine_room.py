@@ -315,6 +315,30 @@ class TestWaiting(TableTestCase):
             table.room.join('ann', 'Ann', table.now)
         self.assertEqual(table.room.members, {})
 
+    def test_not_without_a_scramble(self) -> None:
+        """A match waits for its scramble."""
+        table = Table()
+        table.battle('bob', 'ann')
+        table.room.scramble = None
+        self.assertFalse(table.room.start_match())
+
+    def test_closed_with_a_spectator(self) -> None:
+        """Closing a room ends the sessions of those having one."""
+        table = Table()
+        table.join('bob')
+        table.join('ann')
+        table.room.members['ann'].engine = None
+        table.room.close()
+        self.assertEqual(table.room.phase, 'closed')
+
+    def test_seat_without_an_engine(self) -> None:
+        """A seat held without an engine is a bug, which is told."""
+        table = Table()
+        table.battle('bob', 'ann')
+        table.room.members['ann'].engine = None
+        with self.assertRaisesRegex(RuntimeError, 'without an engine'):
+            table.room.playing_member(table.room.seats['ann'])
+
 
 class TestScrambling(TableTestCase):
     """Everyone scrambles, and is waited for a while."""

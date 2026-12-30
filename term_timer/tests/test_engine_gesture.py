@@ -127,6 +127,10 @@ class TestGestureReader(unittest.TestCase):
             Algorithm.parse_moves("U U'"),
         )
 
+    def test_moves_merged(self) -> None:
+        """Two quarters of a layer are one move, which decides nothing."""
+        self.assertIsNone(self.read('R R', interval=50))
+
 
 if __name__ == '__main__':
     unittest.main()

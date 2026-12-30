@@ -139,6 +139,15 @@ class TestAttemptsScreen(ScreenTestCase):
             }
             self.assertEqual(links, {url} if url else set())
 
+    def test_no_command(self) -> None:
+        """Without a command leading to the detail, none is told."""
+        view = self.view(20, 10)._replace(command='')
+        for text in self.draw_all(
+                lambda theme, width: draw_attempts(view, theme, width),
+        ).values():
+            self.assertNotIn('detail', text)
+            self.assertIn('00:10.000', text)
+
 
 class TestDailiesScreen(ScreenTestCase):
     """The attendance and the last days."""
@@ -273,6 +282,21 @@ class TestGhostsScreen(ScreenTestCase):
             plain_ghosts(self.GHOSTS, 2, 'session a')[0],
             '# ghosts, 2x2x2, # in session a',
         )
+
+    def test_no_scramble(self) -> None:
+        """A ghost whose scramble is not known has no line under it."""
+        first, second = self.GHOSTS
+        ghosts: list[GhostReport] = [first, {**second, 'scramble': ''}]
+        narrow = min(self.draw_all(
+            lambda theme, width: draw_ghosts(ghosts, 3, '', theme, width),
+        ).items())[1].splitlines()
+        whole = min(self.draw_all(
+            lambda theme, width: draw_ghosts(
+                self.GHOSTS, 3, '', theme, width,
+            ),
+        ).items())[1].splitlines()
+
+        self.assertEqual(len(narrow), len(whole) - 1)
 
 
 class TestSubjects(ScreenTestCase):

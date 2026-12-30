@@ -7,6 +7,7 @@ from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 from unittest.mock import patch
 
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
@@ -18,6 +19,7 @@ from term_timer.daemon.solving import SolvingSession
 from term_timer.engine.events import End
 from term_timer.hosting.session import Party
 from term_timer.in_out import load_solves
+from term_timer.protocol.frames import LINK_TOPIC
 from term_timer.protocol.frames import BadRequestError
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import ProtocolError
@@ -688,3 +690,97 @@ class TestSolvingSession(unittest.TestCase):  # ruff: ignore[too-many-public-met
             json.dumps([data for _, data, _ in self.told])
 
         self.run_in_loop(scenario())
+
+    def test_file_broken_meanwhile(self) -> None:
+        """A file that cannot be read any more keeps the count."""
+        async def scenario() -> None:
+            session = self.build()
+            await session.open(TERM)
+            session.store.path.write_text('[{', 'utf-8')
+            session.shifted = True
+            with self.assertLogs('term_timer.daemon.solving', 'ERROR'):
+                self.assertEqual(session.recount(), session.engine.counter)
+            self.assertFalse(session.shifted)
+
+        self.run_in_loop(scenario())
+
+    def test_nothing_to_decide_of(self) -> None:
+        """A decision about nothing is a bug, which is told."""
+        with self.assertRaisesRegex(RuntimeError, 'Nothing to decide'):
+            self.build().settle(Mock())
+
+    def test_already_over(self) -> None:
+        """A session that ended is neither ended again nor cried over."""
+        async def scenario() -> None:
+            session = self.build()
+            await session.open(TERM)
+            await session.close()
+            self.topics()
+            await session.shut(End.ABANDONED)
+            await session.leave(TERM.cid)
+            self.assertEqual(self.told, [])
+
+        self.run_in_loop(scenario())
+
+    def test_source_lost_too_late(self) -> None:
+        """A source leaving a session which ends meanwhile stops nothing."""
+        async def scenario() -> None:
+            session = self.build()
+            await session.open(TERM)
+            await session.attach(TERM, {}, SOLVED_FACELETS_3x3x3)
+            with (
+                    patch.object(
+                        session, 'lose_source',
+                        side_effect=ProtocolError('unknown_session', 'Over'),
+                    ),
+                    self.assertLogs('term_timer.hosting', 'INFO') as log,
+            ):
+                await session.leave(TERM.cid)
+            self.assertIn('Over', ' '.join(log.output))
+            self.assertIsNone(session.pilot)
+            await session.close()
+
+        self.run_in_loop(scenario())
+
+    def test_bug_between_two_inputs(self) -> None:
+        """A bug that leaves nothing halfway does not end the session."""
+        async def scenario() -> None:
+            session = self.build()
+            await session.open(TERM)
+            with (
+                    self.assertLogs('term_timer.hosting', 'ERROR'),
+                    self.assertRaises(ProtocolError) as caught,
+            ):
+                await session.act(Mock(side_effect=KeyError))
+            self.assertEqual(caught.exception.code, 'internal')
+            self.assertFalse(session.engine.ended)
+
+        self.run_in_loop(scenario())
+
+    def test_link_told_before(self) -> None:
+        """The link told just before the cube is attached is kept."""
+        async def scenario() -> None:
+            session = self.build()
+            await session.open(TERM)
+            link = {'connected': True}
+            session.snapshot[LINK_TOPIC] = link
+            await session.attach(TERM, {}, SOLVED_FACELETS_3x3x3)
+            self.assertIs(session.snapshot[LINK_TOPIC], link)
+
+        self.run_in_loop(scenario())
+
+    def test_ghost_without_splits(self) -> None:
+        """A race whose ghost cannot be analysed is still a race."""
+        session = self.build(show_steps=True)
+        ghost = Mock(date=1, ghost_splits=Mock(side_effect=KeyError))
+        with (
+                patch(
+                    'term_timer.daemon.solving.elect_ghost',
+                    return_value=ghost,
+                ),
+                self.assertLogs('term_timer.daemon.solving', 'ERROR') as log,
+        ):
+            self.assertTrue(session.elect())
+        self.assertIs(session.ghost, ghost)
+        self.assertEqual(session.splits, ())
+        self.assertIn('cannot be analysed', log.output[0])

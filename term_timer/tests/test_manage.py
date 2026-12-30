@@ -130,3 +130,8 @@ class TestSolveManager(unittest.TestCase):
 
         self.assertTrue(manager.failed)
         self.assertEqual(self.printed, 'The session changed\n')
+
+    def test_comment_written(self) -> None:
+        """A comment is told once it is written."""
+        self.manager(1).update_comment('Nice', yes=True)
+        self.assertIn('comment updated', self.printed)

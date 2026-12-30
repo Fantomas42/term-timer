@@ -1,8 +1,11 @@
 """Tests for the parts of an arena: its link, its keys, its clocks."""
 import ssl
 import stat
+import sys
 import unittest
 from base64 import b64encode
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -10,9 +13,14 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding
+from cryptography.hazmat.primitives.serialization import NoEncryption
+from cryptography.hazmat.primitives.serialization import PrivateFormat
 from cryptography.hazmat.primitives.serialization import PublicFormat
 
+from term_timer.arena import __main__ as arena_process
 from term_timer.arena.bot import Bot
+from term_timer.arena.bot import main as bot_main
+from term_timer.arena.bot import read_arguments
 from term_timer.arena.clocks import ClientClock
 from term_timer.arena.door import Certificate
 from term_timer.arena.door import lan_address
@@ -162,6 +170,18 @@ class TestIdentity(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(BadRequestError):
                 PublicIdentity.read(text)
 
+    def test_another_kind_of_key(self) -> None:
+        """A private key of another kind is no player, and stays there."""
+        content = X25519PrivateKey.generate().private_bytes(
+            Encoding.PEM, PrivateFormat.PKCS8, NoEncryption(),
+        )
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'identity.pem'
+            path.write_bytes(content)
+            with self.assertRaisesRegex(IdentityError, 'not the key'):
+                Identity.keep(path)
+            self.assertEqual(path.read_bytes(), content)
+
 
 class TestBot(unittest.TestCase):
     """The time a bot takes."""
@@ -177,6 +197,33 @@ class TestBot(unittest.TestCase):
         self.assertGreaterEqual(min(times), 17)
         self.assertLessEqual(max(times), 23)
         self.assertEqual(Bot(invitation, name='B', time=20).draw_time(), 20)
+
+    def test_arguments(self) -> None:
+        """A bot takes a time, spread a little or not."""
+        options = read_arguments([LINK, '--time', '12', '--spread', '0'])
+        self.assertEqual((options.time, options.spread), (12.0, 0.0))
+        for wrong in (
+                ('--time', '0'), ('--spread', '100'), ('--spread', '-1'),
+        ):
+            with (
+                    self.subTest(wrong),
+                    redirect_stderr(StringIO()) as error,
+                    self.assertRaises(SystemExit),
+            ):
+                read_arguments([LINK, *wrong])
+            self.assertIn('a time over 0', error.getvalue())
+
+    def test_interrupted(self) -> None:
+        """A bot stopped by hand is no failure, a bad link is one."""
+        with patch.object(Bot, 'play', side_effect=KeyboardInterrupt):
+            self.assertEqual(bot_main([LINK]), 0)
+        with redirect_stderr(StringIO()):
+            self.assertEqual(bot_main(['nowhere']), 1)
+
+    def test_there_already(self) -> None:
+        """A cube in the state asked for is not turned."""
+        bot = Bot(Invitation.read(LINK), name='B', time=20)
+        self.assertEqual(len(bot.path(bot.cube.facelets)), 0)
 
 
 class TestDoor(unittest.TestCase):
@@ -200,6 +247,27 @@ class TestDoor(unittest.TestCase):
     def test_address(self) -> None:
         """The address is one of this machine."""
         self.assertRegex(lan_address(), r'^\d+(\.\d+){3}$')
+
+    def test_no_network(self) -> None:
+        """Without a network, the machine is its own address."""
+        with patch(
+                'term_timer.arena.door.socket.socket.connect',
+                side_effect=OSError,
+        ):
+            self.assertEqual(lan_address(), '127.0.0.1')
+
+    def test_crash(self) -> None:
+        """An arena that crashes writes it down, and says it failed."""
+        with (
+                patch.object(sys, 'argv', ['arena']),
+                patch.object(
+                    arena_process, 'serve', side_effect=OSError('No'),
+                ),
+                patch('logging.basicConfig'),
+                self.assertLogs('term_timer.arena', 'ERROR') as log,
+        ):
+            self.assertEqual(arena_process.main(), 1)
+        self.assertIn('The arena crashed', log.output[0])
 
 
 class TestClocks(unittest.TestCase):

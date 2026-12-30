@@ -3,6 +3,7 @@ import asyncio
 import json
 import re
 import tempfile
+import time
 import unittest
 from collections.abc import Awaitable
 from collections.abc import Callable
@@ -22,11 +23,13 @@ from term_timer import __version__
 from term_timer.client.connection import DaemonClient
 from term_timer.client.connection import DaemonGoneError
 from term_timer.client.connection import DaemonUnreachableError
+from term_timer.client.connection import ServerClient
 from term_timer.daemon.server import Daemon
 from term_timer.daemon.server import DaemonOptions
 from term_timer.daemon.settings import InvalidConfigError
 from term_timer.daemon.settings import Settings
 from term_timer.daemon.settings import SettingsReader
+from term_timer.daemon.solving import SolvingSession
 from term_timer.in_out import load_solves
 from term_timer.protocol.discovery import read_address
 from term_timer.protocol.frames import ProtocolError
@@ -584,6 +587,80 @@ class TestSessions(ServerTestCase):
                 self.assertEqual(data['hardware_name'], '\ud83d')
 
         self.serve(scenario)
+
+    def test_opening_refused(self) -> None:
+        """A session that cannot open leaves nothing behind."""
+        async def scenario(daemon: Daemon) -> None:
+            async with self.client() as term:
+                with patch.object(
+                        SolvingSession, 'open',
+                        side_effect=ProtocolError('storage_failed', 'No'),
+                ):
+                    self.assertEqual(
+                        await self.refusal(
+                            term.request('session.open', kind='solve'),
+                        ),
+                        'storage_failed',
+                    )
+                self.assertEqual(daemon.sessions, {})
+
+        self.serve(scenario)
+
+    def test_connection_lost_while_asking(self) -> None:
+        """A request sent on a closed connection tells it is gone."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                with (
+                        patch.object(
+                            term.opened, 'send',
+                            side_effect=ConnectionClosed(None, None),
+                        ),
+                        self.assertRaises(DaemonGoneError),
+                ):
+                    await term.request('daemon.status')
+                self.assertEqual(term.waiting, {})
+
+        self.serve(scenario)
+
+    def test_welcome_refused(self) -> None:
+        """What answers without being a daemon is let go."""
+        async def scenario(_: Daemon) -> None:
+            term = self.client()
+            with (
+                    patch(
+                        'term_timer.client.connection.decode',
+                        side_effect=ProtocolError('bad_request', 'No'),
+                    ),
+                    self.assertRaises(DaemonUnreachableError),
+            ):
+                await term.open()
+            self.assertIsNotNone(term.connection)
+            self.assertIsNotNone(term.opened.close_code)
+
+        self.serve(scenario)
+
+    def test_late_answer(self) -> None:
+        """An answer nobody waits for any more is dropped."""
+        async def scenario(_: Daemon) -> None:
+            async with self.client() as term:
+                future = asyncio.get_running_loop().create_future()
+                future.cancel()
+                term.waiting[99] = future
+                term.sort({'type': 'answer', 'id': 99})
+                self.assertEqual(term.waiting, {})
+                self.assertEqual(list(term.refusals), [])
+
+        self.serve(scenario)
+
+    def test_nowhere_to_connect(self) -> None:
+        """Each connection says where it goes, on one clock."""
+        async def scenario() -> None:
+            with self.assertRaises(NotImplementedError):
+                await ServerClient('test').open()
+
+        asyncio.run(scenario())
+        before = time.monotonic_ns()
+        self.assertGreaterEqual(ServerClient.clock(), before)
 
 
 class TestSameSolve(ServerTestCase):

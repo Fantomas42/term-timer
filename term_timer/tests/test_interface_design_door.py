@@ -1,5 +1,6 @@
 """Tests for the door: what is written to the terminal, and when."""
 import os
+import select
 import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from rich.text import Text
 from term_timer.client.screen import SolveScreen
 from term_timer.interface.design.screen import CODES
 from term_timer.interface.design.screen import Screen
+from term_timer.interface.design.screen import pipe_broken
 from term_timer.interface.design.screen import piped
 from term_timer.interface.design.theme import TerminalTheme
 from term_timer.interface.screens.notice import notice
@@ -256,6 +258,18 @@ class TestWaiting(unittest.TestCase):
             pass
 
         self.assertEqual(output.getvalue() + error.getvalue(), '')
+
+    def test_no_poll(self) -> None:
+        """A system without poll knows no broken pipe."""
+        with patch.object(select, 'poll', None, create=True):
+            self.assertFalse(pipe_broken())
+
+    def test_released_at_rest(self) -> None:
+        """Out of a session, a cursor never hidden is not given back."""
+        output = Watched()
+        with streams(output, output) as screen, screen.released():
+            pass
+        self.assertEqual(output.getvalue(), '')
 
 
 class ProgramTestCase(unittest.TestCase):

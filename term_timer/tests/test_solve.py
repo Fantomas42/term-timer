@@ -5,6 +5,7 @@ from datetime import UTC
 from datetime import datetime
 from typing import TYPE_CHECKING
 from typing import cast
+from unittest.mock import Mock
 
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.parsing import parse_moves
@@ -18,6 +19,7 @@ from term_timer.constants import SECOND
 from term_timer.formatter import format_step_moves
 from term_timer.methods.base import Analyser
 from term_timer.methods.base import trim_aufs
+from term_timer.methods.base import trim_layer
 from term_timer.server.filters import overheads_markup
 from term_timer.server.filters import pauses_markup
 from term_timer.server.filters import reconstruction_markup
@@ -666,6 +668,13 @@ class TestSolveTurnedCube(unittest.TestCase):
             self.assertIn('[rotation_x]x[/rotation_x]', markup)
             self.assertIn("[rotation_x]x'[/rotation_x]", markup)
 
+    def test_layer_alone(self) -> None:
+        """Moves which are all of the layer leave the rotations only."""
+        moves = list(parse_moves("U y U'"))
+        self.assertEqual(
+            [str(move) for move in trim_layer(moves, 'U')], ['y'],
+        )
+
 
 class TestSolvePauses(unittest.TestCase):
     """Tests for pause detection."""
@@ -1020,6 +1029,22 @@ class TestSolveReportLines(unittest.TestCase):
         """Test method_text without moves."""
         solve = Solve(1000000000, 1012345678, "R U R'")
         self.assertEqual(solve.method_text, '')
+
+    def test_rotations_told(self) -> None:
+        """The rotations are counted when there are some."""
+        for moves, told in (
+                ("R@0 U@500 y@700 R'@1000", True), ("R@0 U@500 R'@1000", False),
+        ):
+            solve = Solve(1, SECOND, "R U R'", moves=moves)
+            with self.subTest(moves=moves):
+                self.assertEqual(
+                    ('1 rotation', 'caution') in solve.report_parts, told,
+                )
+
+    def test_no_transition_without_method(self) -> None:
+        """A solve by hand loses no turn between its steps."""
+        solve = Solve(1, SECOND, "R U R'")
+        self.assertEqual(solve.transition_overheads, {})
 
 
 class TestSolveMoveSpeed(unittest.TestCase):
@@ -1553,3 +1578,16 @@ class TestSolvePickling(unittest.TestCase):
 
         self.assertEqual(str(restored.reconstruction), reconstruction)
         self.assertEqual(restored.time, self.solve.time)
+
+
+class TestAnalyserBase(unittest.TestCase):
+    """What a method has to say by itself."""
+
+    def test_to_be_written(self) -> None:
+        """The progress belongs to each method."""
+        with self.assertRaises(NotImplementedError):
+            Analyser.compute_progress(Mock(), '', 0)
+
+    def test_no_move(self) -> None:
+        """No time is spent on no move."""
+        self.assertEqual(Analyser.measure(Mock(), []), (0, 0, 0))

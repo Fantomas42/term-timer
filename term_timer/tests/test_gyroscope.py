@@ -18,6 +18,7 @@ from term_timer.bluetooth.gyroscope import HOLDS
 from term_timer.bluetooth.gyroscope import QUARTERS
 from term_timer.bluetooth.gyroscope import HoldTracker
 from term_timer.bluetooth.gyroscope import Quaternion
+from term_timer.bluetooth.gyroscope import find_ways
 from term_timer.constants import MS_TO_NS_FACTOR
 from term_timer.constants import SECOND
 from term_timer.orientation import get_orientation_moves
@@ -668,3 +669,27 @@ class TestHoldTracker(unittest.TestCase):
         self.assertEqual(self.show(self.pose, 60 * SECOND), [])
         self.assertEqual(self.show(self.pose, 0), [])
         self.assertEqual(self.tracker.hold, 'DF')
+
+    def test_no_rotation(self) -> None:
+        """Nothing turned has no axis, and nothing at all is no turn."""
+        still = ((1.0, 0.0, 0.0), 0.0)
+        self.assertEqual(
+            Quaternion(1.0, 0.0, 0.0, 0.0).to_axis_angle(), still,
+        )
+        self.assertEqual(
+            Quaternion(0.0, 0.0, 0.0, 0.0).normalize(),
+            Quaternion(1.0, 0.0, 0.0, 0.0),
+        )
+
+    def test_axis_and_angle(self) -> None:
+        """An axis and an angle come back as they were given."""
+        axis, angle = Quaternion.from_axis_angle(
+            (0.0, 1.0, 0.0), 1.5,
+        ).to_axis_angle()
+        self.assertAlmostEqual(angle, 1.5)
+        for value, expected in zip(axis, (0.0, 1.0, 0.0), strict=True):
+            self.assertAlmostEqual(value, expected)
+
+    def test_no_way(self) -> None:
+        """Nothing leads to a hold that does not exist."""
+        self.assertEqual(find_ways('UF', 'UD'), [])

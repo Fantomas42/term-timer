@@ -14,6 +14,7 @@ from rich.console import Console
 
 from term_timer.constants import SECOND
 from term_timer.interface.design.screen import Screen
+from term_timer.interface.design.theme import current_theme
 from term_timer.server.app import RichHandler
 from term_timer.server.app import Server
 from term_timer.server.filters import BLOCK_REGEX
@@ -660,6 +661,30 @@ class TestServer(unittest.TestCase):
         # Check that error handlers are registered
         self.assertIn(404, app.error_handler)
         self.assertIn(500, app.error_handler)
+
+    @patch.dict('os.environ', {}, clear=True)
+    def test_run_server_opens_the_browser(self) -> None:
+        """The address is told, and opened unless one is debugging."""
+        for debug, opened in ((False, 1), (True, 0)):
+            with (
+                    self.subTest(debug=debug),
+                    patch.object(self.server, 'create_app'),
+                    patch('term_timer.server.app.webbrowser') as browser,
+                    patch('term_timer.server.app.threading') as threads,
+                    patch('term_timer.server.app.SCREEN') as screen,
+            ):
+                self.server.run_server('localhost', 8080, debug=debug)
+                self.assertEqual(threads.Thread.call_count, opened)
+                for call in threads.Thread.call_args_list:
+                    call.kwargs['target']()
+                self.assertEqual(browser.open.call_count, opened)
+
+                draw, plain = screen.present.call_args_list[0].args
+                drawn = ' '.join(
+                    line.plain for line in draw(current_theme(), 100)
+                )
+                self.assertIn('http://localhost:8080/', drawn)
+                self.assertIn('http://localhost:8080/', plain()[0])
 
 
 class TestTrailingSlashRedirect(unittest.TestCase):

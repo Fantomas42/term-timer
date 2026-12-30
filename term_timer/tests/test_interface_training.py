@@ -23,11 +23,15 @@ from term_timer.interface.training import card_view
 from term_timer.interface.training import case_view
 from term_timer.interface.training import cases_report
 from term_timer.interface.training import due_in
+from term_timer.interface.training import executed_moves
+from term_timer.interface.training import execution
 from term_timer.interface.training import find_case
+from term_timer.interface.training import restrict
 from term_timer.interface.training import session_view
 from term_timer.interface.training import speed_trend
 from term_timer.interface.training import summary_view
 from term_timer.routine import training_options as step_options
+from term_timer.solve import Solve
 from term_timer.stats import Statistics
 from term_timer.tests.trainings import CARDLESS
 from term_timer.tests.trainings import LEARNING
@@ -222,6 +226,17 @@ class TestSession(unittest.TestCase):
         )
         self.assertEqual((view.label, view.free_play), ('CFOP/Cross', True))
 
+    def test_restrict(self) -> None:
+        """Only the counts that differ are told."""
+        for cases, count, total, told in (
+                (3, 3, 3, '3 cases'), (3, 2, 3, '3 cases, 2 matching'),
+                (3, 3, 9, '3 cases, 9 in all'),
+        ):
+            with self.subTest(told):
+                self.assertEqual(
+                    restrict({'cases': cases, 'total': total}, count), told,
+                )
+
 
 class TestCaseView(unittest.TestCase):
     """How a case stands before an attempt."""
@@ -347,6 +362,22 @@ class TestTrainScreen(unittest.TestCase):
                 self.assertEqual(
                     picture.state.state, cube.oriented_copy(name).state,
                 )
+
+    def test_execution(self) -> None:
+        """Only what went wrong is told of the moves."""
+        clean = Solve(1, SECOND, "R U R'", moves="R@0 U'@400 R'@1000")
+        paused = Solve(
+            1, 9 * SECOND, "R U R'",
+            moves="R@0 R@200 R'@400 y@2000 U'@6000 R'@9000",
+        )
+        self.assertNotIn('rotation', str(execution(clean)))
+        told = str(execution(paused))
+        for word in ('missed QTM', 'pause', '1 rotation'):
+            self.assertIn(word, told)
+
+    def test_nothing_executed(self) -> None:
+        """An attempt made by hand has no moves to tell."""
+        self.assertEqual(executed_moves(Solve(1, SECOND, 'R')), [])
 
 
 if __name__ == '__main__':

@@ -173,6 +173,14 @@ class TestError500(UtilitiesTestCase):
         self.assertEqual(stdlib['file'], 'decoder.py')
         self.assertFalse(stdlib['own'])
 
+    def test_without_exception(self) -> None:
+        """An error raised by no exception has no frame, nor a log."""
+        view = Error500View(HTTPError(500, 'Broken'))
+
+        self.assertEqual(view.frames(), [])
+        with self.assertNoLogs('term_timer.server.views.errors', 'ERROR'):
+            self.assertIsNotNone(view.get_context())
+
 
 class TestCubeRender(UtilitiesTestCase):
     """Tests for the cube renderer page."""
@@ -190,6 +198,18 @@ class TestCubeRender(UtilitiesTestCase):
         self.assertEqual(body.count('aria-current="true"'), 1)
         self.assertIn('data-cube-render', body)
         self.assertIn('value="R U R&#39; U&#39;"', body)
+
+    def test_modes_grouped(self) -> None:
+        """A group left without any mode goes, an unknown mode stays."""
+        with patch(
+                'term_timer.server.modes.MODE_CONFIGS', {'oll': 1, 'new': 2},
+        ):
+            self.assertEqual(
+                get_mode_groups(),
+                [('Last Layer', ['oll']), ('Other', ['new'])],
+            )
+        with patch('term_timer.server.modes.MODE_CONFIGS', {'oll': 1}):
+            self.assertEqual(get_mode_groups(), [('Last Layer', ['oll'])])
 
 
 class TestCubeBadParameters(UtilitiesTestCase):

@@ -26,10 +26,12 @@ from term_timer.interface.screens.training import Rated
 from term_timer.interface.screens.training import Session
 from term_timer.interface.screens.training import Summary
 from term_timer.interface.screens.training import Trained
+from term_timer.interface.screens.training import draw_case
 from term_timer.interface.screens.training import draw_session
 from term_timer.interface.screens.training import draw_summary
 from term_timer.interface.screens.training import draw_trained
 from term_timer.interface.screens.training import penalty
+from term_timer.interface.screens.training import plain_case
 from term_timer.interface.screens.training import plain_session
 from term_timer.interface.screens.training import plain_summary
 from term_timer.interface.screens.training import plain_trained
@@ -125,6 +127,24 @@ class TestCaseScreen(ScreenTestCase):
                     self.assertNotIn(word, text)
                 self.assertEqual('State' in text, bool(card))
 
+    def test_bare_solution(self) -> None:
+        """A solution goes without a rotation and without a page."""
+        view = CASE._replace(rotation='', solution_page='')
+        whole = '\n'.join(self.draw_all(
+            partial(draw_case, CASE, []),
+        ).values())
+        bare = '\n'.join(self.draw_all(
+            partial(draw_case, view, []),
+        ).values())
+        self.assertIn('z2', whole)
+        self.assertIn('View', whole)
+        self.assertNotIn('z2', bare)
+        self.assertNotIn('View', bare)
+        self.assertIn("R U R' U'", bare.replace(HARD_SPACE, ' '))
+
+        unknown = plain_case(CASE._replace(solution=''))
+        self.assertNotIn('Solution', dict(unknown))
+
 
 class TestTrainedScreen(ScreenTestCase):
     """What an attempt on a case is worth."""
@@ -183,6 +203,22 @@ class TestTrainedScreen(ScreenTestCase):
         ):
             with self.subTest(value=value):
                 self.assertEqual(penalty(value), told)
+
+    def test_not_rated(self) -> None:
+        """An attempt neither rated nor to rate tells how fast it was."""
+        view = TRAINED._replace(rated=None, trend=('', ''))
+        for width, text in self.draw_all(
+                partial(draw_trained, view),
+        ).items():
+            with self.subTest(width=width):
+                self.assertNotIn('Hard', text)
+                self.assertNotIn('to rate', text)
+
+        lines = plain_trained(
+            view._replace(result=RESULT._replace(figures=None)),
+        )
+        self.assertNotIn('Trend', '\n'.join(lines))
+        self.assertNotIn('Executed', '\n'.join(lines))
 
 
 class TestSessionScreens(ScreenTestCase):

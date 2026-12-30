@@ -305,6 +305,10 @@ class TestText(BrickTestCase):
             lambda content, width: flow(['first', content, 'last'], width),
         )
 
+    def test_wrap_too_narrow(self) -> None:
+        """A sign wider than the line stays whole, on a line of its own."""
+        self.assertEqual(plain(wrap('漢字', 1)), ['漢', '字'])
+
 
 class TestFrame(BrickTestCase):
     """The frame and the section."""
@@ -450,6 +454,17 @@ class TestFrame(BrickTestCase):
         )
         self.assert_whole(lambda text, w: section(THEME, text, w))
         self.assert_whole(lambda text, w: section(THEME, 'T', w, text))
+
+    def test_living_sides(self) -> None:
+        """The sides asked for win over the width."""
+        self.assertEqual(
+            plain(living_frame(THEME, 'Title', ['body'], 50, sides=True)),
+            ['╭─ ● Title', '│ body'],
+        )
+        self.assertEqual(
+            plain(living_frame(THEME, 'Title', ['body'], 90, sides=False)),
+            ['── ● Title', 'body'],
+        )
 
 
 class TestSheet(BrickTestCase):

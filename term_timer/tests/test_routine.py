@@ -20,6 +20,7 @@ from term_timer.client import routine as runner_mod
 from term_timer.client.cube import CubeSource
 from term_timer.client.drill import DrillClient
 from term_timer.client.footer import Footer
+from term_timer.client.keyboard import Key
 from term_timer.client.race import DailyClient
 from term_timer.client.race import GhostClient
 from term_timer.client.routine import build_daily_client
@@ -31,6 +32,7 @@ from term_timer.client.terminal import HeldTerminal
 from term_timer.client.train import TrainClient
 from term_timer.config import CubeDevice
 from term_timer.interface.design.screen import Screen
+from term_timer.interface.design.theme import current_theme
 from term_timer.routine import SessionConfig
 from term_timer.routine import display_flag
 from term_timer.routine import step_options
@@ -494,6 +496,13 @@ class TestRoutineRunner(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn('daily', run.steps)
                 self.assertNotIn('Routine complete', run.printed)
                 self.assertEqual(run.cube.done[-1], 'leave')
+
+    async def test_between_two_steps(self) -> None:
+        """Without a step under way, a key is lost and nothing is asked."""
+        runner = runner_mod.RoutineRunner([], None)
+        self.assertIsNone(runner.client)
+        runner.on_typed(Key('q', 1))
+        self.assertEqual(runner.draw_question(current_theme(), 80), [])
 
 
 class TestStepClients(unittest.TestCase):

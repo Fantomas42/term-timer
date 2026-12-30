@@ -5,6 +5,7 @@ from cubing_algs.algorithm import Algorithm
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 
 from term_timer.engine.drill import DrillEngine
+from term_timer.engine.drill import DrillMove
 from term_timer.engine.events import Event
 from term_timer.engine.events import State
 from term_timer.engine.session import SessionOptions
@@ -301,6 +302,21 @@ class TestCube(DrillTestCase):
         engine.start(CUBE, 0)
         engine.stop(CUBE, 5)
         self.assertEqual(engine.result.time, 5)
+
+    def test_moves_nobody_waits_for(self) -> None:
+        """A move is heard by hand, before a rep and after the end."""
+        by_hand = self.drill(cubed=False)
+        self.assertEqual(by_hand.move('R', 0), [])
+        self.assertEqual(by_hand.rotation('y', 0), [])
+
+        engine = self.drill('U')
+        engine.enter(State.INIT)
+        self.assertEqual(engine.move('U', 0), [])
+
+    def test_not_on_a_cube(self) -> None:
+        """A rep made by hand follows no move."""
+        engine = self.drill('U', cubed=False)
+        self.assertEqual(engine.execute(DrillMove('U', 0)), [])
 
 
 if __name__ == '__main__':

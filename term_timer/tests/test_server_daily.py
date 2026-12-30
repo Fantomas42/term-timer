@@ -8,6 +8,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import cast
 from unittest.mock import patch
 from urllib.parse import urlencode
 from wsgiref.util import setup_testing_defaults
@@ -21,12 +22,15 @@ from term_timer.server.activity import DailyActivityCalendar
 from term_timer.server.app import Server
 from term_timer.server.views import ScrambleDetailView
 from term_timer.server.views.base import View
+from term_timer.server.views.daily import DailyDayView
 from term_timer.server.views.daily import DailyListView
 from term_timer.server.views.daily import DailyLocation
 from term_timer.server.views.solves import SolveLocation
+from term_timer.tests import test_solve_54
 from term_timer.tests.writing import write_in_process
 
 if TYPE_CHECKING:
+    from term_timer.methods.base import Analyser
     from term_timer.server.annotations import ActivityCell
     from term_timer.server.annotations import DailySeries
 
@@ -642,6 +646,35 @@ class TestDailyDayPage(DailyServerTestCase):
         diagnostics = body.split('data-zone="diagnostics"', 1)[1]
         self.assertNotIn('of attempts', diagnostics)
         self.assertNotIn('attempts of the same scramble', diagnostics)
+
+    def test_invalid_day(self) -> None:
+        """A day that is not in the calendar is not found."""
+        status, _headers, _body = self.client.get('/daily/3/2026-02-30/')
+        self.assertEqual(status, HTTPStatus.NOT_FOUND)
+
+    def test_steps_gathered(self) -> None:
+        """The pairs make one F2L, which is not counted twice."""
+        case = test_solve_54.TestSolve54()
+        case.setUp()
+        solve = case.solve
+        summary = cast('Analyser', solve.method_applied).summary
+        self.assertIn('virtual', [step['type'] for step in summary])
+
+        day = DailyDayView(3, DAY)
+        day.solves = [solve]
+        steps = day.compute_steps()
+
+        names = [step['label'] for step in steps]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn('F2L', names)
+        self.assertAlmostEqual(
+            sum(step['data'][0] or 0 for step in steps),
+            sum(
+                step['total'] for step in summary
+                if step['type'] != 'virtual'
+            ) / SECOND,
+            places=1,
+        )
 
 
 class TestDailyBanner(DailyServerTestCase):

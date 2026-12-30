@@ -9,6 +9,7 @@ from unittest.mock import patch
 from term_timer.fsrs.storage import CaseTraining
 from term_timer.in_out import list_training_steps
 from term_timer.in_out import load_all_solves
+from term_timer.in_out import load_scrambles
 from term_timer.in_out import load_solves
 from term_timer.in_out import read_trainings
 from term_timer.in_out import write_atomically
@@ -36,6 +37,21 @@ class TestInOut(unittest.TestCase):
 
         self.assertEqual(len(solves), 1)
         self.assertEqual(solves[0].directory, directory)
+
+    def test_broken_solves_name_their_file(self) -> None:
+        """A solve that cannot be read tells which file it is in."""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / '3x3x3.json').write_text('[{"nope": 1}]', 'utf-8')
+            with self.assertRaises(TypeError) as caught:
+                load_solves(3, '', directory=directory)
+
+        self.assertEqual(caught.exception.__notes__, ['3x3x3.json'])
+
+    def test_no_file_of_scrambles(self) -> None:
+        """A file that is not there has no scramble."""
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(load_scrambles(Path(tmp) / 'none.txt'), [])
 
 
 class TestLoadAllSolves(unittest.TestCase):

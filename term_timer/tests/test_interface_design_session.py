@@ -353,6 +353,19 @@ class TestPinned(unittest.TestCase):
 
         self.assertEqual(output.getvalue(), 'above\ntime 2\nplain\n')
 
+    def test_answer_nobody_waits_for(self) -> None:
+        """A place told without being asked for changes nothing."""
+        window = Window()
+        with opened(window) as screen:
+            region = screen.region
+            assert region is not None  # ruff: ignore[assert]
+            region.asked = None
+            before = region.free
+            region.locate(3)
+            self.assertEqual(region.free, before)
+            self.assertTrue(region.writable())
+            self.assertEqual(region.fileno(), window.fileno())
+
 
 class TestLiving(unittest.TestCase):
     """The block written over in place."""

@@ -124,3 +124,26 @@ class TestStopWatchStop(unittest.TestCase):
             delay = asyncio.run(complete_between_frames())
 
         self.assertLess(delay, SLOW_REFRESH / 10)
+
+    def test_metronome(self) -> None:
+        """A beat sounds each time its interval goes by, only if asked."""
+        for metronome, beats in ((0.0, 0), (2.0, 1)):
+            watch = LoneStopWatch()
+            self.addCleanup(SCREEN.live, None)
+            watch.metronome = metronome
+            # Two seconds and a half are gone already
+            watch.start_time = time.perf_counter_ns() - 5 * SECOND // 2
+
+            async def one_frame(watch: LoneStopWatch = watch) -> None:
+                running = asyncio.ensure_future(watch.stopwatch())
+                await asyncio.sleep(0)
+                watch.solve_completed_event.set()
+                await running
+
+            with (
+                    self.subTest(metronome=metronome),
+                    patch('sys.stdout', io.StringIO()),
+                    patch.object(stopwatch_mod, 'SOUND_PLAYER') as player,
+            ):
+                asyncio.run(one_frame())
+                self.assertEqual(player.metronome_tick.call_count, beats)

@@ -424,6 +424,11 @@ class GetCommitHashTestCase(unittest.TestCase):
         self.write('HEAD', '\n')
         self.assertIsNone(get_commit_hash())
 
+    def test_no_packed_refs(self) -> None:
+        """Test None is returned when the ref is written nowhere."""
+        self.write('HEAD', 'ref: refs/heads/develop\n')
+        self.assertIsNone(get_commit_hash())
+
 
 class GetBannerTestCase(unittest.TestCase):
     """Tests for the get_banner function."""

@@ -1,4 +1,5 @@
 """Tests for the timer command helpers."""
+import asyncio
 import unittest
 from io import StringIO
 from typing import cast
@@ -6,9 +7,12 @@ from unittest import mock
 
 from rich.console import Console
 
+from term_timer.arguments import get_parser
 from term_timer.client.summary import print_session_doctor
 from term_timer.constants import DOCTOR_SESSION_BASELINE_MIN
 from term_timer.interface.design.screen import Screen
+from term_timer.scripts.commands import timer as timer_module
+from term_timer.scripts.commands import trainer as trainer_module
 from term_timer.solve import Solve
 from term_timer.tests.test_aggregator import analysed_short_solves
 
@@ -96,6 +100,20 @@ class TestPrintSessionDoctor(unittest.TestCase):
         previous = report_previous(20, DOCTOR_SESSION_BASELINE_MIN - 1)
         self.assertIsNone(previous)
 
+    def test_nothing_diagnosed(self) -> None:
+        """An aggregator left without any solve shows no report."""
+        with (
+                mock.patch(
+                    'term_timer.client.summary.SolvesDoctorAggregator',
+                ) as aggregator,
+                mock.patch('term_timer.client.summary.SCREEN') as screen,
+        ):
+            aggregator.return_value.results = {'total': 0, 'findings': []}
+            print_session_doctor('cfop', analysable_solves(3), [])
+
+        aggregator.assert_called_once()
+        self.assertEqual(screen.mock_calls, [])
+
 
 class TestPrintSessionDoctorOnRealSolves(unittest.TestCase):
     """End-to-end session report over solves already analysed and shown."""
@@ -115,3 +133,34 @@ class TestPrintSessionDoctorOnRealSolves(unittest.TestCase):
         self.assertTrue(output.getvalue().startswith(
             f'\n# doctor, 3x3x3, last { len(stack_done) } solves\n',
         ), output.getvalue())
+
+    def test_bad_replay(self) -> None:
+        """A replay that cannot be read ends the command, telling why."""
+        output = StringIO()
+        for module, command, arguments in (
+                (timer_module, timer_module.timer, ['solve']),
+                (
+                    trainer_module, trainer_module.trainer,
+                    ['train', '-s', 'oll'],
+                ),
+        ):
+            options = get_parser().parse_args(arguments)
+            options.replay = '/nowhere/replay.json'
+            with (
+                    self.subTest(arguments[0]),
+                    mock.patch.object(
+                        module, 'SCREEN', Screen(Console(file=output)),
+                    ),
+            ):
+                self.assertEqual(asyncio.run(command(options)), 1)
+                self.assertIn('replay.json', output.getvalue())
+            output.truncate(0)
+
+    def test_replay_without_a_solution(self) -> None:
+        """A step trained without a solution has no replay."""
+        options = get_parser().parse_args(['train', '-s', 'cross'])
+        options.replay = 'replay.json'
+        self.assertIn(
+            'cannot drive the cross',
+            trainer_module.incompatible_options(options),
+        )

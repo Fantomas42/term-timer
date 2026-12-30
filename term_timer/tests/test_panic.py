@@ -411,6 +411,18 @@ class InstallPanicTestCase(unittest.TestCase):
         self.assertIn('=== PANIC SIGUSR1 ===', content)
         self.assertIn('=== END PANIC ===', content)
 
+    def test_install_panic_without_the_signals(self) -> None:
+        """A platform lacking a signal arms the other ones."""
+        with mock.patch.object(
+                panic_module, 'PANIC_SIGNALS', ('SIGNOWHERE', 'SIGUSR1'),
+        ):
+            self.install(debug=True)
+
+        self.assertIs(signal.getsignal(signal.SIGUSR1), panic_handler)
+        self.assertEqual(
+            signal.getsignal(signal.SIGQUIT), self.handlers[signal.SIGQUIT],
+        )
+
 
 class HeartbeatCallSiteTestCase(unittest.IsolatedAsyncioTestCase):
     """Tests for the two places the application beats from."""

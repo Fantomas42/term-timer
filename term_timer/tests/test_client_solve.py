@@ -383,6 +383,35 @@ class TestCubeSource(unittest.IsolatedAsyncioTestCase):
                 'not in solved state' in output.getvalue(), said,
             )
 
+    async def test_event_of_no_topic(self) -> None:
+        """What the daemon has no name for is not sent."""
+        self.cube.send = self.send
+        await self.take(event='nonsense')
+        self.assertEqual(self.sent, [])
+
+    async def test_move_before_the_state(self) -> None:
+        """A move heard before the state of the cube goes, not followed."""
+        self.cube.send = self.send
+        self.assertIsNone(self.cube.followed)
+        await self.take(event='move', move='R', clock=1)
+        self.assertEqual([topic for topic, _ in self.sent], ['cube.move'])
+        self.assertIsNone(self.cube.followed)
+
+    async def test_state_told_again(self) -> None:
+        """The state is taken once, the moves being followed since."""
+        await self.take(event='facelets', facelets=SOLVED)
+        await self.take(event='move', move='R', clock=1)
+        followed = self.cube.followed
+        await self.take(event='facelets', facelets=SOLVED)
+        self.assertIs(self.cube.followed, followed)
+        self.assertNotEqual(followed and followed.facelets, SOLVED)
+
+    async def test_no_cube_to_consume(self) -> None:
+        """Without a cube, there is nothing to follow."""
+        self.assertIsNone(self.cube.bluetooth_queue)
+        await self.cube.bluetooth_consumer()
+        self.assertEqual(self.sent, [])
+
 
 class TestScreen(unittest.TestCase):
     """The colors and the sounds of an attempt."""
@@ -655,6 +684,15 @@ class TestScreen(unittest.TestCase):
             )
         self.assertIn('cannot be analysed', output.getvalue())
         self.assertIn('00:01.000', output.getvalue())
+
+    def test_say_nothing_more(self) -> None:
+        """A sentence goes without a light."""
+        screen = build_client().screen
+        with patch.object(screen, 'write_lines') as write:
+            screen.say('Hello', None)
+        draw, plain = write.call_args.args
+        self.assertEqual(draw(current_theme(), 80), ['Hello'])
+        self.assertEqual(plain(), ['Hello'])
 
 
 class TestSolveClient(unittest.IsolatedAsyncioTestCase):

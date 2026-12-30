@@ -10,6 +10,7 @@ from cubing_algs.parsing import parse_moves
 from cubing_algs.vcube import VCube
 
 from term_timer.interface.design.screen import SCREEN
+from term_timer.interface.design.theme import current_theme
 from term_timer.interface.scrambler import Scrambler
 from term_timer.tests.test_interface_design_session import Window
 from term_timer.tests.test_interface_design_session import footer
@@ -211,6 +212,12 @@ class TestScrambler(unittest.TestCase):
         self.assertEqual(output.getvalue(), former)
         self.assertIn(MOVES, former)
         self.assertNotRegex(former, r'[│╭●\x1b]')
+
+    def test_nothing_to_draw(self) -> None:
+        """Before the first scramble, there is no line to draw."""
+        self.assertEqual(
+            LoneScrambler().draw_scramble(current_theme(), 100), [],
+        )
 
 
 if __name__ == '__main__':

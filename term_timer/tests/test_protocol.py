@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from term_timer.engine import events
 from term_timer.protocol.build import fingerprint
@@ -204,3 +205,14 @@ class TestDiscovery(unittest.TestCase):
         """The code has one name."""
         self.assertRegex(fingerprint(), r'^[0-9a-f]{10}$')
         self.assertEqual(fingerprint(), fingerprint())
+
+    def test_lock_without_flock(self) -> None:
+        """Where files cannot be locked, the directory is taken anyway."""
+        lock = DaemonLock(self.home)
+        with patch('term_timer.protocol.discovery.fcntl', None):
+            self.assertTrue(lock.acquire())
+        self.assertIsNotNone(lock.file)
+
+        lock.release()
+        lock.release()
+        self.assertIsNone(lock.file)

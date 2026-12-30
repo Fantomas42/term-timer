@@ -183,6 +183,17 @@ class TestLoadCubes(unittest.TestCase):
         """A configuration naming no cube loads none."""
         self.assertEqual(load_cubes({'use_gyroscope': True}), {})
 
+    def test_not_a_table(self) -> None:
+        """A cube written as a value is left out, the others being read."""
+        cubes = load_cubes({
+            'cubes': {
+                'gan12': 'AA:BB:CC:DD:EE:FF',
+                'weilong': {'address': '11:22:33:44:55:77'},
+            },
+        })
+
+        self.assertEqual(list(cubes), ['weilong'])
+
 
 class TestLoadDefaultCube(unittest.TestCase):
     """Tests for the cube designated as the default one."""

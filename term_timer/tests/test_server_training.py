@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from bottle import TEMPLATE_PATH
 from bottle import HTTPError
+from cubing_algs.cases import get_collection
 from fsrs import State
 
 from term_timer.constants import TEMPLATES_DIRECTORY
@@ -457,6 +458,19 @@ class TestAcademyStepTraining(TrainingServerTestCase):
 
         self.assertEqual(summary['total']['count'], len(context['cases']))
 
+    def test_group(self) -> None:
+        """A group leaves its cases only."""
+        cases = get_collection('CFOP/PLL').cases.values()
+        group = next(case for case in cases if case.code == 'T').groups[0]
+        codes = {
+            tile['code'] for family in self.context(group=group)['families']
+            for tile in family['tiles']
+        }
+        self.assertIn('T', codes)
+        self.assertEqual(codes, {
+            case.code for case in cases if group in case.groups
+        })
+
 
 PARIS = ZoneInfo('Europe/Paris')
 
@@ -514,6 +528,20 @@ class TestTrainingForecast(TrainingServerTestCase):
 
         self.assertEqual(
             [series['label'] for series in forecast['series']], ['OLL'],
+        )
+
+    def test_unavailable_step(self) -> None:
+        """A step that cannot be read adds no series, the others stay."""
+        now = datetime.now(PARIS)
+        self.write_step('OLL', '{"01": ')
+        self.write_step('PLL', {'Aa': due_card(now + timedelta(days=1))})
+        steps = TrainingForecastView.read_steps()
+        self.assertIsNone(steps['OLL'])
+
+        forecast = TrainingForecastView.build_forecast(steps, now)
+
+        self.assertEqual(
+            [series['label'] for series in forecast['series']], ['PLL'],
         )
 
 
@@ -651,3 +679,10 @@ class TestTrainingReview(TrainingServerTestCase):
         }
 
         self.assertEqual(methods, {'GET'})
+
+    def test_unavailable_step(self) -> None:
+        """A step never trained has its cases to review, none being due."""
+        pools = TrainingReviewView('CFOP', 'PLL').pool_codes(
+            None, ['Aa', 'T'], NOW,
+        )
+        self.assertEqual(pools, {'due': [], 'weak': [], 'all': ['Aa', 'T']})

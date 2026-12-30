@@ -18,6 +18,7 @@ from term_timer.constants import SECOND
 from term_timer.doctor import DiagnosticSeverity
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.report import SolveReporter
+from term_timer.interface.screens import detail
 from term_timer.interface.screens.analysis import draw_analysis
 from term_timer.interface.screens.analysis import plain_analysis
 from term_timer.interface.screens.detail import BESIDE_WIDTH
@@ -37,6 +38,7 @@ from term_timer.interface.screens.solve_graphs import draw_graphs
 from term_timer.interface.screens.solve_graphs import plain_graphs
 from term_timer.interface.screens.solve_graphs import timed_moves
 from term_timer.interface.screens.solve_graphs import turned_rows
+from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
 from term_timer.tests import test_solve_32
 from term_timer.tests import test_solve_54
@@ -212,6 +214,26 @@ class TestReconstruction(ScreenTestCase):
     def test_without_moves(self) -> None:
         """There is no step in a solve made by hand."""
         self.assertEqual(step_rows(Solve(1, SECOND, "R U R'")), [])
+
+    def test_nothing_analysed(self) -> None:
+        """A solve made by hand draws no analysis, in a file either."""
+        solve = Solve(1, SECOND, "R U R'")
+        self.assertEqual(draw_analysis(solve, STEPS, THEMES[0], 100), [])
+        self.assertEqual(plain_analysis(solve, STEPS), [])
+        self.assertEqual(timed_moves(solve, []), [])
+
+    def test_held_as_scrambled(self) -> None:
+        """Without a rotation to hold the cube, none is told."""
+        solve = sample('whole', orientation='UF')
+        self.assertFalse(solve.orientation_moves)
+        drawn = '\n'.join(
+            line.plain for line in draw_analysis(solve, STEPS, THEMES[0], 100)
+        )
+        self.assertNotIn('Orientation', drawn)
+        self.assertNotIn(
+            'Orientation', '\n'.join(plain_analysis(solve, STEPS)),
+        )
+        self.assertNotIn('// Orientation', solve.method_text)
 
 
 class TestDetail(ScreenTestCase):
@@ -397,6 +419,28 @@ class TestDetail(ScreenTestCase):
             self.assertNotIn('\x1bc', text)
             self.assertIn('[link=x]y[/link]', text)
             self.assertIn('x[/bold]', text)
+
+    def test_tones(self) -> None:
+        """A count goes from fine to bad, a share is judged by a method."""
+        self.assertEqual(
+            [detail.count(value, 2, 5)[0] for value in (0, 2, 3, 6)],
+            [('None', 'good'), ('2', 'good'), ('3', 'caution'), ('6', 'bad')],
+        )
+        self.assertEqual(
+            detail.share(Solve(1, SECOND, 'R'), 'execution', SECOND, 50.0),
+            [('00:01.000', 'text'), (' 50.00%', 'dim')],
+        )
+
+    def test_rotations(self) -> None:
+        """The rotations are counted when there are some."""
+        for moves, told in (
+                ("R@0 U@500 y@700 R'@1000", True), ("R@0 U@500 R'@1000", False),
+        ):
+            solve = Solve(1, SECOND, "R U R'", moves=moves)
+            with self.subTest(moves=moves):
+                self.assertEqual(
+                    'Rotations' in '\n'.join(plain_detail(solve, STEPS)), told,
+                )
 
 
 class TestGraphs(ScreenTestCase):
@@ -694,6 +738,13 @@ class TestDetailCommand(CommandTestCase):
         with self.solve_screens(100) as output:
             reporter.analysis_line(solve)
         self.assertEqual(len(re.findall(r'[■□]{4}', output.getvalue())), 1)
+
+    def test_unknown_solve(self) -> None:
+        """A solve that is not in the stack is told, and nothing drawn."""
+        printer = SolveStatisticsReporter(3, [sample('whole')])
+        with self.solve_screens(0) as output:
+            printer.detail(2, 'cfop', 'DF', disable_rotations=False)
+        self.assertIn('Invalid solve #2', output.getvalue())
 
 
 if __name__ == '__main__':

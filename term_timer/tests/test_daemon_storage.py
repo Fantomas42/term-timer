@@ -232,6 +232,16 @@ class TestSolveStore(unittest.TestCase):
         self.assertEqual(len(store.solves()), 1)
         self.assertEqual(self.dates(), [1, 2])
 
+    def test_directory_not_made(self) -> None:
+        """A directory that cannot be made is told as a full disk is."""
+        (self.directory / 'taken').write_text('', 'utf-8')
+        store = SolveStore(3, '', directory=self.directory / 'taken' / 'in')
+        with (
+                patch.object(store, 'load'),
+                self.assertRaisesRegex(StorageError, 'cannot be made'),
+        ):
+            store.receive(solve_data(1))
+
 
 class TestReport(unittest.TestCase):
     """The figures are the ones of version 1, spelled for a client."""

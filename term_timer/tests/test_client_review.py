@@ -11,10 +11,12 @@ from term_timer.arguments import get_parser
 from term_timer.client import review as review_mod
 from term_timer.client.race import DailyClient
 from term_timer.client.race import GhostClient
+from term_timer.client.race import RaceClient
 from term_timer.client.request import race_request
 from term_timer.client.review import Subject
 from term_timer.client.review import print_scramble_doctor
 from term_timer.client.review import print_scramble_review
+from term_timer.exceptions import ReplayError
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.stats import SolveStatisticsReporter
 from term_timer.solve import Solve
@@ -123,6 +125,20 @@ class TestPrintScrambleDoctor(unittest.TestCase):
 
         self.assertEqual(output, '')
         self.assertEqual(windows, [])
+
+    def test_nothing_diagnosed(self) -> None:
+        """An aggregator left without any solve shows no report."""
+        with (
+                mock.patch.object(review_mod, 'SCREEN') as screen,
+                mock.patch.object(
+                    review_mod, 'SolvesDoctorAggregator',
+                ) as aggregator,
+        ):
+            aggregator.return_value.results = {'total': 0, 'findings': []}
+            print_scramble_doctor(self.parse(), [make_solve()])
+
+        aggregator.assert_called_once()
+        self.assertEqual(screen.mock_calls, [])
 
 
 class TestPrintScrambleReview(unittest.TestCase):
@@ -265,6 +281,36 @@ class TestRace(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     ''.join(re.findall(r'\[(?:good|bad)\].*', message)), wanted,
                 )
+
+    async def test_replay_of_another_scramble(self) -> None:
+        """A replay that does not fit the race ends the command."""
+        client = self.build('daily')
+        with (
+                mock.patch.object(client, 'read_info'),
+                mock.patch(
+                    'term_timer.client.race.load_scramble_replay',
+                    side_effect=ReplayError('Another scramble'),
+                ),
+                mock.patch.object(client.screen, 'say') as say,
+        ):
+            self.assertFalse(client.announce())
+        say.assert_called_once_with('Another scramble', 'bad')
+        self.assertEqual(client.code, 1)
+
+    async def test_nothing_known(self) -> None:
+        """A race left before it is known has no review."""
+        client = self.build('daily')
+        client.info = {}
+        with mock.patch.object(client, 'read_history') as read:
+            await client.summarize()
+        read.assert_not_called()
+
+    async def test_subject(self) -> None:
+        """Each race says what it is about."""
+        options = get_parser().parse_args(['daily'])
+        client = RaceClient(options, race_request(options))
+        with self.assertRaises(NotImplementedError):
+            client.subject  # ruff: ignore[useless-expression]
 
 
 class TestReviewOfARace(unittest.IsolatedAsyncioTestCase):

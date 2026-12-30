@@ -754,6 +754,35 @@ class TestSettling(unittest.TestCase):
         )
         self.assertEqual(host.engine.counter, 2)
 
+    def test_no_rating(self) -> None:
+        """A rating is refused where none is offered."""
+        host = build('saving', cubed=True)
+        self.assertEqual(
+            outcome(
+                host, lambda engine: engine.settle('save', 'next', rating=3),
+            ).error, 'not_allowed',
+        )
+
+    def test_nothing_under_way(self) -> None:
+        """What the engine cannot do without is told missing."""
+        engine = SessionEngine(SessionOptions())
+        with self.assertRaisesRegex(RuntimeError, 'No decision is'):
+            engine.settled([])
+        with self.assertRaisesRegex(RuntimeError, 'No attempt in state'):
+            engine.current  # ruff: ignore[useless-expression]
+        host = build('solving', cubed=True)
+        with self.assertRaisesRegex(RuntimeError, 'No result in state'):
+            host.engine.result  # ruff: ignore[useless-expression]
+
+    def test_nothing_to_read(self) -> None:
+        """A move is lost on an attempt without a scramble nor gestures."""
+        engine = build('saving', cubed=True).engine
+        engine.current.gestures = None
+        engine.current.progress = None
+        self.assertEqual(engine.move('R', 1), [])
+        self.assertEqual(engine.follow_scramble('R', 1), [])
+        self.assertEqual(engine.state, 'saving')
+
 
 class TestClocks(unittest.TestCase):
     """Both dates of a duration come from the same clock."""

@@ -12,6 +12,8 @@ from term_timer.annotations import ListingFilters
 from term_timer.client.connection import DaemonGoneError
 from term_timer.daemon import calculator
 from term_timer.daemon.calculator import spell_answer
+from term_timer.daemon.queries import get_doctor
+from term_timer.daemon.queries import list_ghosts
 from term_timer.daemon.queries import read_query
 from term_timer.daemon.server import Daemon
 from term_timer.daemon.storage import kind_directory
@@ -475,3 +477,61 @@ class TestComputations(QueriesTestCase):
                 )
 
         self.serve(scenario)
+
+    def test_doctor_trend(self) -> None:
+        """The window before the last one is told when there is one."""
+        short = test_solve_short.TestSolveShort()
+        short.setUp()
+        (self.solves_directory / '3x3x3.json').write_text(json.dumps([
+            {
+                **short.solve.as_save,
+                'date': 5000 + number, 'time': short.solve.time + number,
+            }
+            for number in range(3)
+        ]), 'utf-8')
+        for window, former in ((2, 1), (3, None)):
+            with self.subTest(window=window):
+                query = read_query('doctor.get', Fields({
+                    'trend': True, 'window': window,
+                }), SETTINGS)
+                answer = get_doctor(self.solves_directory, query.args)
+                self.assertEqual(answer['analysable'], 3)
+                self.assertEqual(answer['report']['total'], window)
+                self.assertEqual(
+                    answer['previous'] and answer['previous']['total'], former,
+                )
+
+    def test_nothing_yet(self) -> None:
+        """A kind never written to has no solve."""
+        query = read_query('doctor.get', Fields({'kind': 'ghost'}), SETTINGS)
+        self.assertEqual(
+            get_doctor(self.solves_directory, query.args),
+            {'analysable': 0, 'report': None, 'previous': None},
+        )
+
+    def test_broken_files(self) -> None:
+        """A file that cannot be read is named."""
+        daily = kind_directory(self.solves_directory, 'daily')
+        daily.mkdir()
+        for path, command in (
+                (self.solves_directory / '3x3x3.json', 'doctor.get'),
+                (daily / '3x3x3-2026-08-09.json', 'dailies.list'),
+        ):
+            path.write_text('[{', 'utf-8')
+            with self.subTest(command):
+                code, message = spell_answer(
+                    read_query(command, Fields({}), SETTINGS),
+                    self.solves_directory,
+                )
+                self.assertEqual(code, 'storage_failed')
+                self.assertIn('cannot be read', message)
+
+    def test_ghost_never_raced(self) -> None:
+        """A scramble whose attempts were all deleted is not listed."""
+        directory = kind_directory(self.solves_directory, 'ghost')
+        directory.mkdir()
+        (directory / '3x3x3-R_U.json').write_text('[]', 'utf-8')
+        query = read_query('ghosts.list', Fields({}), SETTINGS)
+        self.assertNotIn(
+            'R_U', str(list_ghosts(self.solves_directory, query.args)),
+        )

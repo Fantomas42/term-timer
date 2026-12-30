@@ -14,11 +14,15 @@ import unittest
 from argparse import Namespace
 from pathlib import Path
 from unittest.mock import AsyncMock
+from unittest.mock import Mock
 from unittest.mock import patch
 
 from rich.console import Console
 
 from term_timer.client.connection import DaemonClient
+from term_timer.client.connection import DaemonGoneError
+from term_timer.client.consultation import Consultation
+from term_timer.client.consultation import ConsultationError
 from term_timer.client.launcher import DaemonLauncher
 from term_timer.client.launcher import LaunchError
 from term_timer.config import DEFAULT_CONFIG
@@ -299,3 +303,80 @@ class TestLauncher(LauncherTestCase):
             asyncio.run(launcher.start())
         with self.assertRaisesRegex(LaunchError, 'does not answer'):
             asyncio.run(launcher.stop())
+
+    def test_configuration(self) -> None:
+        """The daemon reads the same configuration, wherever it starts."""
+        for configured, expected in (
+                ('', None), ('here.toml', str(Path.cwd() / 'here.toml')),
+        ):
+            with (
+                    self.subTest(configured=configured),
+                    patch.dict(os.environ),
+                    patch(
+                        'term_timer.client.launcher.CONFIG_FILE_ENV',
+                        configured,
+                    ),
+            ):
+                os.environ.pop('TERM_TIMER_CONFIG', None)
+                self.assertEqual(
+                    self.launcher.environment.get('TERM_TIMER_CONFIG'),
+                    expected,
+                )
+
+    def test_never_leaving(self) -> None:
+        """A daemon which stops answering without leaving is told."""
+        lock = DaemonLock(self.home)
+        lock.acquire()
+        self.addCleanup(lock.release)
+        launcher = DaemonLauncher(
+            self.home, 'tt-test.service', stop_delay=0.05,
+        )
+        with (
+                patch(
+                    'term_timer.client.launcher.DaemonClient',
+                    return_value=AsyncMock(),
+                ),
+                self.assertRaisesRegex(LaunchError, 'does not leave'),
+        ):
+            asyncio.run(launcher.stop())
+
+    def test_restart_command(self) -> None:
+        """The command tells whether there was a daemon to restart."""
+        for there, said in (
+                (True, 'Daemon restarted.'),
+                (False, 'No daemon was running, started one.'),
+        ):
+            with (
+                    self.subTest(there=there),
+                    patch.object(
+                        DaemonLauncher, 'restart',
+                        AsyncMock(return_value=there),
+                    ),
+            ):
+                code, output = self.daemon('restart')
+                self.assertEqual(code, 0)
+                self.assertIn(said, output)
+
+    def test_consultation(self) -> None:
+        """A question without a daemon to answer says why."""
+        consultation = Consultation('test', self.launcher)
+        with (
+                patch.object(
+                    DaemonLauncher, 'connect',
+                    AsyncMock(side_effect=LaunchError('It does not start')),
+                ),
+                self.assertRaisesRegex(ConsultationError, 'not start'),
+        ):
+            asyncio.run(consultation.reach())
+
+    def test_consultation_lost_twice(self) -> None:
+        """A daemon dying twice on a question is not asked any more."""
+        async def scenario() -> None:
+            consultation = Consultation('test', self.launcher)
+            consultation.daemon = Mock(
+                request=AsyncMock(side_effect=DaemonGoneError('Gone')),
+            )
+            with self.assertRaisesRegex(ConsultationError, 'Gone'):
+                await consultation.ask('solves.list', again=True)
+
+        asyncio.run(scenario())
