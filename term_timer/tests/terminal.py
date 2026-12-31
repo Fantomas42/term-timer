@@ -392,7 +392,7 @@ class PseudoTerminal:
 
         self.master, self.slave = pty.openpty()
         termios.tcsetwinsize(self.slave, (ROWS, COLUMNS))
-        self.initial = termios.tcgetattr(self.slave)
+        self.initial = termios.tcgetattr(self.master)
         self.data = bytearray()
         # Drawn by whoever looks, and by the thread reading once the
         # program asks something
@@ -484,7 +484,9 @@ class PseudoTerminal:
     @property
     def clean(self) -> bool:
         """Tell whether the terminal is as the program found it."""
-        settings: list[Any] = termios.tcgetattr(self.slave)
+        # From this side: macOS takes the other one back from everyone when
+        # the program it belongs to ends
+        settings: list[Any] = termios.tcgetattr(self.master)
         output = self.output
 
         return settings == self.initial and (

@@ -264,6 +264,26 @@ class TestWaiting(unittest.TestCase):
         with patch.object(select, 'poll', None, create=True):
             self.assertFalse(pipe_broken())
 
+    def test_hung_up(self) -> None:
+        """A broken pipe is an error on Linux, and hung up on macOS."""
+        for event, broken in (
+                (select.POLLERR, True), (select.POLLHUP, True),
+                (select.POLLOUT, False),
+        ):
+            with (
+                    self.subTest(event=event),
+                    Path(os.devnull).open('w', encoding='utf-8') as output,
+                    patch('sys.stdout', output),
+                    patch.object(select, 'poll') as poll,
+            ):
+                poll.return_value.poll.return_value = [(1, event)]
+                self.assertEqual(pipe_broken(), broken)
+                # Without an event asked for, macOS tells nothing
+                self.assertEqual(
+                    poll.return_value.register.call_args.args[1],
+                    select.POLLOUT,
+                )
+
     def test_released_at_rest(self) -> None:
         """Out of a session, a cursor never hidden is not given back."""
         output = Watched()

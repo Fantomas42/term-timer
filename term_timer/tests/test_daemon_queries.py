@@ -4,7 +4,6 @@ import json
 import os
 import signal
 import time
-from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -27,6 +26,22 @@ from term_timer.tests.test_daemon_server import ServerTestCase
 from term_timer.tests.test_daemon_server import cubed
 
 SECOND = 1000 * MS
+
+
+def alive(pid: int) -> bool:
+    """
+    Tell whether a process is there, on a system without ``/proc`` too.
+
+    Returns:
+        True until it is over, and its parent knows it.
+
+    """
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+
+    return True
 
 
 class QueriesTestCase(ServerTestCase):
@@ -84,7 +99,7 @@ class QueriesTestCase(ServerTestCase):
     @staticmethod
     async def gone(pid: int) -> None:
         """Wait for a process to be over."""
-        while Path(f'/proc/{ pid }').exists():  # ruff: ignore[async-busy-wait, blocking-path-call-in-async-function]
+        while alive(pid):  # ruff: ignore[async-busy-wait]
             await asyncio.sleep(0.001)
 
 
@@ -458,7 +473,7 @@ class TestComputations(QueriesTestCase):
         self.serve(scenario)
         self.assertLess(time.monotonic() - started, 5)
         for pid in pids:
-            self.assertFalse(Path(f'/proc/{ pid }').exists())
+            self.assertFalse(alive(pid))
 
     def test_order(self) -> None:
         """Each answer goes with its question, whichever comes first."""

@@ -1189,12 +1189,13 @@ class BluetoothSection(ConfigSection):
         if event.select.id != 'default' or event.value is Select.BLANK:
             return
 
+        # Told late, a label typed over meanwhile names no card any more
         self.default_card = next(
             (
                 card for card in self.cards
                 if card.label_value == str(event.value)
             ),
-            None,
+            self.default_card,
         )
 
     def on_input_changed(self, event: Input.Changed) -> None:

@@ -217,8 +217,9 @@ class Calculation:
             return
 
         if hasattr(os, 'killpg'):
-            # Not a group yet when it has just started
-            with suppress(ProcessLookupError):
+            # Not a group yet when it has just started, and nobody left to
+            # kill in it once it is over, which macOS calls a refusal
+            with suppress(ProcessLookupError, PermissionError):
                 os.killpg(process.pid, signal.SIGKILL)
         with suppress(ProcessLookupError):
             process.kill()

@@ -9,6 +9,7 @@ import os
 import re
 import signal
 import stat
+import subprocess  # ruff: ignore[suspicious-subprocess-import]
 import time
 import unittest
 from contextlib import suppress
@@ -77,6 +78,9 @@ class BattleTestCase(ProcessTestCase):
     @property
     def programs(self) -> list[int]:
         """Processes of the arenas and of the bots of this home."""
+        if not Path('/proc').is_dir():
+            return self.complaining
+
         found = []
         for path in Path('/proc').glob('[0-9]*'):
             try:
@@ -93,6 +97,20 @@ class BattleTestCase(ProcessTestCase):
                 found.append(int(path.name))
 
         return found
+
+    @property
+    def complaining(self) -> list[int]:
+        """The same ones without ``/proc``: they hold their log open."""
+        logs = [str(path) for path in self.home.glob('logs/arena-*.log')]
+        if not logs:
+            return []
+
+        listing = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+            ['lsof', '-t', *logs],  # ruff: ignore[start-process-with-partial-path]
+            capture_output=True, text=True, check=False,
+        )
+
+        return [int(number) for number in listing.stdout.split()]
 
     def kill_arenas(self) -> None:
         """Kill what a failed test left."""

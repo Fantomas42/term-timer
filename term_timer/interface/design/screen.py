@@ -1365,9 +1365,12 @@ def pipe_broken() -> bool:
         # Written to memory
         return False
     poller = poll()
-    poller.register(output, 0)
+    # Linux tells an error whatever is asked, macOS a hang-up, and only to
+    # whoever asks for something
+    poller.register(output, select.POLLOUT)
+    gone = select.POLLERR | select.POLLHUP
 
-    return any(event & select.POLLERR for _, event in poller.poll(0))
+    return any(event & gone for _, event in poller.poll(0))
 
 
 def discard(stream: TextIO) -> None:

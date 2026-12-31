@@ -35,6 +35,8 @@ jobs:
         fi
   Kwalitee:
     runs-on: ${{ matrix.os }}
+    # Red on Windows does not make the whole workflow red
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:

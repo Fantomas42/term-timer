@@ -173,6 +173,16 @@ class TestBluetoothSectionCubes(BluetoothSectionTestCase):
 
         self.assertEqual(self.saved['default'], 'moyu')
 
+    async def test_renaming_the_default_cube_too_early(self) -> None:
+        """A choice told late, under its former label, changes nothing."""
+        select = self.section.query_one('#default', Select)
+        select.post_message(Select.Changed(select, 'weilong'))
+        card = self.section.cards[1]
+        card.query_one('.cube-label', Input).value = 'moyu'
+        await self.pilot.pause()
+
+        self.assertEqual(self.saved['default'], 'moyu')
+
     async def test_renaming_another_cube_keeps_the_default(self) -> None:
         """Relabelling a cube leaves the designated one alone."""
         card = self.section.cards[0]

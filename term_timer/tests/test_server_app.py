@@ -15,6 +15,7 @@ from rich.console import Console
 from term_timer.constants import SECOND
 from term_timer.interface.design.screen import Screen
 from term_timer.interface.design.theme import current_theme
+from term_timer.server.app import NamelessServer
 from term_timer.server.app import RichHandler
 from term_timer.server.app import Server
 from term_timer.server.filters import BLOCK_REGEX
@@ -62,6 +63,22 @@ class TestFormatDelta(unittest.TestCase):
         """Test format delta small positive."""
         result = format_delta(100000000)  # 0.1 seconds
         self.assertEqual(result, '+0.10')
+
+
+class TestNamelessServer(unittest.TestCase):
+    """Tests for the server listening without asking for its name."""
+
+    def test_no_name_asked(self) -> None:
+        """The name of the machine may take long to come: nobody asks."""
+        with (
+                patch('socket.getfqdn', side_effect=AssertionError),
+                NamelessServer(('127.0.0.1', 0), RichHandler) as server,
+        ):
+            self.assertEqual(server.server_name, '127.0.0.1')
+            self.assertEqual(server.server_port, server.server_address[1])
+            self.assertEqual(
+                server.base_environ['SERVER_PORT'], str(server.server_port),
+            )
 
 
 class TestRichHandler(unittest.TestCase):
@@ -604,6 +621,7 @@ class TestServer(unittest.TestCase):
                 reloader=False,
                 debug=False,
                 server='wsgiref',
+                server_class=NamelessServer,
                 handler_class=RichHandler,
             )
 

@@ -220,6 +220,20 @@ class TestCalculation(unittest.TestCase):
         self.assertEqual(str(error), 'The computation died')
         self.assertIsNone(self.calculation.process)
 
+    @unittest.skipUnless(hasattr(os, 'killpg'), 'needs groups of processes')
+    def test_killed_once_over(self) -> None:
+        """A group already over is refused by macOS, and is no error."""
+        process = MagicMock(pid=12)
+        self.calculation.process = process
+        for error in (ProcessLookupError, PermissionError):
+            with (
+                    self.subTest(error=error),
+                    patch.object(os, 'killpg', side_effect=error),
+            ):
+                process.kill.reset_mock()
+                self.calculation.kill()
+                process.kill.assert_called_once_with()
+
     def test_killed_without_groups(self) -> None:
         """Without groups of processes, the process alone is killed."""
         process = MagicMock(pid=12)

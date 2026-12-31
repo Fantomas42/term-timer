@@ -5,10 +5,13 @@ import threading
 import webbrowser
 from functools import partial
 from http import HTTPStatus
+from socketserver import TCPServer
 from typing import Any
 from typing import Literal
+from typing import override
 from urllib.parse import urlsplit
 from wsgiref.simple_server import WSGIRequestHandler
+from wsgiref.simple_server import WSGIServer
 
 from bottle import TEMPLATE_PATH
 from bottle import Bottle
@@ -83,6 +86,23 @@ def draw_address(url: str, theme: TerminalTheme, width: int) -> list[Text]:
     )
 
 
+class NamelessServer(WSGIServer):
+    """
+    A server that does not ask for the name of its address.
+
+    The answer may take half a minute on macOS, the port being held
+    meanwhile without anybody listening. No page needs that name.
+    """
+
+    @override
+    def server_bind(self) -> None:
+        """Hold the port, named after its address."""
+        TCPServer.server_bind(self)
+        self.server_name = str(self.server_address[0])
+        self.server_port = self.server_address[1]
+        self.setup_environ()
+
+
 class RichHandler(WSGIRequestHandler):
     """Custom WSGI request handler, a line a request."""
 
@@ -145,6 +165,7 @@ class Server:
             reloader=debug,
             debug=debug,
             server='wsgiref',
+            server_class=NamelessServer,
             handler_class=RichHandler,
         )
 
