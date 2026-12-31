@@ -10,7 +10,7 @@ same values, the FSRS cards included.
 The cards were frozen with py-fsrs 6.3.1: what later versions compute
 otherwise is computed here as it was then, for the replay alone. So is
 the pre-AUF, that trainer missing the one of a PLL which needs a turn at
-the end too.
+the end too, and looking for it from a solved cube after a failure.
 """
 import asyncio
 import json
@@ -26,6 +26,7 @@ from datetime import timedelta
 from datetime import tzinfo
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 from typing import Any
 from typing import ClassVar
 from typing import Self
@@ -34,6 +35,7 @@ from unittest.mock import patch
 from cubing_algs.algorithm import Algorithm
 from cubing_algs.move import Move
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
+from cubing_algs.solver import facelets_to_facelets_algorithm
 from cubing_algs.vcube import VCube
 from fsrs import Rating
 from fsrs import Scheduler
@@ -45,10 +47,16 @@ from term_timer.daemon.settings import Settings
 from term_timer.daemon.training import TrainingSession
 from term_timer.engine.training import AUF_TURNS
 from term_timer.engine.training import STEP_CONFIGS
+from term_timer.engine.training import TrainingEngine
+from term_timer.engine.training import build_reference_solution
+from term_timer.engine.training import cube_in_hand
 from term_timer.hosting.session import Party
 from term_timer.methods.base import FaceletAnalyser
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import Kind
+
+if TYPE_CHECKING:
+    from cubing_algs.annotations import CubeOrientation
 
 FROZEN = Path(__file__).with_name('replays') / 'former_trainer.json'
 
@@ -139,14 +147,18 @@ def former_short_term_stability(
 
 
 def former_pre_auf(
-        step: str, scramble: Algorithm, solution: Algorithm,
+        step: str,
+        facelets: str,
+        orientation: 'CubeOrientation',
+        solution: Algorithm,
 ) -> Move | None:
     """
     Find a pre-AUF as the former trainer did, blind to a turn at the end.
 
     Args:
         step: The step trained.
-        scramble: The scramble shown to the solver.
+        facelets: The state of the case, in the cube frame.
+        orientation: How the solver holds the cube, two faces.
         solution: The solution of the case.
 
     Returns:
@@ -154,15 +166,43 @@ def former_pre_auf(
 
     """
     for turn in AUF_TURNS:
-        cube = VCube()
-        for moves in (scramble, turn, solution):
+        cube = cube_in_hand(facelets, orientation)
+        for moves in (turn, solution):
             cube.rotate(moves)
         if FaceletAnalyser().check_step(
-                STEP_CONFIGS[step].step_code, cube.state,
+                STEP_CONFIGS[step].step_code, cube.state, orientation,
         ):
             return Move(turn) if turn else None
 
     return None
+
+
+def former_scramble_details(engine: TrainingEngine) -> dict[str, Any]:
+    """
+    Tell the solution of a case as the former trainer did.
+
+    It took what is turned to reach the case for a scramble of a solved
+    cube, even when the cube was not.
+
+    Args:
+        engine: The rules of the session, an attempt being presented.
+
+    Returns:
+        The solution of the case.
+
+    """
+    path = engine.current.scramble
+    if engine.cube is not None and not engine.at_goal:
+        path = facelets_to_facelets_algorithm(
+            engine.cube.facelets, engine.current.facelets,
+        )
+    cube = VCube()
+    cube.rotate(engine.reorient(path))
+    engine.reference = build_reference_solution(
+        engine.step, cube.state, 'UF', engine.solution,
+    )
+
+    return {'case': {'solution': str(engine.reference)}}
 
 
 class Replay:
@@ -395,6 +435,9 @@ class TestFormerTrainer(unittest.TestCase):
             )
             patches.enter_context(patch(
                 'term_timer.engine.training.compute_pre_auf', former_pre_auf,
+            ))
+            patches.enter_context(patch.object(
+                TrainingEngine, 'scramble_details', former_scramble_details,
             ))
             patches.enter_context(patch(
                 'term_timer.config.STATS_SESSION_SERIES',

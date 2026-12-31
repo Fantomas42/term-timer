@@ -1,6 +1,7 @@
 """Tests for the rules of a training."""
 import unittest
 from random import Random
+from typing import TYPE_CHECKING
 
 from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
@@ -18,6 +19,9 @@ from term_timer.engine.training import step_is_completed
 from term_timer.fsrs.rating import PerformanceRater
 from term_timer.fsrs.storage import Trainings
 from term_timer.solve import Solve
+
+if TYPE_CHECKING:
+    from cubing_algs.annotations import CubeOrientation
 
 MS = 1_000_000
 
@@ -38,6 +42,23 @@ def setup_of(solution: str) -> str:
     return str(parse_moves(solution).transform(invert_moves))
 
 
+def scrambled(scramble: str) -> str:
+    """
+    Scramble a solved cube.
+
+    Args:
+        scramble: The scramble.
+
+    Returns:
+        The state it leads to.
+
+    """
+    cube = VCube()
+    cube.rotate(scramble)
+
+    return cube.state
+
+
 class TestReferenceSolution(unittest.TestCase):
     """What the cube must perform, the turn of the top layer included."""
 
@@ -51,7 +72,8 @@ class TestReferenceSolution(unittest.TestCase):
         """
         moves = parse_moves(solution)
         found = build_reference_solution(
-            step, parse_moves(setup_of(f'{ before } { solution }')), moves,
+            step, scrambled(setup_of(f'{ before } { solution }')), 'UF',
+            moves,
         )
         # The solution of the case is left as it is
         self.assertEqual(str(moves), solution)
@@ -108,7 +130,7 @@ class TestReferenceSolution(unittest.TestCase):
                 scramble = str(setup)
                 with self.subTest(case=case.case.code, scramble=scramble):
                     found = str(build_reference_solution(
-                        'pll', setup, case.solution,
+                        'pll', scrambled(scramble), 'UF', case.solution,
                     ))
                     self.assertTrue(self.solves(scramble, '', found))
                     # Never told for nothing
@@ -123,8 +145,8 @@ class TestReferenceSolution(unittest.TestCase):
         for after in AUF_TURNS:
             with self.subTest(after=after):
                 self.assertEqual(str(build_reference_solution(
-                    'pll', parse_moves(setup_of(f'{ solution } { after }')),
-                    parse_moves(solution),
+                    'pll', scrambled(setup_of(f'{ solution } { after }')),
+                    'UF', parse_moves(solution),
                 )), solution)
 
     def test_right_execution_is_not_forced(self) -> None:
@@ -132,7 +154,7 @@ class TestReferenceSolution(unittest.TestCase):
         scramble = "R U' R F2 U R U R U' R' U' F2 R2"
         moves = "U' L U' U' L' U U L F' L' U' L U L F L' L' U'"
         reference = build_reference_solution(
-            'pll', parse_moves(scramble),
+            'pll', scrambled(scramble), 'UF',
             parse_moves("L U2 L' U2 L F' L' U' L U L F L2"),
         )
         solve = Solve(0, 2 * SECOND, scramble, moves=moves)
@@ -146,8 +168,99 @@ class TestReferenceSolution(unittest.TestCase):
     def test_no_solution(self) -> None:
         """A step without a solution has no reference."""
         self.assertFalse(build_reference_solution(
-            'cross', parse_moves('R U'), parse_moves(''),
+            'cross', scrambled('R U'), 'UF', parse_moves(''),
         ))
+
+
+class TestReferenceFromTheCube(unittest.TestCase):
+    """The reference fits the state aimed at, wherever the cube is."""
+
+    @staticmethod
+    def references(
+            step: str, orientation: 'CubeOrientation', facelets: str,
+            *, failing: bool,
+    ) -> dict[tuple[str, str], str]:
+        """
+        Find the reference of every setup of every case of a step.
+
+        Args:
+            step: The step trained.
+            orientation: How the solver holds the cube.
+            facelets: State the cube is in at first.
+            failing: Whether another attempt failed just before.
+
+        Returns:
+            The references told, by case and setup.
+
+        """
+        cases = open_pool(
+            TrainingOptions(step),
+            Trainings(method='CFOP', step=step.upper(), cases={}),
+            Random(4),  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        ).cases
+
+        found = {}
+        for case in cases:
+            for setup in case.best_setups:
+                engine = TrainingEngine(
+                    SessionOptions(orientation=orientation), step, rated=True,
+                )
+                engine.open()
+                engine.solution = case.solution
+                scramble = engine.unorient(setup)
+                engine.prepare(scramble)
+                engine.attach('c1', facelets)
+                if failing:
+                    for clock, move in enumerate(str(scramble).split()):
+                        engine.move(move, clock * MS)
+                    for clock, move in enumerate(('R', 'U', "F'"), 100):
+                        engine.move(move, clock * MS)
+                    engine.stop('c1', 200 * MS)
+                    engine.kept([], saved=True)
+                    engine.settle('save')
+                    engine.settled([])
+                    engine.prepare(scramble)
+                found[case.case.code, str(setup)] = str(engine.reference)
+
+        return found
+
+    def test_after_a_failure(self) -> None:
+        """It is the one told from a solved cube, for the same case."""
+        for step in ('pll', 'oll', 'f2l'):
+            for orientation in ('UF', 'DF'):
+                with self.subTest(step=step, orientation=orientation):
+                    expected = self.references(
+                        step, orientation, SOLVED_FACELETS_3x3x3,
+                        failing=False,
+                    )
+                    found = self.references(
+                        step, orientation, SOLVED_FACELETS_3x3x3,
+                        failing=True,
+                    )
+                    self.assertTrue(expected)
+                    self.assertEqual({
+                        key: (reference, expected[key])
+                        for key, reference in found.items()
+                        if reference != expected[key]
+                    }, {})
+
+    def test_from_a_step_done(self) -> None:
+        """A cube left with its OLL done alone changes nothing to it."""
+        permuted = parse_moves("R U R' U' R' F R2 U' R' U' R U R' F'")
+        for orientation in ('UF', 'DF'):
+            engine = TrainingEngine(
+                SessionOptions(orientation=orientation), 'oll', rated=True,
+            )
+            facelets = scrambled(str(engine.unorient(permuted)))
+            self.assertTrue(step_is_completed('oll', facelets, orientation))
+            expected = self.references(
+                'oll', orientation, SOLVED_FACELETS_3x3x3, failing=False,
+            )
+            for failing in (False, True):
+                with self.subTest(orientation=orientation, failing=failing):
+                    self.assertEqual(self.references(
+                        'oll', orientation, facelets, failing=failing,
+                    ), expected)
 
 
 class TestTrainingEngine(unittest.TestCase):

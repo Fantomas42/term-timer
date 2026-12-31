@@ -97,40 +97,59 @@ def step_is_completed(
         True if the step is solved on that state, False otherwise.
 
     """
+    return FaceletAnalyser().check_step(
+        STEP_CONFIGS[step].step_code,
+        cube_in_hand(facelets, orientation).state, orientation,
+    )
+
+
+def cube_in_hand(facelets: str, orientation: 'CubeOrientation') -> VCube:
+    """
+    Build the cube as the solver sees it.
+
+    Args:
+        facelets: The cube state, in the cube frame.
+        orientation: How the solver holds the cube, two faces.
+
+    Returns:
+        The cube, turned the way it is held.
+
+    """
     cube = VCube(facelets, size=DEFAULT_CUBE_SIZE, check=False)
 
     orientation_moves = ORIENTATION_FACE_MOVES[orientation]
     if orientation_moves:
         cube.rotate(orientation_moves)
 
-    return FaceletAnalyser().check_step(
-        STEP_CONFIGS[step].step_code, cube.state, orientation,
-    )
+    return cube
 
 
 def compute_pre_auf(
-        step: str, scramble: Algorithm, solution: Algorithm,
+        step: str,
+        facelets: str,
+        orientation: 'CubeOrientation',
+        solution: Algorithm,
 ) -> Move | None:
     """
     Find the pre-AUF that lets the solution complete the step.
 
     Tries each U-face rotation before the solution and returns the
-    first one that solves the training step from the scrambled state,
+    first one that solves the training step from the state of the case,
     whatever turn of the U face is still to be done after it: that one
     belongs to the execution, and asks for no pre-AUF. How the solution
     leaves the cube held does not matter either.
 
     Args:
         step: The step trained.
-        scramble: The scramble shown to the solver.
-        solution: The solution of the case.
+        facelets: The state of the case, in the cube frame.
+        orientation: How the solver holds the cube, two faces.
+        solution: The solution of the case, as the solver does it.
 
     Returns:
         The pre-AUF move, or None when no rotation is needed.
 
     """
-    cube = VCube(size=DEFAULT_CUBE_SIZE)
-    cube.rotate(scramble)
+    cube = cube_in_hand(facelets, orientation)
 
     analyser = FaceletAnalyser()
     step_code = STEP_CONFIGS[step].step_code
@@ -139,31 +158,35 @@ def compute_pre_auf(
         turned = cube.copy()
         turned.rotate(pre_auf)
         turned.rotate(solution)
-        held = turned.oriented_copy('UF')
+        held = turned.oriented_copy(orientation)
 
         for post_auf in AUF_TURNS:
             finished = held.copy()
             finished.rotate(post_auf)
 
-            if analyser.check_step(step_code, finished.state):
+            if analyser.check_step(step_code, finished.state, orientation):
                 return Move(pre_auf) if pre_auf else None
 
     return None
 
 
 def build_reference_solution(
-        step: str, scramble: Algorithm, solution: Algorithm,
+        step: str,
+        facelets: str,
+        orientation: 'CubeOrientation',
+        solution: Algorithm,
 ) -> Algorithm:
     """
     Build the reference solution of an attempt, with its pre-AUF.
 
-    It matches what the cube must actually perform from the scrambled
-    state. This is the reference the FSRS rater compares the execution
-    against to detect forcing.
+    It matches what the cube must actually perform from the state of the
+    case, however the cube got there. This is the reference the FSRS
+    rater compares the execution against to detect forcing.
 
     Args:
         step: The step trained.
-        scramble: The scramble shown to the solver.
+        facelets: The state of the case, in the cube frame.
+        orientation: How the solver holds the cube, two faces.
         solution: The solution of the case, left untouched.
 
     Returns:
@@ -175,7 +198,7 @@ def build_reference_solution(
     if not solution:
         return Algorithm()
 
-    pre_auf = compute_pre_auf(step, scramble, solution)
+    pre_auf = compute_pre_auf(step, facelets, orientation, solution)
     if pre_auf is None:
         return solution
 
@@ -264,19 +287,17 @@ class TrainingEngine(SessionEngine):
 
         return super().starting_cube()
 
-    def scramble_details(self, oriented: Algorithm) -> dict[str, Any]:
+    def scramble_details(self) -> dict[str, Any]:
         """
         Tell what goes with a scramble.
-
-        Args:
-            oriented: The scramble to apply, as the solver sees it.
 
         Returns:
             The solution of its case, empty when it has none.
 
         """
         self.reference = build_reference_solution(
-            self.step, oriented, self.solution,
+            self.step, self.current.facelets, self.options.orientation,
+            self.solution,
         )
 
         return {'case': {'solution': str(self.reference)}}

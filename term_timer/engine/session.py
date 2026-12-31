@@ -1021,7 +1021,7 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
                 'cube_size': self.options.cube_size,
                 'index': self.counter,
                 'total': self.options.total,
-                **self.scramble_details(oriented),
+                **self.scramble_details(),
             }),
             self.enter(State.SCRAMBLING),
         ]
@@ -1049,12 +1049,9 @@ class SessionEngine:  # ruff: ignore[too-many-public-methods]
         """
         return VCube(size=self.options.cube_size)
 
-    def scramble_details(self, oriented: Algorithm) -> dict[str, Any]:  # ruff: ignore[unused-method-parameter]
+    def scramble_details(self) -> dict[str, Any]:
         """
-        Tell what goes with a scramble.
-
-        Args:
-            oriented: The scramble to apply, as the solver sees it.
+        Tell what goes with a scramble, the one of the attempt under way.
 
         Returns:
             The times to beat, when there are some.
