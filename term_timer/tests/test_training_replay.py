@@ -8,7 +8,9 @@ the training file after each of them. The daemon has to give the very
 same values, the FSRS cards included.
 
 The cards were frozen with py-fsrs 6.3.1: what later versions compute
-otherwise is computed here as it was then, for the replay alone.
+otherwise is computed here as it was then, for the replay alone. So is
+the pre-AUF, that trainer missing the one of a PLL which needs a turn at
+the end too.
 """
 import asyncio
 import json
@@ -29,7 +31,10 @@ from typing import ClassVar
 from typing import Self
 from unittest.mock import patch
 
+from cubing_algs.algorithm import Algorithm
+from cubing_algs.move import Move
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
+from cubing_algs.vcube import VCube
 from fsrs import Rating
 from fsrs import Scheduler
 from fsrs.scheduler import FUZZ_RANGES
@@ -38,7 +43,10 @@ from fsrs.scheduler import STABILITY_MIN
 from term_timer.daemon.options import read_request
 from term_timer.daemon.settings import Settings
 from term_timer.daemon.training import TrainingSession
+from term_timer.engine.training import AUF_TURNS
+from term_timer.engine.training import STEP_CONFIGS
 from term_timer.hosting.session import Party
+from term_timer.methods.base import FaceletAnalyser
 from term_timer.protocol.frames import Fields
 from term_timer.protocol.frames import Kind
 
@@ -128,6 +136,33 @@ def former_short_term_stability(
         increase = max(increase, 1.0)
 
     return max(stability * increase, STABILITY_MIN)
+
+
+def former_pre_auf(
+        step: str, scramble: Algorithm, solution: Algorithm,
+) -> Move | None:
+    """
+    Find a pre-AUF as the former trainer did, blind to a turn at the end.
+
+    Args:
+        step: The step trained.
+        scramble: The scramble shown to the solver.
+        solution: The solution of the case.
+
+    Returns:
+        The pre-AUF, None when the solution alone or nothing does.
+
+    """
+    for turn in AUF_TURNS:
+        cube = VCube()
+        for moves in (scramble, turn, solution):
+            cube.rotate(moves)
+        if FaceletAnalyser().check_step(
+                STEP_CONFIGS[step].step_code, cube.state,
+        ):
+            return Move(turn) if turn else None
+
+    return None
 
 
 class Replay:
@@ -358,6 +393,9 @@ class TestFormerTrainer(unittest.TestCase):
             patches.enter_context(
                 patch('term_timer.solve.CUBE_ORIENTATION', 'DF'),
             )
+            patches.enter_context(patch(
+                'term_timer.engine.training.compute_pre_auf', former_pre_auf,
+            ))
             patches.enter_context(patch(
                 'term_timer.config.STATS_SESSION_SERIES',
                 [('mo', 3), ('ao', 5), ('ao', 12)],

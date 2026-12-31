@@ -30,6 +30,9 @@ METHOD: Final = 'CFOP'
 # The four ratings of FSRS, from Again to Easy
 RATINGS: Final = (1, 2, 3, 4)
 
+# Turns of the last layer around a solution, none being tried first
+AUF_TURNS: Final = ('', 'U', "U'", 'U2')
+
 
 class StepDef(NamedTuple):
     """
@@ -112,7 +115,10 @@ def compute_pre_auf(
     Find the pre-AUF that lets the solution complete the step.
 
     Tries each U-face rotation before the solution and returns the
-    first one that solves the training step from the scrambled state.
+    first one that solves the training step from the scrambled state,
+    whatever turn of the U face is still to be done after it: that one
+    belongs to the execution, and asks for no pre-AUF. How the solution
+    leaves the cube held does not matter either.
 
     Args:
         step: The step trained.
@@ -127,14 +133,20 @@ def compute_pre_auf(
     cube.rotate(scramble)
 
     analyser = FaceletAnalyser()
+    step_code = STEP_CONFIGS[step].step_code
 
-    for rotation in ('', 'U', "U'", 'U2'):
+    for pre_auf in AUF_TURNS:
         turned = cube.copy()
-        turned.rotate(rotation)
+        turned.rotate(pre_auf)
         turned.rotate(solution)
+        held = turned.oriented_copy('UF')
 
-        if analyser.check_step(STEP_CONFIGS[step].step_code, turned.state):
-            return Move(rotation) if rotation else None
+        for post_auf in AUF_TURNS:
+            finished = held.copy()
+            finished.rotate(post_auf)
+
+            if analyser.check_step(step_code, finished.state):
+                return Move(pre_auf) if pre_auf else None
 
     return None
 

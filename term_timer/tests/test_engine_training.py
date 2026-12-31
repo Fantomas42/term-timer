@@ -1,15 +1,23 @@
 """Tests for the rules of a training."""
 import unittest
+from random import Random
 
 from cubing_algs.parsing import parse_moves
 from cubing_algs.solved_state import SOLVED_FACELETS_3x3x3
 from cubing_algs.transform.invert import invert_moves
 from cubing_algs.vcube import VCube
 
+from term_timer.constants import SECOND
+from term_timer.daemon.cases import open_pool
+from term_timer.daemon.options import TrainingOptions
 from term_timer.engine.session import SessionOptions
+from term_timer.engine.training import AUF_TURNS
 from term_timer.engine.training import TrainingEngine
 from term_timer.engine.training import build_reference_solution
 from term_timer.engine.training import step_is_completed
+from term_timer.fsrs.rating import PerformanceRater
+from term_timer.fsrs.storage import Trainings
+from term_timer.solve import Solve
 
 MS = 1_000_000
 
@@ -65,6 +73,75 @@ class TestReferenceSolution(unittest.TestCase):
                 self.assertEqual(
                     self.reference('oll', before, solution), reference,
                 )
+
+    @staticmethod
+    def solves(scramble: str, before: str, solution: str) -> bool:
+        """
+        Tell whether a solution solves the cube, but for a last turn.
+
+        Returns:
+            True if it does, however the cube is held in the end.
+
+        """
+        for after in AUF_TURNS:
+            cube = VCube()
+            cube.rotate(scramble)
+            for moves in (before, solution, after):
+                cube.rotate(moves)
+            if cube.is_solved:
+                return True
+
+        return False
+
+    def test_every_permutation(self) -> None:
+        """The turn before is told when needed, one after or not."""
+        cases = open_pool(
+            TrainingOptions('pll'),
+            Trainings(method='CFOP', step='PLL', cases={}),
+            Random(4),  # ruff: ignore[suspicious-non-cryptographic-random-usage]
+        ).cases
+        self.assertEqual(len(cases), 21)
+
+        for case in cases:
+            solution = str(case.solution)
+            for setup in case.best_setups:
+                scramble = str(setup)
+                with self.subTest(case=case.case.code, scramble=scramble):
+                    found = str(build_reference_solution(
+                        'pll', setup, case.solution,
+                    ))
+                    self.assertTrue(self.solves(scramble, '', found))
+                    # Never told for nothing
+                    self.assertEqual(
+                        found == solution,
+                        self.solves(scramble, '', solution),
+                    )
+
+    def test_turn_after_alone(self) -> None:
+        """A turn missing at the end adds none at the beginning."""
+        solution = 'M2 U M2 U2 M2 U M2'
+        for after in AUF_TURNS:
+            with self.subTest(after=after):
+                self.assertEqual(str(build_reference_solution(
+                    'pll', parse_moves(setup_of(f'{ solution } { after }')),
+                    parse_moves(solution),
+                )), solution)
+
+    def test_right_execution_is_not_forced(self) -> None:
+        """A real attempt, turned before and after as it had to be."""
+        scramble = "R U' R F2 U R U R U' R' U' F2 R2"
+        moves = "U' L U' U' L' U U L F' L' U' L U L F L' L' U'"
+        reference = build_reference_solution(
+            'pll', parse_moves(scramble),
+            parse_moves("L U2 L' U2 L F' L' U' L U L F L2"),
+        )
+        solve = Solve(0, 2 * SECOND, scramble, moves=moves)
+        solve.orientation = 'UF'
+        rated = PerformanceRater().rate_with_details(solve, 'pll', reference)
+
+        self.assertEqual(rated.executed_qtm, 17)
+        self.assertEqual(rated.reference_qtm, 17)
+        self.assertFalse(rated.forced)
 
     def test_no_solution(self) -> None:
         """A step without a solution has no reference."""

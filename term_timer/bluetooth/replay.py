@@ -1045,11 +1045,10 @@ class TrainerReplayInterface(BaseReplayInterface):
 
         A permutation algorithm expects the last layer at a given angle
         and rarely leaves it aligned on the cube: the solver brackets it
-        with U turns that belong to no algorithm. Those are deliberately
-        absent from the reference solution, which the FSRS rater compares
-        move counts against — an AUF is execution, not knowledge — and
-        ``compute_pre_aufs`` finds none at all when the algorithm carries
-        rotations, so both sides are searched here.
+        with U turns that belong to no algorithm. The reference solution
+        carries the first one at most, found by ``compute_pre_auf``: the
+        last one is execution, not knowledge, and the FSRS rater leaves
+        it out of the move counts. Both sides are searched here.
 
         The search runs on the cube state rather than on the algorithm,
         and against the trainer's own criterion: what has to be emitted
