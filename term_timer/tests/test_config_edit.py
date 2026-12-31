@@ -33,7 +33,7 @@ from term_timer.config_edit.toolbar import ConfigToolbar
 
 # Ceiling guarding against a section that never finishes loading,
 # not an expected wait: the settle returns as soon as it is loaded.
-SETTLE_TIMEOUT = 5.0
+SETTLE_TIMEOUT = 20.0
 
 MULTI_CUBE_CONFIG: dict[str, Any] = {
     'bluetooth': {

@@ -39,7 +39,9 @@ class LauncherTestCase(unittest.TestCase):
 
     def setUp(self) -> None:
         """Prepare the directory, without any unit for it."""
-        directory = tempfile.TemporaryDirectory()
+        # A daemon stopped at once leaves its fork server loading the code,
+        # which makes the directories again while they are removed
+        directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
         self.home = Path(directory.name) / 'home'
         self.home.mkdir()
