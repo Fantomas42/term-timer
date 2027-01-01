@@ -310,6 +310,14 @@ def consultation_cases() -> dict[str, Draw]:
             doctor.make_report(*doctor.FINDINGS), 3, 'last 50 solves',
             'all sessions', doctor.PREVIOUS, 50,
             {'soir': 35, 'default': 15}, {'default': 50},
+            {
+                doctor.PAUSES['command']: (
+                    '12 F2L cases to review', 'caution',
+                ),
+                doctor.RECOGNITION['command']: (
+                    'PLL Ua, review in 2 days', 'text',
+                ),
+            },
         )),
         'doctor-sane': partial(draw_doctor, DoctorView(
             doctor.make_report(), 3, 'last 12 solves', 'all sessions',

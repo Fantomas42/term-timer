@@ -1,5 +1,8 @@
 """Tests for the screen of the doctor, and for its command."""
 import re
+from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
 from typing import Any
 from typing import Final
 from unittest.mock import AsyncMock
@@ -13,6 +16,7 @@ from term_timer.doctor import DoctorFinding
 from term_timer.interface.screens.doctor import DoctorView
 from term_timer.interface.screens.doctor import draw_doctor
 from term_timer.interface.screens.doctor import plain_doctor
+from term_timer.interface.training import review_note
 from term_timer.tests.consultation import DirectConsultation
 from term_timer.tests.test_interface_doctor import make_finding
 from term_timer.tests.test_interface_screens import DRAWN
@@ -302,6 +306,46 @@ class TestDoctorScreen(ScreenTestCase):
                         text = squeeze(drawing)
                         self.assertIn(mixture, text)
                         self.assertIn(remark, text)
+
+    def test_reviews(self) -> None:
+        """What to start with tells if the trainer waits for it."""
+        drawings, lines = self.draw(DoctorView(
+            make_report(*FINDINGS), 3, '', reviews={
+                RECOGNITION['command']: (
+                    'PLL Ua, review overdue 3 days', 'bad',
+                ),
+                PAUSES['command']: ('', ''),
+            },
+        ))
+        for text in ('\n'.join(lines), *drawings.values()):
+            self.assertEqual(
+                squeeze(text).count('PLL Ua, review overdue 3 days'), 1,
+            )
+
+    def test_review_note(self) -> None:
+        """A case has its date, a step how many of its cases are due."""
+        now = datetime(2027, 1, 1, 12, tzinfo=UTC)
+        for case, days, overdue, expected in (
+                ('Ua', -3, 9, 'PLL Ua, review overdue 3 days'),
+                ('Ua', 2, 9, 'PLL Ua, review in 2 days'),
+                ('Ua', 0, 9, 'PLL Ua, review due now'),
+                ('Ua', None, 9, 'PLL Ua, never rated by the trainer'),
+                ('', None, 12, '12 PLL cases to review'),
+                ('', None, 1, '1 PLL case to review'),
+                ('', None, 0, ''),
+        ):
+            with self.subTest(expected):
+                due = (
+                    None if days is None
+                    else (now + timedelta(days=days)).timestamp()
+                )
+                self.assertEqual(
+                    review_note({
+                        'step': 'PLL', 'case': case, 'due': due,
+                        'overdue': overdue,
+                    }, now)[0],
+                    expected,
+                )
 
     def test_short_window_of_other_sessions(self) -> None:
         """Both reasons to doubt a trend are told."""

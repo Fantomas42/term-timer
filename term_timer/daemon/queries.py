@@ -6,10 +6,15 @@ of its own (``daemon/calculator.py``). The answers are data: durations
 in nanoseconds, dates in epoch seconds, names. Never a color, a table
 nor a formatted time.
 """
+import logging
+import re
 from collections import Counter
 from collections.abc import Callable
+from collections.abc import Iterable
 from dataclasses import dataclass
 from dataclasses import field
+from datetime import UTC
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -54,11 +59,14 @@ from term_timer.stats import StatisticsTools
 
 if TYPE_CHECKING:
     from cubing_algs.annotations import CubeOrientation
+    from fsrs import Card
 
     from term_timer.daemon.settings import Settings
 
 # Solves of one answer, with their moves
 MAX_PAGE: Final = 1000
+
+logger = logging.getLogger(__name__)
 
 # Solves diagnosed when nobody says how many
 DOCTOR_WINDOW: Final = 50
@@ -72,6 +80,12 @@ SOLVED_KINDS: Final = frozenset({
     Kind.SOLVE, Kind.DAILY, Kind.GHOST, MATCH_KIND,
 })
 
+DOCTOR_QUERY: Final = 'doctor.get'
+
+# A command of the doctor, as ``term-timer train -s pll -c "Ua"``
+TRAIN_COMMAND: Final = re.compile(
+    r'term-timer train -s (?P<step>\w+)(?: -c "(?P<case>[^"]+)")?',
+)
 TRAININGS_QUERY: Final = 'trainings.list'
 
 SORTS: Final = frozenset({'date', 'time'})
@@ -824,6 +838,61 @@ def count_sessions(solves: list[Solve]) -> dict[str, int]:
     return dict(Counter(solve.session for solve in solves).most_common())
 
 
+def read_cards(
+        commands: Iterable[str], directory: Path | None,
+) -> dict[str, dict[str, Any]]:
+    """
+    Tell what the trainer says of the cases the doctor sends to it.
+
+    A training file missing or broken only leaves its step out: it is no
+    reason to refuse a diagnosis, and a training tells it.
+
+    Args:
+        commands: The commands of the findings.
+        directory: Where the training files are, None to read none.
+
+    Returns:
+        By command, the step, the case, empty for the whole step, the date
+        its card is due, None without one, and how many cards of the step
+        are due.
+
+    """
+    if directory is None:
+        return {}
+
+    now = datetime.now(UTC)
+    steps: dict[str, dict[str, Card]] = {}
+    told: dict[str, dict[str, Any]] = {}
+
+    for command in commands:
+        found = TRAIN_COMMAND.fullmatch(command)
+        if not found:
+            continue
+        step, case = found['step'].upper(), found['case'] or ''
+        if step not in steps:
+            store = TrainingStore(step, directory=directory)
+            try:
+                store.load()
+            except StorageError as error:
+                logger.warning('No card for the doctor: %s', error)
+            steps[step] = {
+                code: training.fsrs_card
+                for code, training in store.known.cases.items()
+                if training.fsrs_card is not None
+            }
+        cards = steps[step]
+        if cards:
+            card = cards.get(case)
+            told[command] = {
+                'step': step,
+                'case': case,
+                'due': card.due.timestamp() if card else None,
+                'overdue': sum(card.due <= now for card in cards.values()),
+            }
+
+    return told
+
+
 def get_doctor(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
     """
     Look for what comes back in the last solves.
@@ -831,7 +900,7 @@ def get_doctor(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
     Returns:
         The findings, and the ones of the window before when there is
         one and the trend is asked for, with the solves each session gave
-        to both.
+        to both, and the cards of the cases to train.
 
     """
     solves = orient(
@@ -846,11 +915,17 @@ def get_doctor(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
     window = solves[-count:]
     former = solves[-2 * count:-count] if args['trend'] else []
 
+    report = (
+        SolvesDoctorAggregator(method, window).results if solves else None
+    )
+
     return {
         'analysable': len(solves),
-        'report': (
-            SolvesDoctorAggregator(method, window).results
-            if solves else None
+        'report': report,
+        'trainings': read_cards(
+            [finding['command'] for finding in report['findings']]
+            if report else [],
+            args.get('directory'),
         ),
         'sessions': count_sessions(window),
         'previous': (
@@ -896,7 +971,7 @@ QUERIES: Final[dict[
     'stats.get': get_stats,
     'graph.get': get_graph,
     'cfop.get': get_cfop,
-    'doctor.get': get_doctor,
+    DOCTOR_QUERY: get_doctor,
     'dailies.list': list_dailies,
     'ghosts.list': list_ghosts,
     'ghosts.get': get_ghost,

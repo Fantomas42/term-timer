@@ -4,8 +4,13 @@ import json
 import os
 import signal
 import time
+from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
 from typing import Any
 from unittest.mock import patch
+
+from fsrs import Card
 
 from term_timer.annotations import ListingFilters
 from term_timer.client.connection import DaemonGoneError
@@ -13,6 +18,7 @@ from term_timer.daemon import calculator
 from term_timer.daemon.calculator import spell_answer
 from term_timer.daemon.queries import get_doctor
 from term_timer.daemon.queries import list_ghosts
+from term_timer.daemon.queries import read_cards
 from term_timer.daemon.queries import read_query
 from term_timer.daemon.server import Daemon
 from term_timer.daemon.storage import kind_directory
@@ -541,6 +547,57 @@ class TestComputations(QueriesTestCase):
         )
         self.assertEqual(answer['previous_sessions'], {'default': 3})
 
+    def test_doctor_cards(self) -> None:
+        """The cards of what the doctor sends to the trainer are told."""
+        now = datetime.now(UTC)
+
+        def trained(**dues: timedelta | None) -> str:
+            return json.dumps({
+                code: {
+                    'last_date': 1, 'timings': [1000],
+                    **({} if due is None else {
+                        'fsrs': Card(due=now + due).to_dict(),
+                    }),
+                }
+                for code, due in dues.items()
+            })
+
+        directory = self.solves_directory / 'trainings'
+        (directory / 'CFOP').mkdir(parents=True)
+        (directory / 'CFOP' / 'PLL.json').write_text(trained(
+            Ua=timedelta(days=-3), Gb=timedelta(days=2),
+            T=timedelta(hours=-1), F=None,
+        ), 'utf-8')
+        (directory / 'CFOP' / 'CROSS.json').write_text(
+            trained(cross=None), 'utf-8',
+        )
+        (directory / 'CFOP' / 'F2L.json').write_text('{broken', 'utf-8')
+
+        command = 'term-timer train -s '
+        commands = [
+            command + rest for rest in (
+                'pll', 'pll -c "Ua"', 'pll -c "Gb"', 'pll -c "F"',
+                # No card, a broken file and no file at all
+                'cross', 'f2l', 'oll -c "27"',
+            )
+        ]
+        with self.assertLogs('term_timer.daemon.queries', 'WARNING'):
+            told = read_cards(['', *commands], directory)
+
+        self.assertEqual(list(told), commands[:4])
+        for (case, days), item in zip(
+                (('', None), ('Ua', -3), ('Gb', 2), ('F', None)),
+                told.values(), strict=True,
+        ):
+            with self.subTest(case):
+                self.assertEqual((item['step'], item['case']), ('PLL', case))
+                self.assertEqual(item['overdue'], 2)
+                self.assertEqual(
+                    item['due'],
+                    None if days is None
+                    else (now + timedelta(days=days)).timestamp(),
+                )
+
     def test_nothing_yet(self) -> None:
         """A kind never written to has no solve."""
         query = read_query('doctor.get', Fields({'kind': 'ghost'}), SETTINGS)
@@ -549,6 +606,7 @@ class TestComputations(QueriesTestCase):
             {
                 'analysable': 0, 'report': None, 'previous': None,
                 'sessions': {}, 'previous_sessions': {},
+                'trainings': {},
             },
         )
 

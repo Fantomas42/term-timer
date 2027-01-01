@@ -1,6 +1,5 @@
 """Screen of the doctor: what a window of solves loses, and where to start."""
 from collections.abc import Mapping
-from collections.abc import Sequence
 from math import inf
 from math import sqrt
 from types import MappingProxyType
@@ -104,6 +103,8 @@ class DoctorView(NamedTuple):
         sessions: Solves each session gave, the largest first, empty when
             there is nothing to say of them.
         former_sessions: The same for the solves before.
+        reviews: What the trainer says of each command, and the name of its
+            colour.
 
     """
 
@@ -115,6 +116,7 @@ class DoctorView(NamedTuple):
     window: int = 0
     sessions: Mapping[str, int] = MappingProxyType({})
     former_sessions: Mapping[str, int] = MappingProxyType({})
+    reviews: Mapping[str, tuple[str, str]] = MappingProxyType({})
 
     @property
     def mixture(self) -> str:
@@ -308,7 +310,7 @@ def trend_text(
 
 
 def draw_focus(
-        findings: Sequence[DoctorFinding], theme: TerminalTheme, width: int,
+        view: DoctorView, theme: TerminalTheme, width: int,
 ) -> list[Text]:
     """
     Draw what to start with: the costliest findings, and what to do.
@@ -318,7 +320,7 @@ def draw_focus(
 
     """
     lines: list[Text] = []
-    for rank, item in enumerate(findings[:FOCUS_COUNT], 1):
+    for rank, item in enumerate(view.report['findings'][:FOCUS_COUNT], 1):
         if lines:
             lines.append(Text())
         lines.extend(spread(
@@ -345,6 +347,11 @@ def draw_focus(
                     theme, ('  → ', 'accent'), (item['command'], 'link'),
                 ),
                 width, 4,
+            ))
+        review, colour = view.reviews.get(item['command'], ('', ''))
+        if review:
+            lines.extend(wrap(
+                paint(theme, '    ', (review, colour)), width, 4,
             ))
 
     return lines
@@ -392,7 +399,7 @@ def draw_doctor(
         )]
 
     right = width - left - 1 if large else width
-    focus = draw_focus(findings, theme, inner(right, sides=sides))
+    focus = draw_focus(view, theme, inner(right, sides=sides))
     if large:
         height = max(len(body), len(focus))
         body += [Text()] * (height - len(body))
@@ -494,6 +501,9 @@ def plain_doctor(command: str, view: DoctorView) -> list[str]:
             f'  { plain(advice) }'
             for advice in SENTENCE_END.split(item['recommendation'])
         )
+        review, _ = view.reviews.get(item['command'], ('', ''))
+        if review:
+            focus.append(f'  { review }')
 
     return [
         plain_heading(command, *details),

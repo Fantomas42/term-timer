@@ -43,6 +43,8 @@ from term_timer.stats import Statistics
 from term_timer.triggers import DEFAULT_TRIGGERS
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from fsrs import Card
 
 # Seconds
@@ -282,6 +284,38 @@ def due_in(due: datetime, now: datetime) -> tuple[str, str]:
         (f'in { span }', 'text') if seconds > 0
         else (f'overdue { span }', 'caution')
     )
+
+
+def review_note(
+        told: 'Mapping[str, Any]', now: datetime,
+) -> tuple[str, str]:
+    """
+    Tell if what the doctor sends to the trainer is waited for there.
+
+    Args:
+        told: The step, the case, when it is due and how many of the step
+            are, as ``doctor.get`` gives them.
+        now: The current date.
+
+    Returns:
+        The sentence and the name of its colour, both empty when there is
+        nothing to review in the step.
+
+    """
+    step = told['step']
+    if not told['case']:
+        count = told['overdue']
+        if not count:
+            return '', ''
+        return f'{ plural(count, f"{ step } case") } to review', 'caution'
+
+    name = f'{ step } { told["case"] }'
+    if told['due'] is None:
+        return f'{ name }, never rated by the trainer', 'text'
+
+    due, urgency = due_in(datetime.fromtimestamp(told['due'], UTC), now)
+
+    return f'{ name }, review { due }', urgency
 
 
 def card_view(card: 'Card | None') -> CardView:

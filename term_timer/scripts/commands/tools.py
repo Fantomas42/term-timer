@@ -3,6 +3,8 @@ import asyncio
 from argparse import Namespace
 from collections.abc import Awaitable
 from collections.abc import Callable
+from datetime import UTC
+from datetime import datetime
 from functools import partial
 from typing import Any
 from typing import Final
@@ -55,6 +57,7 @@ from term_timer.interface.screens.stats import plain_stats
 from term_timer.interface.screens.trend import draw_trend
 from term_timer.interface.screens.trend import plain_trend
 from term_timer.interface.stats import StatisticsPrinter
+from term_timer.interface.training import review_note
 from term_timer.solve import Solve
 from term_timer.stats import StatisticsTools
 
@@ -437,8 +440,12 @@ async def show_doctor(daemon: Consultation, options: Namespace) -> int:
         report, options.cube, f'last { plural(report["total"], "solve") }',
         note, None if former is None else learn_report(former),
         options.count if options.trend else 0,
-        # A daemon older than them does not tell the sessions
+        # A daemon older than them tells neither the sessions nor the cards
         answer.get('sessions', {}), answer.get('previous_sessions', {}),
+        {
+            command: review_note(told, datetime.now(UTC))
+            for command, told in answer.get('trainings', {}).items()
+        },
     )
     SCREEN.present(
         partial(draw_doctor, view), partial(plain_doctor, 'doctor', view),

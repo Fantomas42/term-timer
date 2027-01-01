@@ -24,6 +24,7 @@ from term_timer.daemon.options import Race
 from term_timer.daemon.options import SessionRequest
 from term_timer.daemon.options import daily_scramble
 from term_timer.daemon.options import read_request
+from term_timer.daemon.queries import DOCTOR_QUERY
 from term_timer.daemon.queries import QUERIES
 from term_timer.daemon.queries import TRAININGS_QUERY
 from term_timer.daemon.queries import Query
@@ -247,7 +248,7 @@ class Daemon(SessionServer):  # ruff: ignore[too-many-public-methods]
         query = read_query(
             command, Fields(frame.get('args')), self.settings.current,
         )
-        if command == TRAININGS_QUERY:
+        if command in {TRAININGS_QUERY, DOCTOR_QUERY}:
             query.args['directory'] = self.options.trainings
         client.waits_for(
             self.reply(client, frame.get('id'), query), command,

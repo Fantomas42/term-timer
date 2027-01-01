@@ -657,6 +657,11 @@ answer is about the files as they are when it is computed.
   for a range. The pauses, in a diagnostic as in a finding, have a
   `breakdown`: the seconds lost in them by step, the costliest first,
   averaged over the window in a finding.
+  `trainings` tells, by `command` of a finding, what the trainer knows of
+  what it trains: `step`, `case`, empty for the whole step, `due`, when the
+  card of that case is to be reviewed, in epoch seconds or `null`, and
+  `overdue`, how many cards of the step are due. A step never trained is
+  left out.
 
 A file that cannot be read is `storage_failed`, its name being in the
 message, and an answer over 16 MiB is `too_large`: narrow the selection.
