@@ -1,15 +1,19 @@
 version: 2
+# One pull request a quarter, for the actions and the packages together
+multi-ecosystem-groups:
+  quarterly:
+    target-branch: "develop"
+    schedule:
+      interval: "quarterly"
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
-    target-branch: "develop"
-    schedule:
-      interval: "weekly"
+    patterns: ["*"]
+    multi-ecosystem-group: "quarterly"
   - package-ecosystem: "pip"
     directory: "/"
-    target-branch: "develop"
-    schedule:
-      interval: "weekly"
+    patterns: ["*"]
+    multi-ecosystem-group: "quarterly"
     # Leave a range that admits the new version: the floors say what the
     # code needs, and only the pinned versions follow the releases.
     versioning-strategy: increase-if-necessary
