@@ -42,6 +42,8 @@ from cubing_algs.cases.case import Case
 from term_timer.constants import SolveFlag
 from term_timer.doctor import Diagnostic
 from term_timer.doctor import DoctorFinding
+from term_timer.doctor import PairTimes
+from term_timer.doctor import SlowPair
 from term_timer.solve import Solve
 
 
@@ -107,6 +109,7 @@ class DoctorAnalysis(TypedDict):
 
     diagnosed: bool
     diagnostics: list[Diagnostic]
+    pairs: list[PairTimes]
 
 
 class DoctorReport(TypedDict):
@@ -114,6 +117,7 @@ class DoctorReport(TypedDict):
 
     total: int
     findings: list[DoctorFinding]
+    pairs: list[SlowPair]
 
 
 class SeriesReport(TypedDict):

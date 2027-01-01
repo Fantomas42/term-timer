@@ -124,6 +124,15 @@ class DoctorView(NamedTuple):
         return spell_sessions(self.sessions) if len(self.sessions) > 1 else ''
 
     @property
+    def slow_pairs(self) -> str:
+        """The pairs of the F2L standing out, empty when none does."""
+        # A daemon older than the pairs does not tell them
+        return ' · '.join(
+            f'F2L { item["pair"] } { item["phase"] } +{ item["gap"]:.2f}s'
+            for item in self.report.get('pairs', [])
+        )
+
+    @property
     def priors(self) -> dict[tuple[str, str], DoctorFinding]:
         """The findings of the solves before, by place and category."""
         if self.previous is None:
@@ -382,6 +391,14 @@ def draw_doctor(
         draw_places(view, theme, room) if findings
         else message(theme, 'good', paint(theme, (NO_ISSUE, 'text')), room)
     )
+    if view.slow_pairs:
+        body += [Text(), *wrap(
+            paint(
+                theme, ('Slower than the other pairs ', 'dim'),
+                (view.slow_pairs, 'text'),
+            ),
+            room, 2,
+        )]
     if view.mixture:
         body += [Text(), *wrap(
             paint(theme, ('Sessions ', 'dim'), (view.mixture, 'text')),
@@ -510,6 +527,10 @@ def plain_doctor(command: str, view: DoctorView) -> list[str]:
         *plain_blocks(
             found if findings else [NO_ISSUE],
             places if findings else [],
+            (
+                [f'Slower than the other pairs: { view.slow_pairs }']
+                if view.slow_pairs else []
+            ),
             [f'Sessions: { view.mixture }'] if view.mixture else [],
             [f'Resolved: { view.resolved }'] if view.resolved else [],
             [view.remark] if view.remark else [],

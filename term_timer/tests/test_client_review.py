@@ -65,6 +65,7 @@ class TestPrintScrambleDoctor(unittest.TestCase):
                 self.method_name = method_name
                 self.results: DoctorReport = {
                     'total': len(window), 'findings': [],
+                    'pairs': [],
                 }
 
         with (

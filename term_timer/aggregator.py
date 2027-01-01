@@ -19,7 +19,9 @@ from term_timer.annotations import SolveAnalysis
 from term_timer.annotations import StepAnalysis
 from term_timer.constants import MULTIPROCESSING_MIN_SOLVES
 from term_timer.doctor import aggregate_solve_diagnostics
+from term_timer.doctor import find_slow_pairs
 from term_timer.doctor import generate_solve_diagnostics
+from term_timer.doctor import read_pair_times
 from term_timer.methods import get_method_analyser
 from term_timer.solve import Solve
 from term_timer.stats import SolveStatistics
@@ -86,6 +88,7 @@ def diagnose_solve_worker(solve: Solve, method_name: str) -> DoctorAnalysis:
         return {
             'diagnosed': False,
             'diagnostics': [],
+            'pairs': [],
         }
 
     solve.method_name = method_name
@@ -93,11 +96,13 @@ def diagnose_solve_worker(solve: Solve, method_name: str) -> DoctorAnalysis:
         return {
             'diagnosed': False,
             'diagnostics': [],
+            'pairs': [],
         }
 
     return {
         'diagnosed': True,
         'diagnostics': generate_solve_diagnostics(solve),
+        'pairs': read_pair_times(solve),
     }
 
 
@@ -318,5 +323,8 @@ class SolvesDoctorAggregator:
             'total': len(diagnosed),
             'findings': aggregate_solve_diagnostics(
                 diagnosed, fixed_scramble=len(scrambles) == 1,
+            ),
+            'pairs': find_slow_pairs(
+                [analysis['pairs'] for analysis in analyses],
             ),
         }

@@ -12,7 +12,9 @@ incidents, for the doctor command.
 """
 from collections import Counter
 from enum import StrEnum
+from math import sqrt
 from operator import itemgetter
+from statistics import fmean
 from statistics import median
 from statistics import stdev
 from typing import TYPE_CHECKING
@@ -82,6 +84,12 @@ AUF_ALLOWANCE: Final = 2
 # comes first is a draw.
 CASE_OPTION: Final = ' -c '
 CASE_MIN_COUNT: Final = 3
+
+# A pair stands out from the others past that many standard errors, both
+# phases of four pairs being looked at, and never on fewer solves
+PAIR_COUNT: Final = 4
+PAIR_ERRORS: Final = 3
+PAIR_MIN_SOLVES: Final = 10
 
 # What to do of the pauses, and what to run, by the step losing the most in
 # them. The last one is for the steps of another method, without a trainer.
@@ -271,6 +279,36 @@ class DoctorFindingGroup(TypedDict):
     command: str
     impact_per_solve: float
     findings: list[DoctorFinding]
+
+
+class PairTimes(TypedDict):
+    """
+    Represents the time taken by a pair of the F2L.
+
+    Attributes:
+        recognition: Seconds spent finding it
+        execution: Seconds spent inserting it
+
+    """
+
+    recognition: float
+    execution: float
+
+
+class SlowPair(TypedDict):
+    """
+    Represents a pair slower than the others over a window of solves.
+
+    Attributes:
+        pair: Its rank, 1 for the first one solved
+        phase: What is slow, ``recognition`` or ``execution``
+        gap: Seconds over the average of the other pairs
+
+    """
+
+    pair: int
+    phase: str
+    gap: float
 
 
 def check_global_efficiency(solve: 'Solve') -> list[Diagnostic]:
@@ -1714,3 +1752,68 @@ def group_doctor_findings(
         key=itemgetter('impact_per_solve'),
         reverse=True,
     )
+
+
+def read_pair_times(solve: 'Solve') -> list[PairTimes]:
+    """
+    Read how long each pair of the F2L took, in the order they were solved.
+
+    Args:
+        solve: Solve instance with reconstruction data.
+
+    Returns:
+        The four pairs, none when some were solved together: they are not
+        to be compared then.
+
+    """
+    if not solve.method_applied:
+        return []
+
+    pairs: list[PairTimes] = [
+        {
+            'recognition': step['recognition'] / SECOND,
+            'execution': step['execution'] / SECOND,
+        }
+        for step in solve.method_applied.summary
+        if step['type'] == 'substep' and 'F2L' in step['name']
+    ]
+
+    return pairs if len(pairs) == PAIR_COUNT else []
+
+
+def find_slow_pairs(solves_pairs: list[list[PairTimes]]) -> list[SlowPair]:
+    """
+    Find the pairs slower than the others by more than chance explains.
+
+    Each pair is compared to the other ones of the same solve, so that a
+    slow solve does not hide the gap.
+
+    Args:
+        solves_pairs: The pairs of each solve, as ``read_pair_times`` gives
+            them.
+
+    Returns:
+        The pairs standing out, the slowest first, most often none.
+
+    """
+    solves = [pairs for pairs in solves_pairs if pairs]
+    if len(solves) < PAIR_MIN_SOLVES:
+        return []
+
+    slow: list[SlowPair] = []
+    for phase in ('recognition', 'execution'):
+        for rank in range(PAIR_COUNT):
+            gaps = []
+            for pairs in solves:
+                times = [
+                    pair['recognition'] if phase == 'recognition'
+                    else pair['execution']
+                    for pair in pairs
+                ]
+                own = times.pop(rank)
+                gaps.append(own - fmean(times))
+            gap = fmean(gaps)
+            if gap > PAIR_ERRORS * stdev(gaps) / sqrt(len(gaps)):
+                slow.append({'pair': rank + 1, 'phase': phase, 'gap': gap})
+
+    return sorted(slow, key=itemgetter('gap'), reverse=True)

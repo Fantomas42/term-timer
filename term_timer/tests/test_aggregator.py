@@ -360,7 +360,9 @@ class TestDiagnoseSolveWorker(unittest.TestCase):
 
         result = diagnose_solve_worker(solve, 'cfop')
 
-        self.assertEqual(result, {'diagnosed': False, 'diagnostics': []})
+        self.assertEqual(result, {
+            'diagnosed': False, 'diagnostics': [], 'pairs': [],
+        })
 
     def test_diagnose_solve_worker_no_method_applied(self) -> None:
         """Test that worker flags solves without analysis as undiagnosed."""
@@ -370,7 +372,9 @@ class TestDiagnoseSolveWorker(unittest.TestCase):
 
         result = diagnose_solve_worker(solve, 'cfop')
 
-        self.assertEqual(result, {'diagnosed': False, 'diagnostics': []})
+        self.assertEqual(result, {
+            'diagnosed': False, 'diagnostics': [], 'pairs': [],
+        })
         self.assertEqual(solve.method_name, 'cfop')
 
     @patch('term_timer.aggregator.generate_solve_diagnostics')
@@ -379,6 +383,7 @@ class TestDiagnoseSolveWorker(unittest.TestCase):
         """Test that worker diagnoses an analysed advanced solve."""
         solve = Mock()
         solve.analysable = True
+        solve.method_applied.summary = []
         diagnostics = [{'location': 'global'}]
         mock_generate.return_value = diagnostics
 
@@ -386,7 +391,7 @@ class TestDiagnoseSolveWorker(unittest.TestCase):
 
         self.assertEqual(
             result,
-            {'diagnosed': True, 'diagnostics': diagnostics},
+            {'diagnosed': True, 'diagnostics': diagnostics, 'pairs': []},
         )
         self.assertEqual(solve.method_name, 'cfop')
         mock_generate.assert_called_once_with(solve)
@@ -402,14 +407,14 @@ class TestSolvesDoctorAggregator(unittest.TestCase):
     @patch('term_timer.aggregator.SolvesDoctorAggregator.aggregate')
     def test_init(self, mock_aggregate: Mock) -> None:
         """Test that aggregator initializes correctly with method and stack."""
-        mock_aggregate.return_value = {'total': 0, 'findings': []}
+        mock_aggregate.return_value = {'total': 0, 'findings': [], 'pairs': []}
 
         aggregator = SolvesDoctorAggregator('cfop', self.stack)
 
         self.assertEqual(aggregator.stack, self.stack)
         self.assertEqual(aggregator.method_name, 'cfop')
         self.assertEqual(
-            aggregator.results, {'total': 0, 'findings': []},
+            aggregator.results, {'total': 0, 'findings': [], 'pairs': []},
         )
         mock_aggregate.assert_called_once()
 
@@ -420,7 +425,7 @@ class TestSolvesDoctorAggregator(unittest.TestCase):
         mock_pool = MagicMock()
         mock_pool_class.return_value.__enter__.return_value = mock_pool
         mock_pool.map.return_value = [
-            {'diagnosed': True, 'diagnostics': []},
+            {'diagnosed': True, 'diagnostics': [], 'pairs': []},
         ]
 
         aggregator = SolvesDoctorAggregator.__new__(SolvesDoctorAggregator)
@@ -432,7 +437,7 @@ class TestSolvesDoctorAggregator(unittest.TestCase):
         result = aggregator.collect_diagnostics()
 
         self.assertEqual(
-            result, [{'diagnosed': True, 'diagnostics': []}],
+            result, [{'diagnosed': True, 'diagnostics': [], 'pairs': []}],
         )
         mock_pool_class.assert_called_once_with(processes=3)
         mock_pool.map.assert_called_once()
@@ -442,7 +447,9 @@ class TestSolvesDoctorAggregator(unittest.TestCase):
     def test_collect_diagnostics_below_threshold_skips_pool(
             self, mock_pool_class: Mock, mock_worker: Mock) -> None:
         """Test that a small stack is diagnosed without forking."""
-        mock_worker.return_value = {'diagnosed': True, 'diagnostics': []}
+        mock_worker.return_value = {
+            'diagnosed': True, 'diagnostics': [], 'pairs': [],
+        }
 
         aggregator = SolvesDoctorAggregator.__new__(SolvesDoctorAggregator)
         aggregator.stack = self.stack
@@ -479,6 +486,7 @@ class TestSolvesDoctorAggregator(unittest.TestCase):
                         'term_timer.aggregator.diagnose_solve_worker',
                         return_value={
                             'diagnosed': True, 'diagnostics': [diagnostic],
+                            'pairs': [],
                         },
                     ),
             ):
@@ -500,9 +508,9 @@ class TestSolvesDoctorAggregator(unittest.TestCase):
             'command': '',
         }
         analyses: list[DoctorAnalysis] = [
-            {'diagnosed': True, 'diagnostics': [diagnostic]},
-            {'diagnosed': False, 'diagnostics': []},
-            {'diagnosed': True, 'diagnostics': []},
+            {'diagnosed': True, 'diagnostics': [diagnostic], 'pairs': []},
+            {'diagnosed': False, 'diagnostics': [], 'pairs': []},
+            {'diagnosed': True, 'diagnostics': [], 'pairs': []},
         ]
 
         aggregator = SolvesDoctorAggregator.__new__(SolvesDoctorAggregator)
@@ -528,7 +536,7 @@ class TestSolvesDoctorAggregator(unittest.TestCase):
                           return_value=[]):
             result = aggregator.aggregate()
 
-        self.assertEqual(result, {'total': 0, 'findings': []})
+        self.assertEqual(result, {'total': 0, 'findings': [], 'pairs': []})
 
 
 SHORT_SOLVES = (

@@ -9,6 +9,7 @@ from term_timer.doctor import Diagnostic
 from term_timer.doctor import DiagnosticCategory
 from term_timer.doctor import DiagnosticSeverity
 from term_timer.doctor import DoctorFinding
+from term_timer.doctor import PairTimes
 from term_timer.doctor import aggregate_solve_diagnostics
 from term_timer.doctor import check_global_efficiency
 from term_timer.doctor import check_global_execution
@@ -18,10 +19,12 @@ from term_timer.doctor import check_step_cross
 from term_timer.doctor import check_step_f2l
 from term_timer.doctor import check_step_oll
 from term_timer.doctor import check_step_pll
+from term_timer.doctor import find_slow_pairs
 from term_timer.doctor import generate_solve_diagnostics
 from term_timer.doctor import group_doctor_findings
 from term_timer.doctor import group_solve_diagnostics
 from term_timer.doctor import modal_diagnostic_severity
+from term_timer.doctor import read_pair_times
 from term_timer.doctor import typical_expected_value
 from term_timer.methods.cfop import CFOPAnalyser
 from term_timer.solve import Solve
@@ -440,6 +443,97 @@ class AggregateSolveDiagnosticsTestCase(unittest.TestCase):
         ])
 
         self.assertEqual(findings[0]['expected_value'], (7.0, 11.0))
+
+
+def make_pairs(
+        count: int, *extras: float, phase: str = 'recognition',
+) -> list[list[PairTimes]]:
+    """
+    Make solves whose pairs take a second, and more for some.
+
+    Returns:
+        The pairs of each solve, a slow solve following a fast one.
+
+    """
+    other = 'execution' if phase == 'recognition' else 'recognition'
+
+    return [
+        [
+            cast('PairTimes', {
+                # Each pair has its turn to be slower by chance
+                phase: 1.0 + extra + speed + 0.4 * (rank == number % 4),
+                other: 1.0 + speed,
+            })
+            for rank, extra in enumerate(extras)
+        ]
+        for number in range(count)
+        for speed in [number % 2]
+    ]
+
+
+class SlowPairsTestCase(unittest.TestCase):
+    """The pairs of the F2L standing out from the others."""
+
+    def test_pair_standing_out(self) -> None:
+        """A pair slower in every solve is found, with what is slow."""
+        for phase in ('recognition', 'execution'):
+            with self.subTest(phase):
+                slow, = find_slow_pairs(
+                    make_pairs(20, 0.0, 0.5, 0.0, 0.0, phase=phase),
+                )
+                self.assertEqual((slow['pair'], slow['phase']), (2, phase))
+                self.assertAlmostEqual(slow['gap'], 0.5)
+
+    def test_slowest_first(self) -> None:
+        """Two pairs may stand out."""
+        self.assertEqual(
+            [
+                item['pair'] for item in
+                find_slow_pairs(make_pairs(20, 0.9, 1.2, 0.0, 0.0))
+            ],
+            [2, 1],
+        )
+
+    def test_nothing_to_tell(self) -> None:
+        """A gap within the noise is not told, nor one on a few solves."""
+        for solves in (
+                [],
+                make_pairs(20, 0.0, 0.0, 0.0, 0.0),
+                make_pairs(20, 0.0, 0.05, 0.0, 0.0),
+                make_pairs(9, 0.0, 0.9, 0.0, 0.0),
+                # Pairs solved together leave nothing to compare
+                [*make_pairs(9, 0.0, 0.9, 0.0, 0.0), *[[]] * 20],
+        ):
+            with self.subTest(len(solves)):
+                self.assertEqual(find_slow_pairs(solves), [])
+
+    def test_read_pair_times(self) -> None:
+        """The pairs are read in seconds when the four are apart."""
+        pairs = [
+            {
+                'type': 'substep', 'name': f'F2L { rank }',
+                'recognition': rank * SECOND, 'execution': 2 * SECOND,
+            }
+            for rank in range(1, 5)
+        ]
+        whole = {
+            'type': 'virtual', 'name': 'F2L',
+            'recognition': SECOND, 'execution': SECOND,
+        }
+        for steps, expected in (
+                ([whole, *pairs], [1.0, 2.0, 3.0, 4.0]),
+                ([whole, *pairs[1:]], []),
+        ):
+            with self.subTest(len(steps)):
+                times = read_pair_times(make_figures(
+                    method_applied=SimpleNamespace(summary=steps),
+                ))
+                self.assertEqual(
+                    [pair['recognition'] for pair in times], expected,
+                )
+        self.assertEqual(
+            read_pair_times(make_figures(method_applied=None)), [],
+        )
 
 
 def make_findings() -> list[DoctorFinding]:

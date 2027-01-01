@@ -75,7 +75,7 @@ def make_report(*findings: DoctorFinding, total: int = 50) -> DoctorReport:
         The report.
 
     """
-    return {'total': total, 'findings': list(findings)}
+    return {'total': total, 'findings': list(findings), 'pairs': []}
 
 
 def costing(finding: DoctorFinding, seconds: float) -> DoctorFinding:
@@ -306,6 +306,27 @@ class TestDoctorScreen(ScreenTestCase):
                         text = squeeze(drawing)
                         self.assertIn(mixture, text)
                         self.assertIn(remark, text)
+
+    def test_slow_pairs(self) -> None:
+        """The pairs standing out are told, and only them."""
+        report = make_report(RECOGNITION)
+        report['pairs'] = [
+            {'pair': 2, 'phase': 'recognition', 'gap': 0.512},
+            {'pair': 1, 'phase': 'execution', 'gap': 0.3},
+        ]
+        told = 'F2L 2 recognition +0.51s · F2L 1 execution +0.30s'
+        drawings, lines = self.draw(DoctorView(report, 3, ''))
+        self.assertIn(f'Slower than the other pairs: { told }', lines)
+        for width, drawing in drawings.items():
+            if width < 120:
+                self.assertIn(
+                    f'Slower than the other pairs { told }',
+                    squeeze(drawing),
+                )
+
+        drawings, lines = self.draw(DoctorView(make_report(), 3, ''))
+        for text in ('\n'.join(lines), *drawings.values()):
+            self.assertNotIn('other pairs', text)
 
     def test_reviews(self) -> None:
         """What to start with tells if the trainer waits for it."""
