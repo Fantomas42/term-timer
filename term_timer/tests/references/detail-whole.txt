@@ -104,7 +104,13 @@ Recognition and execution ──────────────────
 ✦ 2 F2L pairs solved optimally.
 ✦ Keep pushing for sub-26.0.
 ── ● Diagnostics ──────────────────────────── worst first ──
-PLL 2.80s ───────────────── → term-timer train -s pll -c "T"
+Global 1.88s ───────────────────────────────────────────────
+■■■□ high     8 QTM wasted within steps on do-undo     1.88s
+  sequences and corrections.
+  Focus on clean algorithm execution without corrections,
+  even at lower speed.
+
+PLL 1.69s ───────────────── → term-timer train -s pll -c "T"
 ■■■□ high     PLL recognition is 41.6% of step time    1.69s
   (norm 10%).
   Practice 2-side recognition (headlights, blocks, bars)
@@ -115,7 +121,7 @@ PLL 2.80s ───────────────── → term-timer tra
   Compare your algorithm for this case against shorter
   variants, and check the reconstruction for added moves.
 
-F2L 2.52s ──────────────────────── → term-timer train -s f2l
+F2L 1.65s ──────────────────────── → term-timer train -s f2l
 ■■□□ medium   F2L took 56.0% of solve time (norm       1.65s
   50%).
   Drill your slowest F2L cases for efficient solutions.
@@ -126,12 +132,6 @@ F2L 2.52s ───────────────────────�
   Track the next pair while inserting the current one, at
   reduced speed if needed so turning never stops.
   This single habit builds lookahead.
-
-Global 1.88s ───────────────────────────────────────────────
-■■■□ high     8 QTM wasted within steps on do-undo     1.88s
-  sequences and corrections.
-  Focus on clean algorithm execution without corrections,
-  even at lower speed.
 
 Cross 0.46s ──────────────────── → term-timer train -s cross
 ■■□□ medium   Cross took 13.7% of solve time (norm     0.46s
@@ -240,7 +240,11 @@ Cross 0.46s ──────────────────── → ter
 │ ✦ Keep pushing for sub-26.0.                                                                     │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ ● Diagnostics ──────────────────────────────────────────────────────────────────── worst first ─╮
-│ PLL 2.80s ───────────────────────────────────────────────────── → term-timer train -s pll -c "T" │
+│ Global 1.88s ─────────────────────────────────────────────────────────────────────────────────── │
+│ ■■■□ high     8 QTM wasted within steps on do-undo sequences and corrections.              1.88s │
+│   Focus on clean algorithm execution without corrections, even at lower speed.                   │
+│                                                                                                  │
+│ PLL 1.69s ───────────────────────────────────────────────────── → term-timer train -s pll -c "T" │
 │ ■■■□ high     PLL recognition is 41.6% of step time (norm 10%).                            1.69s │
 │   Practice 2-side recognition (headlights, blocks, bars) with the trainer.                       │
 │   Read the PLL during OLL execution to start it without hesitation.                              │
@@ -248,7 +252,7 @@ Cross 0.46s ──────────────────── → ter
 │   Compare your algorithm for this case against shorter variants, and check the reconstruction    │
 │   for added moves.                                                                               │
 │                                                                                                  │
-│ F2L 2.52s ──────────────────────────────────────────────────────────── → term-timer train -s f2l │
+│ F2L 1.65s ──────────────────────────────────────────────────────────── → term-timer train -s f2l │
 │ ■■□□ medium   F2L took 56.0% of solve time (norm 50%).                                     1.65s │
 │   Drill your slowest F2L cases for efficient solutions.                                          │
 │   If lookahead diagnostics also fired, pair-finding time is the first lever.                     │
@@ -257,10 +261,6 @@ Cross 0.46s ──────────────────── → ter
 │   Track the next pair while inserting the current one, at reduced speed if needed so turning     │
 │   never stops.                                                                                   │
 │   This single habit builds lookahead.                                                            │
-│                                                                                                  │
-│ Global 1.88s ─────────────────────────────────────────────────────────────────────────────────── │
-│ ■■■□ high     8 QTM wasted within steps on do-undo sequences and corrections.              1.88s │
-│   Focus on clean algorithm execution without corrections, even at lower speed.                   │
 │                                                                                                  │
 │ Cross 0.46s ──────────────────────────────────────────────────────── → term-timer train -s cross │
 │ ■■□□ medium   Cross took 13.7% of solve time (norm 12%).                                   0.46s │
@@ -344,24 +344,24 @@ Cross 0.46s ──────────────────── → ter
 │       Cross              F2L 1             F2L 2              F2L 3             F2L 4              OLL               PLL                 │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ ● Diagnostics ──────────────────────────────────────────────────────────────────────────────────────────────────────────── worst first ─╮
-│ PLL 2.80s ───────────────────────────────────────────────────────────────────────────────────────────── → term-timer train -s pll -c "T" │
+│ Global 1.88s ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
+│ ■■■□ high     8 QTM wasted within steps on do-undo sequences and corrections.                                                      1.88s │
+│   Focus on clean algorithm execution without corrections, even at lower speed.                                                           │
+│                                                                                                                                          │
+│ PLL 1.69s ───────────────────────────────────────────────────────────────────────────────────────────── → term-timer train -s pll -c "T" │
 │ ■■■□ high     PLL recognition is 41.6% of step time (norm 10%).                                                                    1.69s │
 │   Practice 2-side recognition (headlights, blocks, bars) with the trainer.                                                               │
 │   Read the PLL during OLL execution to start it without hesitation.                                                                      │
 │ ■■□□ medium   PLL used 17 HTM (norm 10 plus AUF).                                                                                  1.12s │
 │   Compare your algorithm for this case against shorter variants, and check the reconstruction for added moves.                           │
 │                                                                                                                                          │
-│ F2L 2.52s ──────────────────────────────────────────────────────────────────────────────────────────────────── → term-timer train -s f2l │
+│ F2L 1.65s ──────────────────────────────────────────────────────────────────────────────────────────────────── → term-timer train -s f2l │
 │ ■■□□ medium   F2L took 56.0% of solve time (norm 50%).                                                                             1.65s │
 │   Drill your slowest F2L cases for efficient solutions.                                                                                  │
 │   If lookahead diagnostics also fired, pair-finding time is the first lever.                                                             │
 │ ■■■□ high     F2L recognition, mostly spent finding the next pair, is 45.7% of step time (norm 40%).                               0.87s │
 │   Track the next pair while inserting the current one, at reduced speed if needed so turning never stops.                                │
 │   This single habit builds lookahead.                                                                                                    │
-│                                                                                                                                          │
-│ Global 1.88s ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── │
-│ ■■■□ high     8 QTM wasted within steps on do-undo sequences and corrections.                                                      1.88s │
-│   Focus on clean algorithm execution without corrections, even at lower speed.                                                           │
 │                                                                                                                                          │
 │ Cross 0.46s ──────────────────────────────────────────────────────────────────────────────────────────────── → term-timer train -s cross │
 │ ■■□□ medium   Cross took 13.7% of solve time (norm 12%).                                                                           0.46s │
@@ -469,27 +469,27 @@ Cross 0.46s ──────────────────── → ter
  99 line[│] good[✦] highlight[Keep pushing for sub-26.0.] line[│]
 100 line[╰─╯]
 101 line[╭─] caution[●] bold text[Diagnostics] line[─] dim[worst first] line[─╮]
-102 line[│] bold examen[PLL] bold text[2.80s] faint[─] accent[→] link[term-timer train -s pll -c "T"] line[│]
-103 line[│] high[■■■□ high] bold text[PLL recognition is 41.6% of step time (norm 10%).] text[1.69s] line[│]
-104 line[│] dim[Practice 2-side recognition (headlights, blocks, bars) with the trainer.] line[│]
-105 line[│] dim[Read the PLL during OLL execution to start it without hesitation.] line[│]
-106 line[│] medium[■■□□ medium] bold text[PLL used 17 HTM (norm 10 plus AUF).] text[1.12s] line[│]
-107 line[│] dim[Compare your algorithm for this case against shorter variants, and check the reconstruction] line[│]
-108 line[│] dim[for added moves.] line[│]
-109 line[│] line[│]
-110 line[│] bold examen[F2L] bold text[2.52s] faint[─] accent[→] link[term-timer train -s f2l] line[│]
-111 line[│] medium[■■□□ medium] bold text[F2L took 56.0% of solve time (norm 50%).] text[1.65s] line[│]
-112 line[│] dim[Drill your slowest F2L cases for efficient solutions.] line[│]
-113 line[│] dim[If lookahead diagnostics also fired, pair-finding time is the first lever.] line[│]
-114 line[│] high[■■■□ high] bold text[F2L recognition, mostly spent finding the next pair, is 45.7% of step time] text[0.87s] line[│]
-115 line[│] bold text[(norm 40%).] line[│]
-116 line[│] dim[Track the next pair while inserting the current one, at reduced speed if needed so turning] line[│]
-117 line[│] dim[never stops.] line[│]
-118 line[│] dim[This single habit builds lookahead.] line[│]
-119 line[│] line[│]
-120 line[│] bold examen[Global] bold text[1.88s] faint[─] line[│]
-121 line[│] high[■■■□ high] bold text[8 QTM wasted within steps on do-undo sequences and corrections.] text[1.88s] line[│]
-122 line[│] dim[Focus on clean algorithm execution without corrections, even at lower speed.] line[│]
+102 line[│] bold examen[Global] bold text[1.88s] faint[─] line[│]
+103 line[│] high[■■■□ high] bold text[8 QTM wasted within steps on do-undo sequences and corrections.] text[1.88s] line[│]
+104 line[│] dim[Focus on clean algorithm execution without corrections, even at lower speed.] line[│]
+105 line[│] line[│]
+106 line[│] bold examen[PLL] bold text[1.69s] faint[─] accent[→] link[term-timer train -s pll -c "T"] line[│]
+107 line[│] high[■■■□ high] bold text[PLL recognition is 41.6% of step time (norm 10%).] text[1.69s] line[│]
+108 line[│] dim[Practice 2-side recognition (headlights, blocks, bars) with the trainer.] line[│]
+109 line[│] dim[Read the PLL during OLL execution to start it without hesitation.] line[│]
+110 line[│] medium[■■□□ medium] bold text[PLL used 17 HTM (norm 10 plus AUF).] text[1.12s] line[│]
+111 line[│] dim[Compare your algorithm for this case against shorter variants, and check the reconstruction] line[│]
+112 line[│] dim[for added moves.] line[│]
+113 line[│] line[│]
+114 line[│] bold examen[F2L] bold text[1.65s] faint[─] accent[→] link[term-timer train -s f2l] line[│]
+115 line[│] medium[■■□□ medium] bold text[F2L took 56.0% of solve time (norm 50%).] text[1.65s] line[│]
+116 line[│] dim[Drill your slowest F2L cases for efficient solutions.] line[│]
+117 line[│] dim[If lookahead diagnostics also fired, pair-finding time is the first lever.] line[│]
+118 line[│] high[■■■□ high] bold text[F2L recognition, mostly spent finding the next pair, is 45.7% of step time] text[0.87s] line[│]
+119 line[│] bold text[(norm 40%).] line[│]
+120 line[│] dim[Track the next pair while inserting the current one, at reduced speed if needed so turning] line[│]
+121 line[│] dim[never stops.] line[│]
+122 line[│] dim[This single habit builds lookahead.] line[│]
 123 line[│] line[│]
 124 line[│] bold examen[Cross] bold text[0.46s] faint[─] accent[→] link[term-timer train -s cross] line[│]
 125 line[│] medium[■■□□ medium] bold text[Cross took 13.7% of solve time (norm 12%).] text[0.46s] line[│]

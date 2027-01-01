@@ -135,7 +135,7 @@ class TestDoctorScreen(ScreenTestCase):
             text = squeeze(drawing)
             for word in (
                     'Doctor 3x3x3', 'last 50 solves',
-                    'Global 4.90s/solve', 'PLL 1.50s/solve',
+                    'Global 3.00s/solve', 'PLL 1.50s/solve',
                     '■■■■ critical Pauses', '■■■□ high Recognition',
                     '■■□□ medium Turning speed', '■□□□ low Turning rhythm',
                     '20.0%', '31.5%', '2.10 TPS', '55%', '6 QTM',
@@ -182,7 +182,7 @@ class TestDoctorScreen(ScreenTestCase):
             'PLL high Recognition 31.5% 10% 1.50s 100% =',
             '',
             'Place Cost Command',
-            'Global 4.90s term-timer train -s f2l',
+            'Global 3.00s term-timer train -s f2l',
             'PLL 1.50s term-timer train -s pll -c "Ua"',
             '',
             'Resolved: Recognition (OLL) · Time share (Global)',

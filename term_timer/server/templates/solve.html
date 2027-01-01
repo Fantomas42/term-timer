@@ -269,7 +269,8 @@
 
     {% if advanced and diagnostics %}
       <div class="solve-zone" data-zone="diagnostics">
-        {% set impact = diagnostics|sum(attribute='impact_seconds') %}
+        {# The costliest alone: they overlap, a sum would count twice #}
+        {% set impact = diagnostics|map(attribute='impact_seconds')|max %}
         {% call numbered('diagnostics', 'Diagnostics', '~%.1fs recoverable'|format(impact) if impact > 0 else '') %}
           {% call diagnostic_list() %}
             {%- for item in diagnostics %}

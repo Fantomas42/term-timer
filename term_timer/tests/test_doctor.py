@@ -89,8 +89,8 @@ class GroupSolveDiagnosticsTestCase(unittest.TestCase):
         self.assertEqual(groups[1]['location'], 'F2L')
         self.assertEqual(len(groups[1]['diagnostics']), 1)
 
-    def test_groups_sorted_by_aggregated_impact(self) -> None:
-        """Groups are sorted by their summed impact, highest first."""
+    def test_groups_sorted_by_costliest(self) -> None:
+        """A group costs its costliest diagnostic, the others overlap it."""
         diagnostics = [
             make_diagnostic('global', 1.0),
             make_diagnostic('Cross', 0.8),
@@ -101,10 +101,10 @@ class GroupSolveDiagnosticsTestCase(unittest.TestCase):
 
         self.assertEqual(
             [group['location'] for group in groups],
-            ['Cross', 'global'],
+            ['global', 'Cross'],
         )
-        self.assertAlmostEqual(groups[0]['impact_seconds'], 1.5)
-        self.assertAlmostEqual(groups[1]['impact_seconds'], 1.0)
+        self.assertAlmostEqual(groups[0]['impact_seconds'], 1.0)
+        self.assertAlmostEqual(groups[1]['impact_seconds'], 0.8)
 
     def test_group_command_first_non_empty(self) -> None:
         """The group command is the first non-empty diagnostic command."""
@@ -462,17 +462,17 @@ class GroupDoctorFindingsTestCase(unittest.TestCase):
 
         self.assertEqual(
             [group['location'] for group in groups],
-            ['Cross', 'global'],
+            ['global', 'Cross'],
         )
-        self.assertAlmostEqual(groups[0]['impact_per_solve'], 3.0)
-        self.assertEqual(len(groups[0]['findings']), 2)
-        self.assertAlmostEqual(groups[1]['impact_per_solve'], 2.5)
+        self.assertAlmostEqual(groups[0]['impact_per_solve'], 2.5)
+        self.assertAlmostEqual(groups[1]['impact_per_solve'], 2.0)
+        self.assertEqual(len(groups[1]['findings']), 2)
 
     def test_group_command_first_non_empty(self) -> None:
         """The group command is the first non-empty finding command."""
         groups = group_doctor_findings(make_findings())
 
-        self.assertEqual(groups[0]['command'], 'term-timer train -s cross')
+        self.assertEqual(groups[1]['command'], 'term-timer train -s cross')
 
 
 class GenerateSolveDiagnosticsMethodsTestCase(unittest.TestCase):

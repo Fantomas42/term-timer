@@ -172,6 +172,23 @@ class TestSingleMovePage(SolveServerTestCase):
         self.page('/3/single/')
 
 
+class TestDiagnostics(SolveServerTestCase):
+    """What the doctor says on the page of a solve."""
+
+    def test_recoverable_time(self) -> None:
+        """What may be won is the costliest diagnostic, never their sum."""
+        body = self.page(f'/3/{ SESSION }/2/')
+        told = re.search(r'~([\d.]+)s recoverable', body)
+        impacts = [
+            float(impact) for impact in
+            re.findall(r'class="diagnostic-impact">&minus;([\d.]+)', body)
+        ]
+
+        self.assertGreater(len(impacts), 1)
+        assert told is not None  # ruff: ignore[assert]
+        self.assertAlmostEqual(float(told[1]), max(impacts), delta=0.06)
+
+
 class TestAdvancedSolvePage(SolveServerTestCase):
     """The page of a solve recorded by a Bluetooth cube."""
 

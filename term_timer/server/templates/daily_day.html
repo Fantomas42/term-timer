@@ -131,7 +131,8 @@
     </div>
 
     {% if doctor_total %}
-      {% set impact = doctor|sum(attribute='impact') %}
+      {# The costliest alone: they overlap, a sum would count twice #}
+      {% set impact = doctor|map(attribute='impact')|max|default(0) %}
       <div class="daily-day-zone" data-zone="diagnostics">
         {% call numbered('diagnostics', 'Diagnostics', '~%.1fs recoverable'|format(impact) if impact > 0 else '') %}
           {% if doctor_total > 1 %}

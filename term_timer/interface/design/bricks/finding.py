@@ -112,7 +112,7 @@ def finding_place(
     Args:
         theme: The theme to take the colours from.
         place: The step, or the whole solve.
-        cost: The time all its findings cost.
+        cost: The time its costliest finding costs.
         width: Columns available.
         command: The command to run, under the rule when it is too long.
 

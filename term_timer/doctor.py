@@ -199,7 +199,8 @@ class DiagnosticGroup(TypedDict):
     Attributes:
         location: Where the issues occur ('global' or step name)
         command: Command to practice the issues of the group
-        impact_seconds: Sum of estimated time improvements (seconds)
+        impact_seconds: Time improvement of its costliest diagnostic
+            (seconds): the others overlap it, a sum would count twice
         diagnostics: Diagnostics detected at this location
 
     """
@@ -255,7 +256,8 @@ class DoctorFindingGroup(TypedDict):
     Attributes:
         location: Where the issues occur ('global' or step name)
         command: Command to practice the issues of the group
-        impact_per_solve: Sum of expected gains per solve (seconds)
+        impact_per_solve: Expected gain per solve of its costliest finding
+            (seconds): the others overlap it, a sum would count twice
         findings: Findings detected at this location
 
     """
@@ -1421,7 +1423,7 @@ def group_solve_diagnostics(
         diagnostics: Diagnostics sorted by impact.
 
     Returns:
-        List of groups sorted by aggregated impact.
+        List of groups sorted by the impact of their costliest diagnostic.
 
     """
     groups: dict[str, DiagnosticGroup] = {}
@@ -1437,7 +1439,9 @@ def group_solve_diagnostics(
                 'diagnostics': [],
             },
         )
-        group['impact_seconds'] += diagnostic['impact_seconds']
+        group['impact_seconds'] = max(
+            group['impact_seconds'], diagnostic['impact_seconds'],
+        )
         group['diagnostics'].append(diagnostic)
         if not group['command']:
             group['command'] = diagnostic['command']
@@ -1648,7 +1652,7 @@ def group_doctor_findings(
         findings: Findings sorted by impact per solve.
 
     Returns:
-        List of groups sorted by aggregated impact per solve.
+        List of groups sorted by the impact of their costliest finding.
 
     """
     groups: dict[str, DoctorFindingGroup] = {}
@@ -1664,7 +1668,9 @@ def group_doctor_findings(
                 'findings': [],
             },
         )
-        group['impact_per_solve'] += finding['impact_per_solve']
+        group['impact_per_solve'] = max(
+            group['impact_per_solve'], finding['impact_per_solve'],
+        )
         group['findings'].append(finding)
         if not group['command']:
             group['command'] = finding['command']
