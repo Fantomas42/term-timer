@@ -29,6 +29,8 @@ from term_timer.constants import FLUENCY_STEP_MEDIUM_THRESHOLD
 from term_timer.constants import SECOND
 
 if TYPE_CHECKING:
+    from cubing_algs.cases import Case
+
     from term_timer.methods.annotations import StepSummary
     from term_timer.solve import Solve
 
@@ -71,6 +73,9 @@ FLUENCY_IMPACT_FACTOR: Final = 0.15
 
 TIMING_MEDIUM_FACTOR: Final = 1.1
 TIMING_HIGH_FACTOR: Final = 1.25
+
+# Moves a case may take to adjust the upper layer, before and after it
+AUF_ALLOWANCE: Final = 2
 
 # What follows a command to train a single case, and how many times that
 # case has to cost something before being named: under that, which one
@@ -525,7 +530,8 @@ def check_global_execution(solve: 'Solve') -> list[Diagnostic]:
         )
 
     fluency = solve.fluency
-    if fluency < FLUENCY_LOW_THRESHOLD:
+    # A solve of two moves or less has no meaningful rhythm.
+    if 0 < fluency < FLUENCY_LOW_THRESHOLD:
         issues.append(
             {
                 'severity': DiagnosticSeverity.HIGH,
@@ -552,7 +558,7 @@ def check_global_execution(solve: 'Solve') -> list[Diagnostic]:
                 'command': '',
             },
         )
-    elif fluency < FLUENCY_MEDIUM_THRESHOLD:
+    elif 0 < fluency < FLUENCY_MEDIUM_THRESHOLD:
         issues.append(
             {
                 'severity': DiagnosticSeverity.MEDIUM,
@@ -647,7 +653,7 @@ def check_global_rotation(solve: 'Solve') -> list[Diagnostic]:
 
     aufs = solve.aufs
     if aufs > 6:
-        estimated_impact = aufs * solve.move_speed * 1.05 / SECOND
+        estimated_impact = (aufs - 6) * solve.move_speed / SECOND
         issues.append(
             {
                 'severity': DiagnosticSeverity.MEDIUM,
@@ -1071,6 +1077,34 @@ def check_step_f2l(
     return diagnostics
 
 
+def algorithm_advice(case: 'Case', htm: int) -> str:
+    """
+    Advise on a case done in too many moves.
+
+    The best of some cases is so short that their main algorithm, done
+    without a mistake, is too long: the algorithm is then to change.
+
+    Args:
+        case: The case.
+        htm: The moves it took, its AUFs included.
+
+    Returns:
+        The recommendation.
+
+    """
+    main_htm = case.parsed_main_algorithm.metrics.htm
+    if main_htm <= htm <= main_htm + AUF_ALLOWANCE:
+        return (
+            'This is as long as the main algorithm of the case, turned '
+            'without a mistake. Learn a shorter one rather than drilling it.'
+        )
+
+    return (
+        'Compare your algorithm for this case against shorter ones, and '
+        'check the reconstruction for added moves.'
+    )
+
+
 def check_step_oll(
     solve: 'Solve',
     step: 'StepSummary',
@@ -1180,12 +1214,12 @@ def check_step_oll(
         return diagnostics
 
     htm = step['moves_prettified'].metrics.htm
-    optimal_htm = float(get_case('OLL', case_name).optimal_htm)
-    target_htm = optimal_htm + 2  # AUF allowance
-    htm_limit = (optimal_htm * 1.33) + 2
+    case = get_case('OLL', case_name)
+    optimal_htm = float(case.optimal_htm)
+    htm_limit = (optimal_htm * 1.33) + AUF_ALLOWANCE
 
     if htm > htm_limit:
-        extra_moves = htm - target_htm
+        extra_moves = htm - optimal_htm - AUF_ALLOWANCE
         diagnostics.append(
             {
                 'severity': DiagnosticSeverity.MEDIUM,
@@ -1198,11 +1232,7 @@ def check_step_oll(
                 'description': (
                     f'OLL used {htm} HTM (norm {optimal_htm:g} plus AUF).'
                 ),
-                'recommendation': (
-                    'Compare your algorithm for this case against shorter '
-                    'ones, and check the reconstruction for execution '
-                    'errors.'
-                ),
+                'recommendation': algorithm_advice(case, htm),
                 'command': oll_cmd,
             },
         )
@@ -1320,12 +1350,12 @@ def check_step_pll(
         return diagnostics
 
     htm = step['moves_prettified'].metrics.htm
-    optimal_htm = float(get_case('PLL', case_name).optimal_htm)
-    target_htm = optimal_htm + 2  # AUF allowance
-    htm_limit = (optimal_htm * 1.33) + 2
+    case = get_case('PLL', case_name)
+    optimal_htm = float(case.optimal_htm)
+    htm_limit = (optimal_htm * 1.33) + AUF_ALLOWANCE
 
     if htm > htm_limit:
-        extra_moves = htm - target_htm
+        extra_moves = htm - optimal_htm - AUF_ALLOWANCE
         diagnostics.append(
             {
                 'severity': DiagnosticSeverity.MEDIUM,
@@ -1338,11 +1368,7 @@ def check_step_pll(
                 'description': (
                     f'PLL used {htm} HTM (norm {optimal_htm:g} plus AUF).'
                 ),
-                'recommendation': (
-                    'Compare your algorithm for this case against shorter '
-                    'variants, and check the reconstruction for added '
-                    'moves.'
-                ),
+                'recommendation': algorithm_advice(case, htm),
                 'command': pll_cmd,
             },
         )
@@ -1595,10 +1621,18 @@ def aggregate_solve_diagnostics(
     for (location, category), items in occurrences.items():
         count = affected[location, category]
         severity = modal_diagnostic_severity(items)
+        command = costliest_command(
+            items, 1 if fixed_scramble else CASE_MIN_COUNT,
+        )
+        # The latest advice of the modal severity, the one given on the
+        # case to train first.
+        advised = [item for item in items if item['severity'] == severity]
         recommendation = next(
-            item['recommendation']
-            for item in reversed(items)
-            if item['severity'] == severity
+            (
+                item['recommendation'] for item in reversed(advised)
+                if item['command'] == command
+            ),
+            advised[-1]['recommendation'],
         )
         impacts = costs[location, category]
 
@@ -1618,9 +1652,7 @@ def aggregate_solve_diagnostics(
                 [item['expected_value'] for item in items],
             ),
             'recommendation': recommendation,
-            'command': costliest_command(
-                items, 1 if fixed_scramble else CASE_MIN_COUNT,
-            ),
+            'command': command,
         }
 
         # The step where the pauses fall is the one of the whole window,

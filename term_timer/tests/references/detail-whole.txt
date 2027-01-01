@@ -118,8 +118,8 @@ PLL 1.69s ───────────────── → term-timer tra
   Read the PLL during OLL execution to start it without
   hesitation.
 ■■□□ medium   PLL used 17 HTM (norm 10 plus AUF).      1.12s
-  Compare your algorithm for this case against shorter
-  variants, and check the reconstruction for added moves.
+  Compare your algorithm for this case against shorter ones,
+  and check the reconstruction for added moves.
 
 F2L 1.65s ──────────────────────── → term-timer train -s f2l
 ■■□□ medium   F2L took 56.0% of solve time (norm       1.65s
@@ -249,8 +249,8 @@ Cross 0.46s ──────────────────── → ter
 │   Practice 2-side recognition (headlights, blocks, bars) with the trainer.                       │
 │   Read the PLL during OLL execution to start it without hesitation.                              │
 │ ■■□□ medium   PLL used 17 HTM (norm 10 plus AUF).                                          1.12s │
-│   Compare your algorithm for this case against shorter variants, and check the reconstruction    │
-│   for added moves.                                                                               │
+│   Compare your algorithm for this case against shorter ones, and check the reconstruction for    │
+│   added moves.                                                                                   │
 │                                                                                                  │
 │ F2L 1.65s ──────────────────────────────────────────────────────────── → term-timer train -s f2l │
 │ ■■□□ medium   F2L took 56.0% of solve time (norm 50%).                                     1.65s │
@@ -353,7 +353,7 @@ Cross 0.46s ──────────────────── → ter
 │   Practice 2-side recognition (headlights, blocks, bars) with the trainer.                                                               │
 │   Read the PLL during OLL execution to start it without hesitation.                                                                      │
 │ ■■□□ medium   PLL used 17 HTM (norm 10 plus AUF).                                                                                  1.12s │
-│   Compare your algorithm for this case against shorter variants, and check the reconstruction for added moves.                           │
+│   Compare your algorithm for this case against shorter ones, and check the reconstruction for added moves.                               │
 │                                                                                                                                          │
 │ F2L 1.65s ──────────────────────────────────────────────────────────────────────────────────────────────────── → term-timer train -s f2l │
 │ ■■□□ medium   F2L took 56.0% of solve time (norm 50%).                                                                             1.65s │
@@ -478,8 +478,8 @@ Cross 0.46s ──────────────────── → ter
 108 line[│] dim[Practice 2-side recognition (headlights, blocks, bars) with the trainer.] line[│]
 109 line[│] dim[Read the PLL during OLL execution to start it without hesitation.] line[│]
 110 line[│] medium[■■□□ medium] bold text[PLL used 17 HTM (norm 10 plus AUF).] text[1.12s] line[│]
-111 line[│] dim[Compare your algorithm for this case against shorter variants, and check the reconstruction] line[│]
-112 line[│] dim[for added moves.] line[│]
+111 line[│] dim[Compare your algorithm for this case against shorter ones, and check the reconstruction for] line[│]
+112 line[│] dim[added moves.] line[│]
 113 line[│] line[│]
 114 line[│] bold examen[F2L] bold text[1.65s] faint[─] accent[→] link[term-timer train -s f2l] line[│]
 115 line[│] medium[■■□□ medium] bold text[F2L took 56.0% of solve time (norm 50%).] text[1.65s] line[│]

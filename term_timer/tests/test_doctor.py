@@ -384,6 +384,22 @@ class AggregateSolveDiagnosticsTestCase(unittest.TestCase):
 
         return findings[0]['command']
 
+    def test_recommendation_of_the_case_named(self) -> None:
+        """The advice is about the case to train, not about another one."""
+        def algorithm(case: str, cost: float, advice: str) -> Diagnostic:
+            return make_diagnostic(
+                'OLL', cost, f'term-timer train -s oll -c "{ case }"',
+                recommendation=advice,
+            )
+
+        finding, = aggregate_solve_diagnostics([
+            *[[algorithm('05', 2.0, 'Change it')]] * 3,
+            *[[algorithm('51', 1.0, 'Check it')]] * 4,
+        ])
+
+        self.assertIn('"05"', finding['command'])
+        self.assertEqual(finding['recommendation'], 'Change it')
+
     def test_command_is_the_costliest(self) -> None:
         """As many times each, the case costing the most is to train."""
         self.assertEqual(
@@ -612,8 +628,13 @@ class ThresholdsTestCase(unittest.TestCase):
                 )
 
     def test_fluency(self) -> None:
-        """The rhythm is uneven under 60%, and highly so under 55%."""
+        """
+        The rhythm is uneven under 60%, and highly so under 55%.
+
+        At 0 there was none to measure, as in two moves.
+        """
         for fluency, *expected in (
+                (0,),
                 (60,),
                 (59, (DiagnosticSeverity.MEDIUM, 0.025)),
                 (55, (DiagnosticSeverity.MEDIUM, 0.125)),
@@ -629,7 +650,7 @@ class ThresholdsTestCase(unittest.TestCase):
         """The AUFs of a solve cost past 6, those of a PLL past 4."""
         for aufs, *expected in (
                 (6,),
-                (7, (DiagnosticSeverity.MEDIUM, 1.47)),
+                (7, (DiagnosticSeverity.MEDIUM, 0.2)),
         ):
             with self.subTest(aufs):
                 self.assert_found(
@@ -850,6 +871,31 @@ class ChecksTestCase(unittest.TestCase):
                     ),
                     [DiagnosticSeverity.MEDIUM],
                 )
+
+    def test_moves_of_the_main_algorithm(self) -> None:
+        """
+        The algorithm is to change when it is long without a mistake.
+
+        The main one of OLL 05 has 13 moves and the best 7, the one of PLL T
+        14 and 10. An AUF may be added.
+        """
+        for name, case, check, cleans, others in (
+                ('OLL', '05', check_step_oll, (13, 15), (12, 16)),
+                ('PLL', 'T', check_step_pll, (16,), (17,)),
+        ):
+            for htm in cleans + others:
+                with self.subTest(name, htm=htm):
+                    found, = check(make_figures(), make_step(
+                        name, case=case, moves_prettified=make_moves(htm),
+                    ))
+                    self.assertEqual(
+                        'main algorithm' in found['recommendation'],
+                        htm in cleans,
+                    )
+                    self.assertEqual(
+                        'reconstruction' in found['recommendation'],
+                        htm in others,
+                    )
 
     def test_last_layer_unknown_case(self) -> None:
         """The moves of a case nobody recognised are not judged."""
