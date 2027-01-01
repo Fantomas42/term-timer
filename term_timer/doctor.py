@@ -385,13 +385,17 @@ def check_global_execution(solve: 'Solve') -> list[Diagnostic]:
         if solve.time else 0.0
     )
     pause_expected = (PAUSE_PERCENT_TARGET, PAUSE_PERCENT_HIGH_THRESHOLD)
+    # What reaching the target gives back, not all the time paused.
+    pause_impact = (
+        solve.execution_pause_time
+        - solve.time * PAUSE_PERCENT_TARGET / 100
+    ) / SECOND
     if pause_percent > PAUSE_PERCENT_CRITICAL_THRESHOLD:
-        estimated_impact = solve.execution_pause_time / SECOND
         issues.append(
             {
                 'severity': DiagnosticSeverity.CRITICAL,
                 'category': DiagnosticCategory.EXECUTION_PAUSES,
-                'impact_seconds': estimated_impact,
+                'impact_seconds': pause_impact,
                 'location': 'global',
                 'metric_name': 'execution_pause_percent',
                 'actual_value': pause_percent,
@@ -410,12 +414,11 @@ def check_global_execution(solve: 'Solve') -> list[Diagnostic]:
             },
         )
     elif pause_percent > PAUSE_PERCENT_HIGH_THRESHOLD:
-        estimated_impact = solve.execution_pause_time / SECOND
         issues.append(
             {
                 'severity': DiagnosticSeverity.HIGH,
                 'category': DiagnosticCategory.EXECUTION_PAUSES,
-                'impact_seconds': estimated_impact,
+                'impact_seconds': pause_impact,
                 'location': 'global',
                 'metric_name': 'execution_pause_percent',
                 'actual_value': pause_percent,

@@ -569,12 +569,16 @@ class ThresholdsTestCase(unittest.TestCase):
             self.assertAlmostEqual(diagnostic['impact_seconds'], impact)
 
     def test_pauses(self) -> None:
-        """Pauses are told past 15% of the solve, and critical past 20%."""
+        """
+        Pauses are told past 15% of the solve, and critical past 20%.
+
+        They cost what exceeds the 10% to reach, 2 seconds here.
+        """
         for seconds, *expected in (
                 (3.0,),
-                (3.01, (DiagnosticSeverity.HIGH, 3.01)),
-                (4.0, (DiagnosticSeverity.HIGH, 4.0)),
-                (4.01, (DiagnosticSeverity.CRITICAL, 4.01)),
+                (3.01, (DiagnosticSeverity.HIGH, 1.01)),
+                (4.0, (DiagnosticSeverity.HIGH, 2.0)),
+                (4.01, (DiagnosticSeverity.CRITICAL, 2.01)),
         ):
             with self.subTest(seconds):
                 self.assert_found(
