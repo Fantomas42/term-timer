@@ -46,6 +46,7 @@ from term_timer.constants import SECOND
 from term_timer.exceptions import CubeNotFoundError
 from term_timer.formatter import format_alg_moves
 from term_timer.formatter import format_alg_triggers
+from term_timer.interface.design.bricks.text import CONTROLS
 from term_timer.interface.design.screen import SCREEN
 from term_timer.interface.design.theme import current_theme
 from term_timer.interface.sounds import SOUND_PLAYER
@@ -445,6 +446,25 @@ def describe_hold(hold: str, usual: str) -> str:
     return told if hold == usual else f'{ told } (usual one: { usual })'
 
 
+def describe_hardware(details: dict[str, Any]) -> str:
+    """
+    Tell what the cube says of its hardware, on a single line.
+
+    The cube spells its name freely: without its control characters, it
+    writes neither a terminal code nor a line of its own in the log.
+
+    Args:
+        details: The fields announced by the cube.
+
+    Returns:
+        The fields and their values.
+
+    """
+    told = ', '.join(f'{ key }: { value }' for key, value in details.items())
+
+    return CONTROLS.sub('', told).replace('\n', '')
+
+
 async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too-many-parameters, too-many-statements]
         queue: asyncio.Queue[list[EventDict] | None],
         report: SessionReport,
@@ -520,10 +540,7 @@ async def consumer_cb(  # ruff: ignore[complex-structure, too-many-branches, too
                 hardware_info.update(details)
                 logger.info(
                     'CONSUMER: Hardware %s',
-                    ', '.join(
-                        f'{ key }: { value }'
-                        for key, value in details.items()
-                    ),
+                    describe_hardware(details),
                 )
                 hardware = ' '.join(
                     str(hardware_info[key])

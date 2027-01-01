@@ -508,6 +508,26 @@ class TestConsumerPartialHardware(unittest.IsolatedAsyncioTestCase):
             [' - '],
         )
 
+    async def test_controls_are_not_logged(self) -> None:
+        """A name writes no terminal code nor line of its own in the log."""
+        with self.assertLogs(MODULE, logging.INFO) as logs:
+            await self.consume(
+                [
+                    self.hardware_event(
+                        hardware_name=(
+                            'GAN\x1b]52;c;SGk=\x1b\\\x07\x9b2J\r\n[b]é'
+                        ),
+                        gyroscope_enabled=True,
+                    ),
+                ],
+            )
+
+        self.assertIn(
+            'CONSUMER: Hardware '
+            'hardware_name: GAN]52;c;SGk=\\2J[b]é, gyroscope_enabled: True',
+            [record.getMessage() for record in logs.records],
+        )
+
 
 class TestConsumerGyroscope(unittest.IsolatedAsyncioTestCase):
     """Tests for the gyroscope toggle of the consumer."""
