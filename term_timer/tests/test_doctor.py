@@ -897,6 +897,17 @@ class ChecksTestCase(unittest.TestCase):
                         htm in others,
                     )
 
+    def test_advice_without_the_case(self) -> None:
+        """No advice points at a case the command may not name."""
+        for name, case, check in (
+                ('OLL', '27', check_step_oll), ('PLL', 'Ua', check_step_pll),
+        ):
+            with self.subTest(name):
+                found, = check(make_figures(), make_step(
+                    name, case=case, total_percent=50.0,
+                ))
+                self.assertNotIn('this case', found['recommendation'])
+
     def test_last_layer_unknown_case(self) -> None:
         """The moves of a case nobody recognised are not judged."""
         for name, check in (('OLL', check_step_oll), ('PLL', check_step_pll)):

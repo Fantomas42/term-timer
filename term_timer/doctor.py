@@ -1195,7 +1195,8 @@ def check_step_oll(
                     f'(norm {percent_norm:g}%).'
                 ),
                 'recommendation': (
-                    'Drill this case for execution speed with the trainer.'
+                    'Drill your algorithms for execution speed with the '
+                    'trainer.'
                 ),
                 'command': oll_cmd,
             },
@@ -1331,7 +1332,8 @@ def check_step_pll(
                     f'(norm {percent_norm:g}%).'
                 ),
                 'recommendation': (
-                    'Drill this case for execution speed with the trainer.'
+                    'Drill your algorithms for execution speed with the '
+                    'trainer.'
                 ),
                 'command': pll_cmd,
             },
