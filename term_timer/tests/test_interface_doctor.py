@@ -27,6 +27,7 @@ def make_finding(**overrides: object) -> DoctorFinding:
         'count': 5,
         'frequency': 0.5,
         'impact_per_solve': 3.0,
+        'impact_deviation': 0.5,
         'typical_value': 20.0,
         'expected_value': (10.0, 15.0),
         'recommendation': 'Practice slow solves. Never stop turning.',

@@ -651,8 +651,10 @@ answer is about the files as they are when it is computed.
   `moves_humanized` and `moves_prettified`.
 - **`doctor.get`** diagnoses the last `window` solves that can be, 50 by
   default. A `finding` has the fields of a diagnostic and `count`,
-  `frequency`, `impact_per_solve` (seconds). Its `expected_value` is a
-  number, or two for a range.
+  `frequency`, `impact_per_solve` (seconds) and `impact_deviation`, the
+  standard deviation of that impact from a solve to another, one without
+  the diagnostic counting for 0. Its `expected_value` is a number, or two
+  for a range.
 
 A file that cannot be read is `storage_failed`, its name being in the
 message, and an answer over 16 MiB is `too_large`: narrow the selection.

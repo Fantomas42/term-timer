@@ -1,5 +1,7 @@
 """Screen of the doctor: what a window of solves loses, and where to start."""
 from collections.abc import Sequence
+from math import inf
+from math import sqrt
 from typing import Final
 from typing import NamedTuple
 from typing import cast
@@ -46,10 +48,31 @@ FINDINGS_WIDTH: Final = 84
 # Findings to start with
 FOCUS_COUNT: Final = 3
 
-# Seconds under which a cost has not changed
-TREND_EPSILON: Final = 0.05
+# Standard errors a gap has to exceed, or chance alone may explain it
+TREND_ERRORS: Final = 2
 
 NO_ISSUE: Final = 'No issue detected, sane solves!'
+
+
+def cost_variance(item: DoctorFinding | None, total: int) -> float:
+    """
+    Tell how uncertain the cost of a finding is.
+
+    Args:
+        item: The finding, None when nothing was found.
+        total: The solves diagnosed.
+
+    Returns:
+        The variance of its average cost, infinite when it is not known: a
+        single solve, or a daemon older than the deviation.
+
+    """
+    if total < 2:
+        return inf
+    if item is None:
+        return 0.0
+
+    return float(item.get('impact_deviation', inf)) ** 2 / total
 
 
 class DoctorView(NamedTuple):
@@ -96,7 +119,8 @@ class DoctorView(NamedTuple):
         return ' · '.join(
             f'{ CATEGORY_LABELS[item["category"]] } '
             f'({ place_name(item["location"]) })'
-            for key, item in self.priors.items() if key not in now
+            for key, item in self.priors.items()
+            if key not in now and self.moved(None, item)
         )
 
     @property
@@ -114,6 +138,32 @@ class DoctorView(NamedTuple):
 
         return ''
 
+    def moved(
+            self, item: DoctorFinding | None, prior: DoctorFinding | None,
+    ) -> bool:
+        """
+        Tell if a cost changed by more than chance alone explains.
+
+        Args:
+            item: The finding now, None when it is not there.
+            prior: The same before, None when it was not there.
+
+        Returns:
+            True past the noise of both windows.
+
+        """
+        if self.previous is None:
+            return False
+
+        now = item['impact_per_solve'] if item else 0.0
+        before = prior['impact_per_solve'] if prior else 0.0
+        noise = sqrt(
+            cost_variance(item, self.report['total'])
+            + cost_variance(prior, self.previous['total']),
+        )
+
+        return abs(now - before) > TREND_ERRORS * noise
+
     def trend(self, item: DoctorFinding) -> tuple[str, str, str]:
         """
         Compare the cost of a finding to the one it had before.
@@ -130,12 +180,12 @@ class DoctorView(NamedTuple):
             return '', '', 'dim'
 
         prior = self.priors.get((item['location'], item['category']))
+        if not self.moved(item, prior):
+            return '', '=', 'trend-flat'
         if prior is None:
             return '', 'new', 'trend-down'
 
         delta = item['impact_per_solve'] - prior['impact_per_solve']
-        if abs(delta) < TREND_EPSILON:
-            return '', '=', 'trend-flat'
         if delta > 0:
             return '▲ ', f'{ delta:+.2f}', 'trend-down'
 

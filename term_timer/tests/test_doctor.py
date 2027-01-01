@@ -230,6 +230,22 @@ class AggregateSolveDiagnosticsTestCase(unittest.TestCase):
         self.assertAlmostEqual(finding['frequency'], 1 / 3)
         self.assertAlmostEqual(finding['impact_per_solve'], 1.0)
 
+    def test_deviation_counts_every_solve(self) -> None:
+        """A solve without the diagnostic costs nothing, and varies."""
+        for costs, expected in (
+                ((2.0,), 0.0),
+                ((2.0, 2.0), 0.0),
+                ((3.0, 0.0, 0.0), 3 ** 0.5),
+        ):
+            with self.subTest(costs):
+                findings = aggregate_solve_diagnostics([
+                    [make_diagnostic('global', cost)] if cost else []
+                    for cost in costs
+                ])
+                self.assertAlmostEqual(
+                    findings[0]['impact_deviation'], expected,
+                )
+
     def test_location_and_category_split_findings(self) -> None:
         """Distinct locations or categories produce distinct findings."""
         findings = aggregate_solve_diagnostics([

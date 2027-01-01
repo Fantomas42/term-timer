@@ -14,6 +14,7 @@ from collections import Counter
 from enum import StrEnum
 from operator import itemgetter
 from statistics import median
+from statistics import stdev
 from typing import TYPE_CHECKING
 from typing import Final
 from typing import TypedDict
@@ -176,6 +177,8 @@ class DoctorFinding(TypedDict):
         count: Number of solves where the diagnostic fired
         frequency: Share of solves affected (0.0-1.0)
         impact_per_solve: Expected gain averaged over the whole window
+        impact_deviation: Standard deviation of that gain from a solve to
+            another, a solve without the diagnostic counting for 0
         typical_value: Median of measured values when the check fires
         expected_value: Typical target/norm value across occurrences
         recommendation: Training advice of the modal severity tier
@@ -190,6 +193,7 @@ class DoctorFinding(TypedDict):
     count: int
     frequency: float
     impact_per_solve: float
+    impact_deviation: float
     typical_value: float
     expected_value: float | tuple[float, float]
     recommendation: str
@@ -1481,11 +1485,15 @@ def aggregate_solve_diagnostics(
         tuple[str, DiagnosticCategory], list[Diagnostic],
     ] = {}
     affected: Counter[tuple[str, DiagnosticCategory]] = Counter()
+    costs: dict[tuple[str, DiagnosticCategory], list[float]] = {}
 
-    for diagnostics in solves_diagnostics:
+    for rank, diagnostics in enumerate(solves_diagnostics):
         for diagnostic in diagnostics:
             key = (diagnostic['location'], diagnostic['category'])
             occurrences.setdefault(key, []).append(diagnostic)
+            costs.setdefault(key, [0.0] * total)[rank] += (
+                diagnostic['impact_seconds']
+            )
         affected.update({
             (diagnostic['location'], diagnostic['category'])
             for diagnostic in diagnostics
@@ -1500,7 +1508,7 @@ def aggregate_solve_diagnostics(
             for item in reversed(items)
             if item['severity'] == severity
         )
-        impact = sum(item['impact_seconds'] for item in items)
+        impacts = costs[location, category]
 
         findings.append(
             {
@@ -1510,7 +1518,8 @@ def aggregate_solve_diagnostics(
                 'severity': severity,
                 'count': count,
                 'frequency': count / total,
-                'impact_per_solve': impact / total,
+                'impact_per_solve': sum(impacts) / total,
+                'impact_deviation': stdev(impacts) if total > 1 else 0.0,
                 'typical_value': median(
                     item['actual_value'] for item in items
                 ),

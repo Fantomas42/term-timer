@@ -212,6 +212,53 @@ class TestDoctorScreen(ScreenTestCase):
             self.assertNotIn('Focus', text)
             self.assertNotIn('cost', text)
 
+    def test_trend_over_the_noise(self) -> None:
+        """A gap that chance alone may give is not told."""
+        # Two standard errors of the gap: 0.2 for 50 solves and 50
+        for now, before, total, expected in (
+                (3.25, 3.0, 50, '+0.25'),
+                (3.15, 3.0, 50, '='),
+                (2.75, 3.0, 50, '-0.25'),
+                (2.85, 3.0, 50, '='),
+                # As wide a gap, on shorter windows
+                (3.25, 3.0, 20, '='),
+                # Nothing is known of the noise of a single solve
+                (9.0, 3.0, 1, '='),
+                # Nothing before costs nothing
+                (0.15, None, 50, 'new'),
+                (0.13, None, 50, '='),
+        ):
+            with self.subTest(now=now, before=before, total=total):
+                former = (
+                    [] if before is None
+                    else [make_finding(impact_per_solve=before)]
+                )
+                item = make_finding(impact_per_solve=now)
+                view = DoctorView(
+                    make_report(item, total=total), 3, '', '',
+                    make_report(*former, total=total),
+                )
+                self.assertEqual(view.trend(item)[1], expected)
+
+    def test_resolved_over_the_noise(self) -> None:
+        """What was hardly there before is not told as resolved."""
+        for before, expected in ((0.15, 'Pauses (Global)'), (0.13, '')):
+            with self.subTest(before):
+                view = DoctorView(
+                    make_report(), 3, '', '',
+                    make_report(make_finding(impact_per_solve=before)),
+                )
+                self.assertEqual(view.resolved, expected)
+
+    def test_trend_of_an_old_daemon(self) -> None:
+        """A daemon not telling the deviation leaves the gap unknown."""
+        item = make_finding(impact_per_solve=9.0)
+        del item['impact_deviation']  # type: ignore[misc]
+        view = DoctorView(
+            make_report(item), 3, '', '', make_report(make_finding()),
+        )
+        self.assertEqual(view.trend(item)[1], '=')
+
     def test_colours(self) -> None:
         """A cost going up is bad, and one going down is good."""
         theme = THEMES[0]
