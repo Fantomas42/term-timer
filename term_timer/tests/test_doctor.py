@@ -11,6 +11,7 @@ from term_timer.doctor import DiagnosticSeverity
 from term_timer.doctor import DoctorFinding
 from term_timer.doctor import aggregate_solve_diagnostics
 from term_timer.doctor import check_global_efficiency
+from term_timer.doctor import check_global_execution
 from term_timer.doctor import check_global_recognition
 from term_timer.doctor import check_global_rotation
 from term_timer.doctor import check_step_cross
@@ -533,7 +534,9 @@ def make_figures(**fields: object) -> Solve:
     figures: dict[str, object] = {
         'time': 20 * SECOND, 'move_speed': SECOND / 5,
         'step_missed_moves': 0, 'transition_missed_moves': 0,
-        'rotations': 0, 'aufs': 0,
+        'rotations': 0, 'aufs': 0, 'tps': 5.0, 'recorded_count': 60,
+        'fluency': 100, 'execution_time': 10 * SECOND,
+        'execution_pauses': 4, 'execution_pause_time': 0.0,
         'recognition_percent': 0.0, 'recognition_pause_time': 5 * SECOND,
         'compute_fluency': lambda _: 100,
         'method_applied': SimpleNamespace(
@@ -541,6 +544,103 @@ def make_figures(**fields: object) -> Solve:
         ),
     }
     return cast('Solve', SimpleNamespace(**(figures | fields)))
+
+
+class ThresholdsTestCase(unittest.TestCase):
+    """
+    The severity and the cost given on each side of every threshold.
+
+    The figures are spelled, never read from the constants: changing one
+    of those has to be seen here.
+    """
+
+    def assert_found(
+            self, diagnostics: list[Diagnostic],
+            *expected: tuple[DiagnosticSeverity, float],
+    ) -> None:
+        """Check the severity and the cost of every diagnostic."""
+        self.assertEqual(
+            [diagnostic['severity'] for diagnostic in diagnostics],
+            [severity for severity, _ in expected],
+        )
+        for diagnostic, (_, impact) in zip(
+                diagnostics, expected, strict=True,
+        ):
+            self.assertAlmostEqual(diagnostic['impact_seconds'], impact)
+
+    def test_pauses(self) -> None:
+        """Pauses are told past 15% of the solve, and critical past 20%."""
+        for seconds, *expected in (
+                (3.0,),
+                (3.01, (DiagnosticSeverity.HIGH, 3.01)),
+                (4.0, (DiagnosticSeverity.HIGH, 4.0)),
+                (4.01, (DiagnosticSeverity.CRITICAL, 4.01)),
+        ):
+            with self.subTest(seconds):
+                self.assert_found(
+                    check_global_execution(
+                        make_figures(execution_pause_time=seconds * SECOND),
+                    ),
+                    *expected,
+                )
+
+    def test_fluency(self) -> None:
+        """The rhythm is uneven under 60%, and highly so under 55%."""
+        for fluency, *expected in (
+                (60,),
+                (59, (DiagnosticSeverity.MEDIUM, 0.025)),
+                (55, (DiagnosticSeverity.MEDIUM, 0.125)),
+                (54, (DiagnosticSeverity.HIGH, 0.15)),
+        ):
+            with self.subTest(fluency):
+                self.assert_found(
+                    check_global_execution(make_figures(fluency=fluency)),
+                    *expected,
+                )
+
+    def test_aufs(self) -> None:
+        """The AUFs of a solve cost past 6, those of a PLL past 4."""
+        for aufs, *expected in (
+                (6,),
+                (7, (DiagnosticSeverity.MEDIUM, 1.47)),
+        ):
+            with self.subTest(aufs):
+                self.assert_found(
+                    check_global_rotation(make_figures(aufs=aufs)),
+                    *expected,
+                )
+        for post, *expected in (
+                (2,),
+                (3, (DiagnosticSeverity.MEDIUM, 0.2)),
+        ):
+            with self.subTest(post=post):
+                self.assert_found(
+                    check_step_pll(make_figures(), make_step(
+                        'PLL', case='Ua', aufs=[2, post],
+                    )),
+                    *expected,
+                )
+
+    def test_algorithms(self) -> None:
+        """A case is long past a third more than its best, and its AUF."""
+        for name, case, check, limit, best in (
+                ('OLL', '27', check_step_oll, 11, 7),
+                ('PLL', 'Ua', check_step_pll, 13, 9),
+        ):
+            for htm, *expected in (
+                    (limit,),
+                    (limit + 1, (
+                        DiagnosticSeverity.MEDIUM,
+                        (limit + 1 - best - 2) * 0.2,
+                    )),
+            ):
+                with self.subTest(name, htm=htm):
+                    self.assert_found(
+                        check(make_figures(), make_step(
+                            name, case=case, moves_prettified=make_moves(htm),
+                        )),
+                        *expected,
+                    )
 
 
 class ChecksTestCase(unittest.TestCase):
