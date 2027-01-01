@@ -6,6 +6,7 @@ of its own (``daemon/calculator.py``). The answers are data: durations
 in nanoseconds, dates in epoch seconds, names. Never a color, a table
 nor a formatted time.
 """
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field
@@ -812,13 +813,25 @@ def get_cfop(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def count_sessions(solves: list[Solve]) -> dict[str, int]:
+    """
+    Count the solves each session gave.
+
+    Returns:
+        The counts by name of session, the largest first.
+
+    """
+    return dict(Counter(solve.session for solve in solves).most_common())
+
+
 def get_doctor(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
     """
     Look for what comes back in the last solves.
 
     Returns:
         The findings, and the ones of the window before when there is
-        one and the trend is asked for.
+        one and the trend is asked for, with the solves each session gave
+        to both.
 
     """
     solves = orient(
@@ -830,18 +843,21 @@ def get_doctor(directory: Path, args: dict[str, Any]) -> dict[str, Any]:
     )
     method, count = args['method'], args['window']
 
+    window = solves[-count:]
     former = solves[-2 * count:-count] if args['trend'] else []
 
     return {
         'analysable': len(solves),
         'report': (
-            SolvesDoctorAggregator(method, solves[-count:]).results
+            SolvesDoctorAggregator(method, window).results
             if solves else None
         ),
+        'sessions': count_sessions(window),
         'previous': (
             SolvesDoctorAggregator(method, former).results
             if former else None
         ),
+        'previous_sessions': count_sessions(former),
     }
 
 

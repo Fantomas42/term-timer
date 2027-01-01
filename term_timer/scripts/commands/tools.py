@@ -437,6 +437,8 @@ async def show_doctor(daemon: Consultation, options: Namespace) -> int:
         report, options.cube, f'last { plural(report["total"], "solve") }',
         note, None if former is None else learn_report(former),
         options.count if options.trend else 0,
+        # A daemon older than them does not tell the sessions
+        answer.get('sessions', {}), answer.get('previous_sessions', {}),
     )
     SCREEN.present(
         partial(draw_doctor, view), partial(plain_doctor, 'doctor', view),

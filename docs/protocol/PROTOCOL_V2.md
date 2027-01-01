@@ -625,7 +625,7 @@ answer is about the files as they are when it is computed.
 | `stats.get` | `cube_size`, `total`, `dnf`, `time`, `mean`, `median`, `stdev`, `best`, `worst`, `mb3`, `mw3`, `series` (`kind`, `size`, `value`, `best`), `distribution` (`count`, `edge`) |
 | `graph.get` | `cube_size`, `total`, `times`, `series` (`kind`, `size`, `values`, as long as `times`) |
 | `cfop.get` | `total`, `analysed`, `mean` score, `cases` by step: `case`, `count`, `frequency`, `probability`, `recognition`, `execution`, `time`, `ao5`, `ao12`, `qtm`, `tps`, `etps` |
-| `doctor.get` | `analysable`, `report` (`total`, `findings`), `previous`: the same for the window before, `null` without `trend` or without solves; `report` is `null` when nothing is analysable |
+| `doctor.get` | `analysable`, `report` (`total`, `findings`), `previous`: the same for the window before, `null` without `trend` or without solves; `report` is `null` when nothing is analysable. `sessions` and `previous_sessions`: how many solves each session gave to these windows, by name, the largest first |
 | `dailies.list` | `total` attempts, `days`: `date` (`YYYY-MM-DD`), `times`, oldest day first |
 | `ghosts.list` | `ghosts`: `key`, `id` of the reference in the selection or `null`, its `date`, `scramble`, `attempts`, `best` to beat. The fastest first, the ones without a time last |
 | `ghosts.get` | `key`, `label` to show (`#12`, or the beginning of the key), `solve`, the reference as it is stored, `analysable`, `solves`, the attempts stored, none when it was never raced |

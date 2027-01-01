@@ -1,7 +1,9 @@
 """Screen of the doctor: what a window of solves loses, and where to start."""
+from collections.abc import Mapping
 from collections.abc import Sequence
 from math import inf
 from math import sqrt
+from types import MappingProxyType
 from typing import Final
 from typing import NamedTuple
 from typing import cast
@@ -55,6 +57,17 @@ TREND_ERRORS: Final = 2
 NO_ISSUE: Final = 'No issue detected, sane solves!'
 
 
+def spell_sessions(sessions: Mapping[str, int]) -> str:
+    """
+    Tell how many solves each session gave.
+
+    Returns:
+        The names with their counts.
+
+    """
+    return ' · '.join(f'{ name } { count }' for name, count in sessions.items())
+
+
 def cost_variance(item: DoctorFinding | None, total: int) -> float:
     """
     Tell how uncertain the cost of a finding is.
@@ -88,6 +101,9 @@ class DoctorView(NamedTuple):
         previous: The same for the solves before, None without a trend.
         window: Solves asked for in the comparison, 0 when none was asked:
             a shorter one is then told.
+        sessions: Solves each session gave, the largest first, empty when
+            there is nothing to say of them.
+        former_sessions: The same for the solves before.
 
     """
 
@@ -97,6 +113,13 @@ class DoctorView(NamedTuple):
     note: str = ''
     previous: DoctorReport | None = None
     window: int = 0
+    sessions: Mapping[str, int] = MappingProxyType({})
+    former_sessions: Mapping[str, int] = MappingProxyType({})
+
+    @property
+    def mixture(self) -> str:
+        """Where the solves come from, empty when it is a single session."""
+        return spell_sessions(self.sessions) if len(self.sessions) > 1 else ''
 
     @property
     def priors(self) -> dict[tuple[str, str], DoctorFinding]:
@@ -131,13 +154,20 @@ class DoctorView(NamedTuple):
             return ''
         if self.previous is None:
             return 'No previous window to compare with.'
+
+        told = []
         if self.previous['total'] < self.window:
-            return (
+            told.append(
                 'Trend compared against '
-                f'{ plural(self.previous["total"], "solve") } only.'
+                f'{ plural(self.previous["total"], "solve") } only.',
+            )
+        if set(self.sessions) != set(self.former_sessions):
+            told.append(
+                'The window before has other sessions: '
+                f'{ spell_sessions(self.former_sessions) }.',
             )
 
-        return ''
+        return ' '.join(told)
 
     def moved(
             self, item: DoctorFinding | None, prior: DoctorFinding | None,
@@ -345,6 +375,11 @@ def draw_doctor(
         draw_places(view, theme, room) if findings
         else message(theme, 'good', paint(theme, (NO_ISSUE, 'text')), room)
     )
+    if view.mixture:
+        body += [Text(), *wrap(
+            paint(theme, ('Sessions ', 'dim'), (view.mixture, 'text')),
+            room, 2,
+        )]
     if view.resolved:
         body += [Text(), *wrap(
             paint(theme, ('✦ Resolved ', 'good'), (view.resolved, 'text')),
@@ -465,6 +500,7 @@ def plain_doctor(command: str, view: DoctorView) -> list[str]:
         *plain_blocks(
             found if findings else [NO_ISSUE],
             places if findings else [],
+            [f'Sessions: { view.mixture }'] if view.mixture else [],
             [f'Resolved: { view.resolved }'] if view.resolved else [],
             [view.remark] if view.remark else [],
             focus,

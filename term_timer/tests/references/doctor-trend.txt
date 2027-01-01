@@ -14,8 +14,12 @@ PLL 1.50s/solve ────────── → term-timer train -s pll -c "U
 ■■■□ high     Recognition                              1.50s
   31.5% (norm 10%) · on 100% of solves                     =
 
+Sessions soir 35 · default 15
+
 ✦ Resolved Recognition (OLL) · Time share (Global)
-session soir · cost per solve · share of solves · trend
+
+▲ The window before has other sessions: default 50.
+all sessions · cost per solve · share of solves · trend
 ── ● Focus ─────────────────────────────────────────────────
 1 Pauses in Global                               3.00s/solve
   F2L 36% · Cross 34% · OLL 18% · PLL 12%
@@ -41,8 +45,12 @@ session soir · cost per solve · share of solves · trend
 │ PLL 1.50s/solve ────────────────────────────────────────────── → term-timer train -s pll -c "Ua" │
 │ ■■■□ high     Recognition                    31.5% norm 10%   1.50s 100% =                       │
 │                                                                                                  │
+│ Sessions soir 35 · default 15                                                                    │
+│                                                                                                  │
 │ ✦ Resolved Recognition (OLL) · Time share (Global)                                               │
-╰──────────────────────────────────────── session soir · cost per solve · share of solves · trend ─╯
+│                                                                                                  │
+│ ▲ The window before has other sessions: default 50.                                              │
+╰──────────────────────────────────────── all sessions · cost per solve · share of solves · trend ─╯
 ╭─ ● Focus ────────────────────────────────────────────────────────────────────────────────────────╮
 │ 1 Pauses in Global                                                                   3.00s/solve │
 │   F2L 36% · Cross 34% · OLL 18% · PLL 12%                                                        │
@@ -69,11 +77,12 @@ session soir · cost per solve · share of solves · trend
 │ PLL 1.50s/solve ────────────────────────────── → term-timer train -s pll -c "Ua" │ │ 2 Recognition in PLL                    1.50s/solve │
 │ ■■■□ high     Recognition                    31.5% norm 10%   1.50s 100% =       │ │   Read the PLL [early].                             │
 │                                                                                  │ │   → term-timer train -s pll -c "Ua"                 │
-│ ✦ Resolved Recognition (OLL) · Time share (Global)                               │ │                                                     │
+│ Sessions soir 35 · default 15                                                    │ │                                                     │
 │                                                                                  │ │ 3 Turning speed in Global               1.00s/solve │
-│                                                                                  │ │   Practice slow solves.                             │
+│ ✦ Resolved Recognition (OLL) · Time share (Global)                               │ │   Practice slow solves.                             │
 │                                                                                  │ │   Never stop turning.                               │
-╰──────────────────────── session soir · cost per solve · share of solves · trend ─╯ ╰─────────────────────────────────────────────────────╯
+│ ▲ The window before has other sessions: default 50.                              │ │                                                     │
+╰──────────────────────── all sessions · cost per solve · share of solves · trend ─╯ ╰─────────────────────────────────────────────────────╯
 === styles, 100 columns
   1 line[╭─] caution[●] bold text[Doctor] dim[3x3x3] line[─] dim[last 50 solves] line[─╮]
   2 line[│] bold examen[Global] bold text[4.90s/solve] faint[─] accent[→] link[term-timer train -s f2l] line[│]
@@ -85,20 +94,24 @@ session soir · cost per solve · share of solves · trend
   8 line[│] bold examen[PLL] bold text[1.50s/solve] faint[─] accent[→] link[term-timer train -s pll -c "Ua"] line[│]
   9 line[│] high[■■■□ high] text[Recognition] text[31.5%] dim[norm 10%] bold text[1.50s] dim[100%] trend-flat[=] line[│]
  10 line[│] line[│]
- 11 line[│] good[✦ Resolved] text[Recognition (OLL) · Time share (Global)] line[│]
- 12 line[╰─] dim[session soir · cost per solve · share of solves · trend] line[─╯]
- 13 accent[╭─] accent[●] bold text[Focus] accent[─╮]
- 14 accent[│] bold accent[1] bold text[Pauses] dim[in] bold examen[Global] bold text[3.00s/solve] accent[│]
- 15 accent[│] text[F2L 36% · Cross 34% · OLL 18% · PLL 12%] accent[│]
- 16 accent[│] dim[Practice slow solves.] accent[│]
- 17 accent[│] dim[Never stop turning.] accent[│]
- 18 accent[│   →] link[term-timer train -s f2l] accent[│]
- 19 accent[│] accent[│]
- 20 accent[│] bold accent[2] bold text[Recognition] dim[in] bold examen[PLL] bold text[1.50s/solve] accent[│]
- 21 accent[│] dim[Read the PLL [early].] accent[│]
- 22 accent[│   →] link[term-timer train -s pll -c "Ua"] accent[│]
+ 11 line[│] dim[Sessions] text[soir 35 · default 15] line[│]
+ 12 line[│] line[│]
+ 13 line[│] good[✦ Resolved] text[Recognition (OLL) · Time share (Global)] line[│]
+ 14 line[│] line[│]
+ 15 line[│] bold caution[▲] text[The window before has other sessions: default 50.] line[│]
+ 16 line[╰─] dim[all sessions · cost per solve · share of solves · trend] line[─╯]
+ 17 accent[╭─] accent[●] bold text[Focus] accent[─╮]
+ 18 accent[│] bold accent[1] bold text[Pauses] dim[in] bold examen[Global] bold text[3.00s/solve] accent[│]
+ 19 accent[│] text[F2L 36% · Cross 34% · OLL 18% · PLL 12%] accent[│]
+ 20 accent[│] dim[Practice slow solves.] accent[│]
+ 21 accent[│] dim[Never stop turning.] accent[│]
+ 22 accent[│   →] link[term-timer train -s f2l] accent[│]
  23 accent[│] accent[│]
- 24 accent[│] bold accent[3] bold text[Turning speed] dim[in] bold examen[Global] bold text[1.00s/solve] accent[│]
- 25 accent[│] dim[Practice slow solves.] accent[│]
- 26 accent[│] dim[Never stop turning.] accent[│]
- 27 accent[╰─╯]
+ 24 accent[│] bold accent[2] bold text[Recognition] dim[in] bold examen[PLL] bold text[1.50s/solve] accent[│]
+ 25 accent[│] dim[Read the PLL [early].] accent[│]
+ 26 accent[│   →] link[term-timer train -s pll -c "Ua"] accent[│]
+ 27 accent[│] accent[│]
+ 28 accent[│] bold accent[3] bold text[Turning speed] dim[in] bold examen[Global] bold text[1.00s/solve] accent[│]
+ 29 accent[│] dim[Practice slow solves.] accent[│]
+ 30 accent[│] dim[Never stop turning.] accent[│]
+ 31 accent[╰─╯]

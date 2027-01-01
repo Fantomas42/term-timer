@@ -266,6 +266,55 @@ class TestDoctorScreen(ScreenTestCase):
         )
         self.assertEqual(view.trend(item)[1], '=')
 
+    def test_sessions(self) -> None:
+        """Solves of several sessions are told, and so is a change."""
+        for now, before, mixture, remark in (
+                ({'soir': 50}, {'soir': 50}, '', ''),
+                (
+                    {'soir [lent]': 30, 'default': 20},
+                    {'default': 40, 'soir [lent]': 10},
+                    'soir [lent] 30 · default 20', '',
+                ),
+                (
+                    {'soir': 50}, {'default': 50}, '',
+                    'The window before has other sessions: default 50.',
+                ),
+                (
+                    {'soir': 49, LONG_NAME: 1}, {'default': 50},
+                    f'soir 49 · { LONG_NAME } 1',
+                    'The window before has other sessions: default 50.',
+                ),
+        ):
+            with self.subTest(now=now, before=before):
+                drawings, lines = self.draw(DoctorView(
+                    make_report(RECOGNITION), 3, 'last 50 solves',
+                    'all sessions', make_report(RECOGNITION), 50,
+                    now, before,
+                ))
+                plain = '\n'.join(lines)
+                self.assertEqual(f'Sessions: { mixture }' in lines,
+                                 bool(mixture))
+                self.assertEqual('Sessions' in plain, bool(mixture))
+                self.assertIn(remark, plain)
+                self.assertEqual('other sessions' in plain, bool(remark))
+                for width, drawing in drawings.items():
+                    if width < 120:
+                        text = squeeze(drawing)
+                        self.assertIn(mixture, text)
+                        self.assertIn(remark, text)
+
+    def test_short_window_of_other_sessions(self) -> None:
+        """Both reasons to doubt a trend are told."""
+        view = DoctorView(
+            make_report(), 3, '', '', make_report(total=12), 50,
+            {'soir': 50}, {'default': 12},
+        )
+        self.assertEqual(
+            view.remark,
+            'Trend compared against 12 solves only. '
+            'The window before has other sessions: default 12.',
+        )
+
     def test_colours(self) -> None:
         """A cost going up is bad, and one going down is good."""
         theme = THEMES[0]
@@ -324,6 +373,8 @@ class TestDoctorCommand(CommandTestCase):
                         {
                             'report': make_report(RECOGNITION),
                             'previous': previous,
+                            'sessions': {'default': 50},
+                            'previous_sessions': {'default': 50},
                         },
                         '-n', '50', *options, width=width,
                     )

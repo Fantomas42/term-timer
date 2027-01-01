@@ -308,7 +308,8 @@ def consultation_cases() -> dict[str, Draw]:
         'daily-two-years': partial(draw_dailies, dailies),
         'doctor-trend': partial(draw_doctor, DoctorView(
             doctor.make_report(*doctor.FINDINGS), 3, 'last 50 solves',
-            'session soir', doctor.PREVIOUS,
+            'all sessions', doctor.PREVIOUS, 50,
+            {'soir': 35, 'default': 15}, {'default': 50},
         )),
         'doctor-sane': partial(draw_doctor, DoctorView(
             doctor.make_report(), 3, 'last 12 solves', 'all sessions',

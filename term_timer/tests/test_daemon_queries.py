@@ -516,12 +516,40 @@ class TestComputations(QueriesTestCase):
                     answer['previous'] and answer['previous']['total'], former,
                 )
 
+    def test_doctor_sessions(self) -> None:
+        """The sessions of each window are counted apart."""
+        short = test_solve_short.TestSolveShort()
+        short.setUp()
+        for name, numbers in (
+                ('3x3x3', range(4)), ('3x3x3-soir', range(4, 6)),
+        ):
+            (self.solves_directory / f'{ name }.json').write_text(json.dumps([
+                {
+                    **short.solve.as_save,
+                    'date': 5000 + number, 'time': short.solve.time + number,
+                }
+                for number in numbers
+            ]), 'utf-8')
+
+        query = read_query('doctor.get', Fields({
+            'trend': True, 'window': 3,
+        }), SETTINGS)
+        answer = get_doctor(self.solves_directory, query.args)
+
+        self.assertEqual(
+            list(answer['sessions'].items()), [('soir', 2), ('default', 1)],
+        )
+        self.assertEqual(answer['previous_sessions'], {'default': 3})
+
     def test_nothing_yet(self) -> None:
         """A kind never written to has no solve."""
         query = read_query('doctor.get', Fields({'kind': 'ghost'}), SETTINGS)
         self.assertEqual(
             get_doctor(self.solves_directory, query.args),
-            {'analysable': 0, 'report': None, 'previous': None},
+            {
+                'analysable': 0, 'report': None, 'previous': None,
+                'sessions': {}, 'previous_sessions': {},
+            },
         )
 
     def test_broken_files(self) -> None:
