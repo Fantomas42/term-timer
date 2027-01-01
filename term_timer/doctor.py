@@ -70,6 +70,12 @@ FLUENCY_IMPACT_FACTOR: Final = 0.15
 TIMING_MEDIUM_FACTOR: Final = 1.1
 TIMING_HIGH_FACTOR: Final = 1.25
 
+# What follows a command to train a single case, and how many times that
+# case has to cost something before being named: under that, which one
+# comes first is a draw.
+CASE_OPTION: Final = ' -c '
+CASE_MIN_COUNT: Final = 3
+
 SEVERITY_RANK: Final[dict[DiagnosticSeverity, int]] = {
     DiagnosticSeverity.CRITICAL: 0,
     DiagnosticSeverity.HIGH: 1,
@@ -173,7 +179,7 @@ class DoctorFinding(TypedDict):
         typical_value: Median of measured values when the check fires
         expected_value: Typical target/norm value across occurrences
         recommendation: Training advice of the modal severity tier
-        command: Most frequent command across occurrences
+        command: Command to practice what costs the most across occurrences
 
     """
 
@@ -1403,8 +1409,51 @@ def typical_expected_value(
     )
 
 
+def costliest_command(
+    diagnostics: list[Diagnostic],
+    case_min_count: int,
+) -> str:
+    """
+    Find what to run to work on what costs the most.
+
+    A case seen too few times is not named: the command then trains the
+    whole step, whose cases are chosen by the trainer.
+
+    Args:
+        diagnostics: Occurrences of a single finding across solves.
+        case_min_count: Occurrences a case needs to be named.
+
+    Returns:
+        The command, empty when no occurrence has one.
+
+    """
+    counts: Counter[str] = Counter()
+    impacts: dict[str, float] = {}
+    for diagnostic in diagnostics:
+        command = diagnostic['command']
+        if command:
+            counts[command] += 1
+            impacts[command] = (
+                impacts.get(command, 0.0) + diagnostic['impact_seconds']
+            )
+
+    if not counts:
+        return ''
+
+    named = [
+        command for command in counts
+        if CASE_OPTION not in command or counts[command] >= case_min_count
+    ]
+    if named:
+        return max(named, key=lambda command: impacts[command])
+
+    return next(iter(counts)).partition(CASE_OPTION)[0]
+
+
 def aggregate_solve_diagnostics(
     solves_diagnostics: list[list[Diagnostic]],
+    *,
+    fixed_scramble: bool = False,
 ) -> list[DoctorFinding]:
     """
     Aggregate per-solve diagnostics into findings over a window.
@@ -1417,6 +1466,8 @@ def aggregate_solve_diagnostics(
     Args:
         solves_diagnostics: Diagnostics of each diagnosed solve,
             empty lists included for solves without findings.
+        fixed_scramble: Every solve is on the same scramble, whose cases
+            are then worth naming from the first one.
 
     Returns:
         Findings sorted by impact per solve.
@@ -1449,7 +1500,6 @@ def aggregate_solve_diagnostics(
             for item in reversed(items)
             if item['severity'] == severity
         )
-        commands = Counter(item['command'] for item in items)
         impact = sum(item['impact_seconds'] for item in items)
 
         findings.append(
@@ -1468,7 +1518,9 @@ def aggregate_solve_diagnostics(
                     [item['expected_value'] for item in items],
                 ),
                 'recommendation': recommendation,
-                'command': commands.most_common(1)[0][0],
+                'command': costliest_command(
+                    items, 1 if fixed_scramble else CASE_MIN_COUNT,
+                ),
             },
         )
 

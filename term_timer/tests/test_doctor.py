@@ -317,17 +317,64 @@ class AggregateSolveDiagnosticsTestCase(unittest.TestCase):
         self.assertEqual(findings[0]['severity'], DiagnosticSeverity.MEDIUM)
         self.assertEqual(findings[0]['recommendation'], 'Medium advice')
 
-    def test_command_is_most_frequent(self) -> None:
-        """A recurring per-case command surfaces at aggregate level."""
-        findings = aggregate_solve_diagnostics([
-            [make_diagnostic('OLL', 1.0, 'term-timer train -s oll -c "35"')],
-            [make_diagnostic('OLL', 1.0, 'term-timer train -s oll -c "35"')],
-            [make_diagnostic('OLL', 1.0, 'term-timer train -s oll -c "27"')],
-        ])
+    def command_of(
+            self, *costs: tuple[str, float], fixed: bool = False,
+    ) -> str:
+        """
+        Aggregate one OLL a solve.
 
+        Args:
+            costs: The case of each solve, and what it costs.
+            fixed: Every solve is on the same scramble.
+
+        Returns:
+            The command of the only finding.
+
+        """
+        findings = aggregate_solve_diagnostics(
+            [
+                [make_diagnostic(
+                    'OLL', cost,
+                    f'term-timer train -s oll -c "{ case }"' if case else '',
+                )]
+                for case, cost in costs
+            ],
+            fixed_scramble=fixed,
+        )
+        self.assertEqual(len(findings), 1)
+
+        return findings[0]['command']
+
+    def test_command_is_the_costliest(self) -> None:
+        """As many times each, the case costing the most is to train."""
         self.assertEqual(
-            findings[0]['command'],
-            'term-timer train -s oll -c "35"',
+            self.command_of(
+                *[('05', 2.3 / 3)] * 3, *[('51', 5.7 / 3)] * 3,
+            ),
+            'term-timer train -s oll -c "51"',
+        )
+
+    def test_command_of_a_rare_case(self) -> None:
+        """A case not seen enough is not named, however much it costs."""
+        for costs, expected in (
+                ([('05', 9.0)] * 2, 'term-timer train -s oll'),
+                (
+                    [*[('05', 9.0)] * 2, *[('51', 1.0)] * 3],
+                    'term-timer train -s oll -c "51"',
+                ),
+                ([('05', 9.0), ('', 1.0)], 'term-timer train -s oll'),
+                ([('', 9.0), *[('51', 1.0)] * 3],
+                 'term-timer train -s oll -c "51"'),
+                ([('', 9.0)] * 3, ''),
+        ):
+            with self.subTest(costs):
+                self.assertEqual(self.command_of(*costs), expected)
+
+    def test_command_of_a_fixed_scramble(self) -> None:
+        """The case of a fixed scramble is named from the first attempt."""
+        self.assertEqual(
+            self.command_of(('05', 1.0), ('51', 2.0), fixed=True),
+            'term-timer train -s oll -c "51"',
         )
 
     def test_expected_value_range_median(self) -> None:

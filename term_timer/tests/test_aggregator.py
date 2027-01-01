@@ -453,6 +453,38 @@ class TestSolvesDoctorAggregator(unittest.TestCase):
         mock_pool_class.assert_not_called()
         self.assertEqual(len(result), len(self.stack))
 
+    def test_fixed_scramble(self) -> None:
+        """A case is named at once when all is done on one scramble."""
+        command = 'term-timer train -s pll -c "Ua"'
+        diagnostic = cast('Diagnostic', {
+            'severity': DiagnosticSeverity.HIGH,
+            'category': DiagnosticCategory.RECOGNITION_SLOW,
+            'impact_seconds': 1.0,
+            'location': 'PLL',
+            'metric_name': 'step_recognition_percent',
+            'actual_value': 22.0,
+            'expected_value': (5.0, 10.0),
+            'description': '',
+            'recommendation': '',
+            'command': command,
+        })
+        for scrambles, expected in (
+                (["R U R'", "R U R'"], command),
+                (["R U R'", "R U' R'"], 'term-timer train -s pll'),
+        ):
+            stack = [Solve(1, 10**10, scramble) for scramble in scrambles]
+            with (
+                    self.subTest(scrambles),
+                    patch(
+                        'term_timer.aggregator.diagnose_solve_worker',
+                        return_value={
+                            'diagnosed': True, 'diagnostics': [diagnostic],
+                        },
+                    ),
+            ):
+                results = SolvesDoctorAggregator('cfop', stack).results
+                self.assertEqual(results['findings'][0]['command'], expected)
+
     def test_aggregate_excludes_undiagnosed_solves(self) -> None:
         """Undiagnosed solves are excluded from the frequency window."""
         diagnostic: Diagnostic = {

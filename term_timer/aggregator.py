@@ -312,7 +312,11 @@ class SolvesDoctorAggregator:
             if analysis['diagnosed']
         ]
 
+        scrambles = {str(solve.raw_scramble) for solve in self.stack}
+
         return {
             'total': len(diagnosed),
-            'findings': aggregate_solve_diagnostics(diagnosed),
+            'findings': aggregate_solve_diagnostics(
+                diagnosed, fixed_scramble=len(scrambles) == 1,
+            ),
         }
