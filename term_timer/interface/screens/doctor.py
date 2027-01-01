@@ -31,6 +31,7 @@ from term_timer.interface.design.plain import plain
 from term_timer.interface.design.plain import plain_heading
 from term_timer.interface.design.plain import plain_table
 from term_timer.interface.design.theme import TerminalTheme
+from term_timer.interface.doctor import finding_breakdown
 from term_timer.interface.doctor import finding_norm
 from term_timer.interface.doctor import finding_value
 from term_timer.interface.screens.detail import plain_blocks
@@ -301,6 +302,11 @@ def draw_focus(
             )),
             width, 2,
         ))
+        if finding_breakdown(item):
+            lines.extend(wrap(
+                paint(theme, '  ', (finding_breakdown(item), 'text')),
+                width, 2,
+            ))
         for advice in SENTENCE_END.split(item['recommendation']):
             lines.extend(wrap(paint(theme, '  ', (advice, 'dim')), width, 2))
         if item['command']:
@@ -447,6 +453,8 @@ def plain_doctor(command: str, view: DoctorView) -> list[str]:
             f'Focus { rank }: { title } @ { place }, '
             f'{ item["impact_per_solve"]:.2f}s{ run }',
         ))
+        if finding_breakdown(item):
+            focus.append(f'  { finding_breakdown(item) }')
         focus.extend(
             f'  { plain(advice) }'
             for advice in SENTENCE_END.split(item['recommendation'])

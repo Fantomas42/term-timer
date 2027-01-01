@@ -247,6 +247,28 @@ class AggregateSolveDiagnosticsTestCase(unittest.TestCase):
                     findings[0]['impact_deviation'], expected,
                 )
 
+    def test_breakdown_of_the_window(self) -> None:
+        """The advice is the one of the step losing the most in all."""
+        def pauses(severity: DiagnosticSeverity, **steps: float) -> Diagnostic:
+            return make_diagnostic(
+                'global', 1.0, 'term-timer train -s cross',
+                category=DiagnosticCategory.EXECUTION_PAUSES,
+                severity=severity, breakdown=steps,
+            )
+
+        # The cross comes first in two solves, the pairs in the window
+        finding, = aggregate_solve_diagnostics([
+            [pauses(DiagnosticSeverity.HIGH, Cross=1.0, F2L=0.5)],
+            [pauses(DiagnosticSeverity.HIGH, Cross=1.0, F2L=0.5)],
+            [pauses(DiagnosticSeverity.CRITICAL, F2L=5.0)],
+            [],
+        ])
+
+        self.assertEqual(finding['breakdown'], {'F2L': 1.5, 'Cross': 0.5})
+        self.assertEqual(list(finding['breakdown']), ['F2L', 'Cross'])
+        self.assertEqual(finding['command'], 'term-timer train -s f2l')
+        self.assertIn('next pair', finding['recommendation'])
+
     def test_location_and_category_split_findings(self) -> None:
         """Distinct locations or categories produce distinct findings."""
         findings = aggregate_solve_diagnostics([
@@ -537,6 +559,7 @@ def make_figures(**fields: object) -> Solve:
         'rotations': 0, 'aufs': 0, 'tps': 5.0, 'recorded_count': 60,
         'fluency': 100, 'execution_time': 10 * SECOND,
         'execution_pauses': 4, 'execution_pause_time': 0.0,
+        'step_pause_times': {},
         'recognition_percent': 0.0, 'recognition_pause_time': 5 * SECOND,
         'compute_fluency': lambda _: 100,
         'method_applied': SimpleNamespace(
@@ -681,6 +704,39 @@ class ChecksTestCase(unittest.TestCase):
                         DiagnosticCategory.ROTATIONS_EXCESSIVE,
                     ),
                     expected,
+                )
+
+    def test_pauses_by_step(self) -> None:
+        """What to do of the pauses depends on the step losing the most."""
+        for lost, steps, command in (
+                (
+                    {'Cross': 1.5, 'F2L 1': 1.0, 'F2L 2+3': 1.0, 'OLL': 0.0},
+                    ['F2L', 'Cross'], 'term-timer train -s f2l',
+                ),
+                (
+                    {'XCross': 2.0, 'F2L 2': 1.0, 'PLL': 0.5},
+                    ['Cross', 'F2L', 'PLL'], 'term-timer train -s cross',
+                ),
+                ({'OLL': 3.5}, ['OLL'], 'term-timer train -s oll'),
+                ({'PLL': 3.5}, ['PLL'], 'term-timer train -s pll'),
+                # The steps of another method have no trainer
+                ({'SL': 2.0, 'FL': 1.5}, ['SL', 'FL'], ''),
+        ):
+            with self.subTest(steps):
+                found, = check_global_execution(make_figures(
+                    execution_pause_time=3.5 * SECOND,
+                    step_pause_times={
+                        name: seconds * SECOND
+                        for name, seconds in lost.items()
+                    },
+                ))
+                self.assertEqual(list(found['breakdown']), steps)
+                self.assertAlmostEqual(
+                    sum(found['breakdown'].values()), sum(lost.values()),
+                )
+                self.assertEqual(found['command'], command)
+                self.assertIn(
+                    f'above all in { steps[0] }', found['description'],
                 )
 
     def test_aufs(self) -> None:

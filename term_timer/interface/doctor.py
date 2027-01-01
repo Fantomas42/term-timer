@@ -45,6 +45,27 @@ def finding_norm(finding: DoctorFinding) -> str:
     return f'{ norm:g}{ "%" if percent else "" }'
 
 
+def finding_breakdown(finding: DoctorFinding) -> str:
+    """
+    Write in which steps a finding falls.
+
+    Args:
+        finding: The finding.
+
+    Returns:
+        The share of each step, the largest first, empty when the finding
+        is not split.
+
+    """
+    breakdown = finding.get('breakdown', {})
+    total = sum(breakdown.values())
+
+    return ' · '.join(
+        f'{ step } { seconds / total:.0%}'
+        for step, seconds in breakdown.items()
+    )
+
+
 def finding_title(finding: DoctorFinding) -> str:
     """
     Tell a finding in a sentence.
@@ -53,7 +74,8 @@ def finding_title(finding: DoctorFinding) -> str:
         finding: The finding.
 
     Returns:
-        Its label with its typical value, and its norm if it has one.
+        Its label with its typical value, its norm if it has one, and the
+        steps where it falls if it is split.
 
     """
     title = (
@@ -62,4 +84,8 @@ def finding_title(finding: DoctorFinding) -> str:
     )
     norm = finding_norm(finding)
 
-    return f'{ title } (norm { norm })' if norm else title
+    if norm:
+        title = f'{ title } (norm { norm })'
+    breakdown = finding_breakdown(finding)
+
+    return f'{ title }: { breakdown }' if breakdown else title

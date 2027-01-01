@@ -54,8 +54,13 @@ WASTED: Final = make_finding(
     recommendation='Nobody reads the fourth advice.',
 )
 
+PAUSES: Final = make_finding(
+    breakdown={'F2L': 1.08, 'Cross': 1.02, 'OLL': 0.54, 'PLL': 0.36},
+    command='term-timer train -s f2l',
+)
+
 # The costliest first, as the doctor gives them
-FINDINGS: Final = [make_finding(), RECOGNITION, SPEED, RHYTHM, WASTED]
+FINDINGS: Final = [PAUSES, RECOGNITION, SPEED, RHYTHM, WASTED]
 
 
 def make_report(*findings: DoctorFinding, total: int = 50) -> DoctorReport:
@@ -145,6 +150,7 @@ class TestDoctorScreen(ScreenTestCase):
                         '1 Pauses in Global', '2 Recognition in PLL',
                         '3 Turning speed in Global',
                         LONG_NAME, 'Recognition (OLL) · Time share (Global)',
+                        'F2L 36% · Cross 34% · OLL 18% · PLL 12%',
                         'Practice slow solves.', 'Read the PLL [early].',
                         'cost per solve · share of solves · trend',
                 ):
@@ -176,12 +182,13 @@ class TestDoctorScreen(ScreenTestCase):
             'PLL high Recognition 31.5% 10% 1.50s 100% =',
             '',
             'Place Cost Command',
-            'Global 4.90s -',
+            'Global 4.90s term-timer train -s f2l',
             'PLL 1.50s term-timer train -s pll -c "Ua"',
             '',
             'Resolved: Recognition (OLL) · Time share (Global)',
             '',
-            'Focus 1: Pauses @ Global, 3.00s',
+            f'Focus 1: Pauses @ Global, 3.00s, { PAUSES["command"] }',
+            '  F2L 36% · Cross 34% · OLL 18% · PLL 12%',
             '  Practice slow solves.',
             '  Never stop turning.',
             f'Focus 2: Recognition @ PLL, 1.50s, { RECOGNITION["command"] }',

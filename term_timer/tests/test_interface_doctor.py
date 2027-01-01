@@ -46,6 +46,13 @@ class TestFindingTitle(unittest.TestCase):
         for overrides, expected in (
                 ({}, 'Pauses, typically 20.0% (norm 10%)'),
                 (
+                    {'breakdown': {'F2L': 1.5, 'Cross': 0.5}},
+                    (
+                        'Pauses, typically 20.0% (norm 10%): '
+                        'F2L 75% · Cross 25%'
+                    ),
+                ),
+                (
                     {
                         'category': DiagnosticCategory.RECOGNITION_SLOW,
                         'metric_name': 'step_recognition_percent',

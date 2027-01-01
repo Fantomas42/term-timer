@@ -465,6 +465,25 @@ class Solve:  # ruff: ignore[too-many-public-methods]
         )
 
     @cached_property
+    def step_pause_times(self) -> dict[str, float]:
+        """
+        Measure time lost in pauses within each step.
+
+        Returns:
+            Nanoseconds lost beyond the average move speed, by name of
+            step, the steps without a pause included
+
+        """
+        if not self.method_applied:
+            return {}
+
+        return {
+            step['name']: self.pause_time(step['moves'])
+            for step in self.method_applied.summary
+            if step['type'] != 'virtual'
+        }
+
+    @cached_property
     def step_pause_time(self) -> float:
         """
         Measure time lost in pauses within individual solve steps.
@@ -474,14 +493,7 @@ class Solve:  # ruff: ignore[too-many-public-methods]
             detected within step execution
 
         """
-        if not self.method_applied:
-            return 0.0
-
-        return sum(
-            self.pause_time(step['moves'])
-            for step in self.method_applied.summary
-            if step['type'] != 'virtual'
-        )
+        return sum(self.step_pause_times.values(), 0.0)
 
     @cached_property
     def all_pause_time(self) -> float:

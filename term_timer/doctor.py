@@ -17,6 +17,7 @@ from statistics import median
 from statistics import stdev
 from typing import TYPE_CHECKING
 from typing import Final
+from typing import NotRequired
 from typing import TypedDict
 
 from cubing_algs.cases import get_case
@@ -77,6 +78,47 @@ TIMING_HIGH_FACTOR: Final = 1.25
 CASE_OPTION: Final = ' -c '
 CASE_MIN_COUNT: Final = 3
 
+# What to do of the pauses, and what to run, by the step losing the most in
+# them. The last one is for the steps of another method, without a trainer.
+PAUSE_ADVICE: Final[dict[str, tuple[str, str]]] = {
+    'Cross': (
+        (
+            'Plan the whole cross during inspection, until no piece is left to '
+            'look for. A slower cross turned without a stop beats a fast start.'
+        ),
+        'term-timer train -s cross',
+    ),
+    'F2L': (
+        (
+            'Look for the next pair while inserting the current one. Slow '
+            'solves at 50-70% speed, turned without a stop, train this best.'
+        ),
+        'term-timer train -s f2l',
+    ),
+    'OLL': (
+        (
+            'Drill your OLL algorithms until they run from end to end without '
+            'a stop. Slow down where you hesitate rather than pausing.'
+        ),
+        'term-timer train -s oll',
+    ),
+    'PLL': (
+        (
+            'Drill your PLL algorithms until they run from end to end without '
+            'a stop. Slow down where you hesitate rather than pausing.'
+        ),
+        'term-timer train -s pll',
+    ),
+    '': (
+        (
+            'Look ahead in every step: identify the next case before finishing '
+            'the current one. Slow solves with continuous turning train this '
+            'best.'
+        ),
+        '',
+    ),
+}
+
 SEVERITY_RANK: Final[dict[DiagnosticSeverity, int]] = {
     DiagnosticSeverity.CRITICAL: 0,
     DiagnosticSeverity.HIGH: 1,
@@ -132,6 +174,8 @@ class Diagnostic(TypedDict):
         description: Human-readable issue description
         recommendation: Specific training exercise to address issue
         command: Command to practice this issue
+        breakdown: Seconds lost in each step, the costliest first, told
+            when they fall in several ones
 
     """
 
@@ -145,6 +189,7 @@ class Diagnostic(TypedDict):
     description: str
     recommendation: str
     command: str
+    breakdown: NotRequired[dict[str, float]]
 
 
 class DiagnosticGroup(TypedDict):
@@ -183,6 +228,8 @@ class DoctorFinding(TypedDict):
         expected_value: Typical target/norm value across occurrences
         recommendation: Training advice of the modal severity tier
         command: Command to practice what costs the most across occurrences
+        breakdown: Seconds lost in each step, averaged over the whole
+            window, the costliest first, told as in a diagnostic
 
     """
 
@@ -198,6 +245,7 @@ class DoctorFinding(TypedDict):
     expected_value: float | tuple[float, float]
     recommendation: str
     command: str
+    breakdown: NotRequired[dict[str, float]]
 
 
 class DoctorFindingGroup(TypedDict):
@@ -308,6 +356,62 @@ def check_global_efficiency(solve: 'Solve') -> list[Diagnostic]:
     return issues
 
 
+def sort_breakdown(breakdown: dict[str, float]) -> dict[str, float]:
+    """
+    Put the costliest steps first, and leave out the ones costing nothing.
+
+    Args:
+        breakdown: Seconds lost in each step.
+
+    Returns:
+        The same, sorted.
+
+    """
+    return {
+        step: seconds
+        for step, seconds in sorted(
+            breakdown.items(), key=itemgetter(1), reverse=True,
+        )
+        if seconds > 0
+    }
+
+
+def pause_breakdown(solve: 'Solve') -> dict[str, float]:
+    """
+    Tell in which steps the pauses of a solve fall.
+
+    The pairs count together, and so does a cross with the pairs it took
+    along: that is how they are trained.
+
+    Args:
+        solve: Solve instance with reconstruction data
+
+    Returns:
+        Seconds lost in each step, the costliest first.
+
+    """
+    breakdown: dict[str, float] = {}
+    for name, lost in solve.step_pause_times.items():
+        step = next((kind for kind in ('Cross', 'F2L') if kind in name), name)
+        breakdown[step] = breakdown.get(step, 0.0) + lost / SECOND
+
+    return sort_breakdown(breakdown)
+
+
+def pause_advice(breakdown: dict[str, float]) -> tuple[str, str]:
+    """
+    Advise on the pauses, from the step where most of them fall.
+
+    Args:
+        breakdown: Seconds lost in each step, the costliest first.
+
+    Returns:
+        The recommendation, and the command, empty without a trainer.
+
+    """
+    return PAUSE_ADVICE.get(next(iter(breakdown), ''), PAUSE_ADVICE[''])
+
+
 def check_global_execution(solve: 'Solve') -> list[Diagnostic]:
     """
     Detect execution issues at the global solve level.
@@ -390,10 +494,17 @@ def check_global_execution(solve: 'Solve') -> list[Diagnostic]:
         solve.execution_pause_time
         - solve.time * PAUSE_PERCENT_TARGET / 100
     ) / SECOND
-    if pause_percent > PAUSE_PERCENT_CRITICAL_THRESHOLD:
+    if pause_percent > PAUSE_PERCENT_HIGH_THRESHOLD:
+        breakdown = pause_breakdown(solve)
+        recommendation, command = pause_advice(breakdown)
+        where = f', above all in {next(iter(breakdown))}' if breakdown else ''
         issues.append(
             {
-                'severity': DiagnosticSeverity.CRITICAL,
+                'severity': (
+                    DiagnosticSeverity.CRITICAL
+                    if pause_percent > PAUSE_PERCENT_CRITICAL_THRESHOLD
+                    else DiagnosticSeverity.HIGH
+                ),
                 'category': DiagnosticCategory.EXECUTION_PAUSES,
                 'impact_seconds': pause_impact,
                 'location': 'global',
@@ -402,38 +513,12 @@ def check_global_execution(solve: 'Solve') -> list[Diagnostic]:
                 'expected_value': pause_expected,
                 'description': (
                     f'{solve.execution_pauses} pauses eat '
-                    f'{pause_percent:.1f}% of solve time '
+                    f'{pause_percent:.1f}% of solve time{where} '
                     f'(norm {PAUSE_PERCENT_TARGET:g}%).'
                 ),
-                'recommendation': (
-                    'Practice slow solves at 50-70% speed, reading the next '
-                    'case while the current one runs - never stop turning. '
-                    'Speed returns on its own once the pauses are gone.'
-                ),
-                'command': '',
-            },
-        )
-    elif pause_percent > PAUSE_PERCENT_HIGH_THRESHOLD:
-        issues.append(
-            {
-                'severity': DiagnosticSeverity.HIGH,
-                'category': DiagnosticCategory.EXECUTION_PAUSES,
-                'impact_seconds': pause_impact,
-                'location': 'global',
-                'metric_name': 'execution_pause_percent',
-                'actual_value': pause_percent,
-                'expected_value': pause_expected,
-                'description': (
-                    f'{solve.execution_pauses} pauses eat '
-                    f'{pause_percent:.1f}% of solve time '
-                    f'(norm {PAUSE_PERCENT_TARGET:g}%).'
-                ),
-                'recommendation': (
-                    'Look ahead in every step: identify the next case '
-                    'before finishing the current one. Slow solves with '
-                    'continuous turning train this best.'
-                ),
-                'command': '',
+                'recommendation': recommendation,
+                'command': command,
+                'breakdown': breakdown,
             },
         )
 
@@ -1513,28 +1598,40 @@ def aggregate_solve_diagnostics(
         )
         impacts = costs[location, category]
 
-        findings.append(
-            {
-                'location': location,
-                'category': category,
-                'metric_name': items[0]['metric_name'],
-                'severity': severity,
-                'count': count,
-                'frequency': count / total,
-                'impact_per_solve': sum(impacts) / total,
-                'impact_deviation': stdev(impacts) if total > 1 else 0.0,
-                'typical_value': median(
-                    item['actual_value'] for item in items
-                ),
-                'expected_value': typical_expected_value(
-                    [item['expected_value'] for item in items],
-                ),
-                'recommendation': recommendation,
-                'command': costliest_command(
-                    items, 1 if fixed_scramble else CASE_MIN_COUNT,
-                ),
-            },
-        )
+        finding: DoctorFinding = {
+            'location': location,
+            'category': category,
+            'metric_name': items[0]['metric_name'],
+            'severity': severity,
+            'count': count,
+            'frequency': count / total,
+            'impact_per_solve': sum(impacts) / total,
+            'impact_deviation': stdev(impacts) if total > 1 else 0.0,
+            'typical_value': median(
+                item['actual_value'] for item in items
+            ),
+            'expected_value': typical_expected_value(
+                [item['expected_value'] for item in items],
+            ),
+            'recommendation': recommendation,
+            'command': costliest_command(
+                items, 1 if fixed_scramble else CASE_MIN_COUNT,
+            ),
+        }
+
+        # The step where the pauses fall is the one of the whole window,
+        # whatever it is in the solves of the modal severity.
+        breakdown: dict[str, float] = {}
+        for item in items:
+            for step, seconds in item.get('breakdown', {}).items():
+                breakdown[step] = breakdown.get(step, 0.0) + seconds / total
+        if breakdown:
+            finding['breakdown'] = sort_breakdown(breakdown)
+            finding['recommendation'], finding['command'] = pause_advice(
+                finding['breakdown'],
+            )
+
+        findings.append(finding)
 
     findings.sort(key=itemgetter('impact_per_solve'), reverse=True)
 
