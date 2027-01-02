@@ -37,11 +37,15 @@ def beside(
             *(line for block in others for line in (Text(), *block)),
         ]
 
-    lines = [
-        Text(' ' * gap).join(map(align, row, sizes))
-        for row in zip_longest(*drawn, fillvalue=Text())
-    ]
-    for line in lines:
-        line.rstrip()
+    lines = []
+    for row in zip_longest(*drawn, fillvalue=Text()):
+        # Nothing is added after the last text, nor taken from it: its
+        # blanks may be painted, as the facelets of a cube are
+        last = max(
+            (index for index, cell in enumerate(row) if cell), default=0,
+        )
+        lines.append(Text(' ' * gap).join(
+            [*map(align, row[:last], sizes), row[last]],
+        ))
 
     return lines

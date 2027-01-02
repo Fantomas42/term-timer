@@ -152,6 +152,13 @@ class TestBeside(BrickTestCase):
         )
         self.assertEqual(beside([[], []], 50), [])
 
+    def test_painted_blanks(self) -> None:
+        """The blanks a block paints stay, the facelets of a cube."""
+        facelets = Text.assemble((' D ', 'on red'), ('   ', 'on blue'))
+        lines = beside([[facelets] * 2, [Text('xyz')]], 20, gap=2)
+        self.assertEqual(plain(lines), [' D      xyz', ' D    '])
+        self.assertEqual(lines[1].spans, facelets.spans)
+
 
 class TestText(BrickTestCase):
     """Colouring, cutting, folding and aligning."""
